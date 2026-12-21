@@ -41,6 +41,9 @@
 #include "xencache.h"
 #include "actionprogressdialog.h"
 #include "xen/actions/vm/changememorysettingsaction.h"
+#include "operations/multipleaction.h"
+#include <algorithm>
+#include <limits>
 
 BallooningDialog::BallooningDialog(const QSharedPointer<VM> &vm, QWidget* parent) : QDialog(parent),
       ui(new Ui::BallooningDialog),
@@ -50,6 +53,7 @@ BallooningDialog::BallooningDialog(const QSharedPointer<VM> &vm, QWidget* parent
     this->ui->setupUi(this);
 
     this->m_vm = vm;
+    this->m_vms = {vm};
 
     if (!this->m_vm || !this->m_vm->IsValid())
     {
@@ -80,6 +84,7 @@ BallooningDialog::BallooningDialog(const QSharedPointer<VM> &vm, QWidget* parent
     connect(this->ui->spinnerDynMax, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &BallooningDialog::onDynMaxValueChanged);
     connect(this->ui->vmShinyBar, &VMShinyBar::sliderDragged, this, &BallooningDialog::onShinyBarSliderDragged);
     connect(this->ui->checkBoxAdvanced, &QCheckBox::toggled, this, &BallooningDialog::onAdvancedToggled);
+    connect(this->ui->spinnerStaticMax, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &BallooningDialog::onStaticMaxValueChanged);
     connect(this->ui->spinnerStaticMin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &BallooningDialog::onStaticMinValueChanged);
     connect(this->ui->comboUnits, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &BallooningDialog::onUnitsChanged);
     connect(this->ui->buttonBox, &QDialogButtonBox::accepted, this, &BallooningDialog::onAccepted);
@@ -87,6 +92,35 @@ BallooningDialog::BallooningDialog(const QSharedPointer<VM> &vm, QWidget* parent
     // Populate controls with current values
     this->populateControls();
     this->updateDMCAvailability();
+}
+
+BallooningDialog::BallooningDialog(const QList<QSharedPointer<VM>>& vms, QWidget* parent)
+    : BallooningDialog(vms.isEmpty() ? QSharedPointer<VM>() : vms.first(), parent)
+{
+    this->m_vms = vms;
+    if (!vms.isEmpty())
+    {
+        this->ui->labelRubric->setText(tr("Configure the memory allocation for each of the %1 selected VMs.").arg(vms.size()));
+        this->m_memorySpinnerMax = this->getMemorySpinnerMax();
+        this->populateControls();
+        this->updateDMCAvailability();
+    }
+}
+
+void BallooningDialog::SetEmbedded()
+{
+    this->setWindowFlags(Qt::Widget);
+    this->ui->buttonBox->hide();
+}
+
+bool BallooningDialog::ApplyChanges()
+{
+    this->ui->spinnerFixed->interpretText();
+    this->ui->spinnerDynMin->interpretText();
+    this->ui->spinnerDynMax->interpretText();
+    this->ui->spinnerStaticMin->interpretText();
+    this->ui->spinnerStaticMax->interpretText();
+    return this->applyMemoryChanges();
 }
 
 BallooningDialog::~BallooningDialog()
@@ -97,6 +131,10 @@ BallooningDialog::~BallooningDialog()
 void BallooningDialog::populateControls()
 {
     // C# Reference: VMMemoryControlsBasic.cs Populate() method
+
+    const QSignalBlocker fixedRadioBlocker(this->ui->radioFixed);
+    const QSignalBlocker dynamicRadioBlocker(this->ui->radioDynamic);
+    const QSignalBlocker advancedBlocker(this->ui->checkBoxAdvanced);
 
     // Set rubric text based on template status
     if (this->m_isTemplate)
@@ -119,8 +157,10 @@ void BallooningDialog::populateControls()
     this->ui->spinnerDynMin->SetValueInBytes(this->m_originalDynamicMin);
     this->ui->spinnerDynMax->SetValueInBytes(this->m_originalDynamicMax);
     this->ui->spinnerStaticMin->SetValueInBytes(this->m_originalStaticMin);
+    this->ui->spinnerStaticMax->SetValueInBytes(this->m_originalStaticMax);
     this->ui->advancedWidget->setVisible(false);
-    this->ui->checkBoxAdvanced->setChecked(false);
+    this->ui->checkBoxAdvanced->setChecked(this->vmUsesBallooning());
+    this->ui->advancedWidget->setVisible(this->ui->checkBoxAdvanced->isChecked());
 
     // Set initial radio button state
     // C# Reference: VMMemoryControlsBasic.cs line 63-68
@@ -133,7 +173,7 @@ void BallooningDialog::populateControls()
     }
 
     if (this->m_vm)
-        this->ui->vmShinyBar->Populate({ this->m_vm }, true);
+        this->ui->vmShinyBar->Populate(this->m_vms, true);
 
     //QString powerState = this->m_vm ? this->m_vm->GetPowerState() : QString();
     //bool vmRunning = powerState != "Halted";
@@ -146,6 +186,7 @@ void BallooningDialog::populateControls()
         this->ui->checkBoxDeferReboot->setChecked(false);
     */
 
+    this->setSpinnerEnabled(this->ui->radioFixed->isChecked(), this->ui->radioDynamic->isChecked());
     this->setIncrements();
     this->updateSpinnerRanges();
     this->updateShinyBar();
@@ -203,6 +244,8 @@ void BallooningDialog::updateSpinnerRanges()
     QSignalBlocker blockDynMin(this->ui->spinnerDynMin);
     QSignalBlocker blockDynMax(this->ui->spinnerDynMax);
     QSignalBlocker blockStaticMin(this->ui->spinnerStaticMin);
+    QSignalBlocker blockStaticMax(this->ui->spinnerStaticMax);
+    this->ui->spinnerStaticMax->SetRangeInBytes(128 * BINARY_MEGA, this->m_memorySpinnerMax);
 
     // Get maximum allowed from VM or use reasonable default
     qint64 maxMemoryBytes = this->m_memorySpinnerMax > 0 ? this->m_memorySpinnerMax : this->m_originalStaticMax;
@@ -233,7 +276,7 @@ void BallooningDialog::updateSpinnerRanges()
         if (dynamicMinBytes < staticMinMaxBytes)
             staticMinMaxBytes = dynamicMinBytes;
     }
-    this->ui->spinnerStaticMin->SetRangeInBytes(minMemoryBytes, staticMinMaxBytes);
+    this->ui->spinnerStaticMin->SetRangeInBytes(qMin(minMemoryBytes, this->m_originalStaticMin), staticMinMaxBytes);
     if (this->currentStaticMinBytes() > staticMinMaxBytes)
         this->ui->spinnerStaticMin->SetValueInBytes(staticMinMaxBytes);
 
@@ -266,10 +309,13 @@ void BallooningDialog::updateSpinnerRanges()
     this->ui->spinnerDynMin->SetRangeInBytes(minDynMinBytes, maxDynMinBytes);
 
     qint64 dynMaxMinBytes = dynamicMinBytes > minMemoryBytes ? dynamicMinBytes : minMemoryBytes;
-    this->ui->spinnerDynMax->SetRangeInBytes(dynMaxMinBytes, maxStaticMaxBytes);
+    const bool advanced = this->ui->checkBoxAdvanced->isChecked();
+    const qint64 dynamicMaximum = advanced ? qMin(maxStaticMaxBytes, staticMaxBytes) : maxStaticMaxBytes;
+    this->ui->spinnerDynMax->SetRangeInBytes(dynMaxMinBytes, dynamicMaximum);
+    this->ui->spinnerStaticMax->SetRangeInBytes(qMax(minMemoryBytes, this->currentDynamicMaxBytes()), maxStaticMaxBytes);
 
     this->ui->vmShinyBar->SetRanges(minDynMinBytes, maxDynMinBytes,
-                                    dynamicMinBytes, maxStaticMaxBytes,
+                                    dynamicMinBytes, dynamicMaximum,
                                     this->unitName());
 
     if (this->currentDynamicMinBytes() > this->currentDynamicMaxBytes())
@@ -295,12 +341,15 @@ void BallooningDialog::setIncrements()
     this->ui->spinnerDynMin->SetSingleStepBytes(incrementBytes);
     this->ui->spinnerDynMax->SetSingleStepBytes(incrementBytes);
     this->ui->spinnerStaticMin->SetSingleStepBytes(incrementBytes);
+    this->ui->spinnerStaticMax->SetSingleStepBytes(incrementBytes);
     this->ui->vmShinyBar->SetIncrement(incrementBytes);
 }
 
 void BallooningDialog::setSpinnerEnabled(bool fixed, bool dynamic)
 {
     this->ui->spinnerFixed->setEnabled(fixed);
+    this->ui->spinnerStaticMax->setEnabled(dynamic);
+    this->ui->labelStaticMax->setEnabled(dynamic);
     this->ui->spinnerDynMin->setEnabled(dynamic);
     this->ui->spinnerDynMax->setEnabled(dynamic);
     this->ui->labelDynMin->setEnabled(dynamic);
@@ -400,6 +449,12 @@ void BallooningDialog::onStaticMinValueChanged(double /*value*/)
     }
 }
 
+void BallooningDialog::onStaticMaxValueChanged(double)
+{
+    this->updateSpinnerRanges();
+    this->updateShinyBar();
+}
+
 void BallooningDialog::onUnitsChanged(int index)
 {
     MemorySpinner::Unit newUnit = index == 1 ? MemorySpinner::Unit::GB : MemorySpinner::Unit::MB;
@@ -419,6 +474,7 @@ void BallooningDialog::applyUnitToSpinners()
     this->ui->spinnerDynMin->SetUnit(this->m_memoryUnit);
     this->ui->spinnerDynMax->SetUnit(this->m_memoryUnit);
     this->ui->spinnerStaticMin->SetUnit(this->m_memoryUnit);
+    this->ui->spinnerStaticMax->SetUnit(this->m_memoryUnit);
 }
 
 qint64 BallooningDialog::currentDynamicMinBytes() const
@@ -438,7 +494,8 @@ qint64 BallooningDialog::currentDynamicMaxBytes() const
 qint64 BallooningDialog::currentStaticMaxBytes() const
 {
     if (this->ui->radioDynamic->isChecked())
-        return this->ui->spinnerDynMax->GetValueInBytes();
+        return this->ui->checkBoxAdvanced->isChecked()
+            ? this->ui->spinnerStaticMax->GetValueInBytes() : this->ui->spinnerDynMax->GetValueInBytes();
     return this->ui->spinnerFixed->GetValueInBytes();
 }
 
@@ -477,16 +534,17 @@ double BallooningDialog::getMemoryRatio() const
         return defaultRatio;
 
     QVariantMap otherConfig = pools.first().value("other_config").toMap();
-    QString key = "memory-ratio-pv";
-    if (this->m_vm && this->m_vm->IsHVM())
-        key = "memory-ratio-hvm";
-
-    bool ok = false;
-    double ratio = otherConfig.value(key).toString().toDouble(&ok);
-    if (!ok || ratio <= 0.0 || ratio > 1.0)
-        return defaultRatio;
-
-    return ratio;
+    double result = 0;
+    for (const auto& vm : this->m_vms)
+    {
+        const QString key = vm && vm->IsHVM() ? "memory-ratio-hvm" : "memory-ratio-pv";
+        bool ok = false;
+        double ratio = otherConfig.value(key).toString().toDouble(&ok);
+        if (!ok || ratio <= 0.0 || ratio > 1.0)
+            ratio = defaultRatio;
+        result = qMax(result, ratio);
+    }
+    return result > 0 ? result : defaultRatio;
 }
 
 double BallooningDialog::calcMaxDynMin() const
@@ -521,7 +579,7 @@ double BallooningDialog::calcMaxDynMin() const
             QSharedPointer<VMMetrics> vmMetrics = vm->GetMetrics();
             if (vmMetrics)
                 sumDynMin += vmMetrics->GetMemoryActual();
-        } else if (vm->OpaqueRef() != this->m_vm->OpaqueRef())
+        } else if (!this->m_vms.contains(vm))
         {
             sumDynMin += vm->GetMemoryDynamicMin();
         }
@@ -531,7 +589,7 @@ double BallooningDialog::calcMaxDynMin() const
     if (maxDynMin < 0)
         maxDynMin = 0;
 
-    return static_cast<double>(maxDynMin);
+    return static_cast<double>(maxDynMin) / qMax(1, static_cast<int>(this->m_vms.size()));
 }
 
 bool BallooningDialog::vmUsesBallooning() const
@@ -541,40 +599,32 @@ bool BallooningDialog::vmUsesBallooning() const
 
 qint64 BallooningDialog::getMemorySpinnerMax() const
 {
-    qint64 maxAllowed = 0;
-    QString recommendations = this->m_vm ? this->m_vm->Recommendations() : QString();
-    if (!recommendations.isEmpty())
+    qint64 maximum = std::numeric_limits<qint64>::max();
+    for (const auto& vm : this->m_vms)
     {
+        if (!vm)
+            continue;
+        qint64 allowed = qMax(vm->GetMemoryStaticMax(), BINARY_TERA);
         QDomDocument doc;
-        if (doc.setContent(recommendations))
+        if (doc.setContent(vm->Recommendations()))
         {
-            QDomNodeList restrictions = doc.elementsByTagName("restriction");
+            const auto restrictions = doc.elementsByTagName("restriction");
             for (int i = 0; i < restrictions.count(); ++i)
             {
-                QDomElement element = restrictions.at(i).toElement();
-                if (element.isNull())
-                    continue;
-
-                if (element.attribute("field") != "memory-static-max")
-                    continue;
-
-                QString valueText = element.attribute("max");
-                bool ok = false;
-                qint64 value = valueText.toLongLong(&ok);
-                if (ok)
+                const auto element = restrictions.at(i).toElement();
+                if (element.attribute("field") == "memory-static-max")
                 {
-                    maxAllowed = value;
+                    bool ok = false;
+                    const qint64 value = element.attribute("max").toLongLong(&ok);
+                    if (ok)
+                        allowed = qMax(vm->GetMemoryStaticMax(), value);
                     break;
                 }
             }
         }
+        maximum = qMin(maximum, allowed);
     }
-
-    qint64 maxValue = this->m_originalStaticMax;
-    if (maxAllowed > maxValue)
-        maxValue = maxAllowed;
-
-    return maxValue;
+    return maximum == std::numeric_limits<qint64>::max() ? this->m_originalStaticMax : maximum;
 }
 
 bool BallooningDialog::validateMemorySettings() const
@@ -601,7 +651,7 @@ bool BallooningDialog::validateMemorySettings() const
         qint64 dynMin = this->ui->spinnerDynMin->GetValueInBytes();
         qint64 dynMax = this->ui->spinnerDynMax->GetValueInBytes();
 
-        if (dynMin > dynMax)
+        if (dynMin > dynMax || dynMax > this->currentStaticMaxBytes())
         {
             return false;
         }
@@ -627,6 +677,13 @@ bool BallooningDialog::applyMemoryChanges()
     // C# Reference: VMMemoryControlsEdit.cs ChangeMemorySettings()
     // C# Reference: BallooningDialog.cs buttonOK_Click line 78
 
+    if (this->m_vms.isEmpty() || !std::all_of(this->m_vms.cbegin(), this->m_vms.cend(), [this](const auto& vm)
+        { return vm && vm->IsValid() && vm->GetConnection() == this->m_connection &&
+                 (this->m_vms.size() == 1 || vm->CanEditMemory()); }))
+    {
+        QMessageBox::warning(this, tr("Memory Settings"), tr("The selected VMs have changed or can no longer be edited. Reopen the memory editor."));
+        return false;
+    }
     if (!this->validateMemorySettings())
     {
         QMessageBox::warning(this, tr("Invalid Memory Settings"), tr("Please ensure memory values are valid."));
@@ -651,8 +708,7 @@ bool BallooningDialog::applyMemoryChanges()
         dynamicMin = this->ui->spinnerDynMin->GetValueInBytes();
         dynamicMax = this->ui->spinnerDynMax->GetValueInBytes();
 
-        // Static max = dynamic max
-        staticMax = dynamicMax;
+        staticMax = this->currentStaticMaxBytes();
 
         // Static min stays as original for dynamic allocation
         staticMin = this->ui->checkBoxAdvanced->isChecked()
@@ -670,34 +726,31 @@ bool BallooningDialog::applyMemoryChanges()
         staticMax = this->m_originalStaticMax;
     }
 
-    // Check if anything actually changed
-    if (staticMin == this->m_originalStaticMin &&
-        staticMax == this->m_originalStaticMax &&
-        dynamicMin == this->m_originalDynamicMin &&
-        dynamicMax == this->m_originalDynamicMax)
+    const bool advanced = this->ui->checkBoxAdvanced->isChecked();
+    bool anyChanged = false;
+    bool needsRestart = false;
+    for (const auto& vm : this->m_vms)
     {
-        // No changes
-        return true;
+        const qint64 minimum = advanced ? staticMin : vm->GetMemoryStaticMin();
+        const bool changedStatic = minimum != vm->GetMemoryStaticMin() || staticMax != vm->GetMemoryStaticMax();
+        anyChanged |= changedStatic || dynamicMin != vm->GetMemoryDynamicMin() || dynamicMax != vm->GetMemoryDynamicMax();
+        needsRestart |= changedStatic && !vm->IsHalted();
     }
-
-    bool staticChanged = staticMin != this->m_originalStaticMin || staticMax != this->m_originalStaticMax;
-    bool deferReboot = false; // this->checkboxDeferVisible && this->ui->checkBoxDeferReboot->isChecked();
-
-    if (staticChanged && !deferReboot)
+    if (!anyChanged)
+        return true;
+    const bool deferReboot = false;
+    if (needsRestart)
     {
-        QString powerState = this->m_vm ? this->m_vm->GetPowerState() : QString();
-        if (powerState != "Halted")
-        {
-            QMessageBox::StandardButton reply = QMessageBox::question(
-                this,
-                tr("Confirm Memory Change"),
-                tr("Changing the maximum memory for this VM requires it to be shut down and restarted. Continue?"),
-                QMessageBox::Yes | QMessageBox::No,
-                QMessageBox::No);
-
-            if (reply != QMessageBox::Yes)
-                return false;
-        }
+        const bool forceShutdown = std::any_of(this->m_vms.cbegin(), this->m_vms.cend(), [](const auto& vm)
+            { return !vm->IsHalted() && !vm->GetAllowedOperations().contains("clean_shutdown"); });
+        QString message = this->m_vms.size() == 1
+            ? tr("Changing the maximum memory for this VM requires it to be shut down and restarted.")
+            : tr("Changing maximum memory requires the affected running VMs to be shut down and restarted.");
+        if (forceShutdown)
+            message += tr(" VMs without clean shutdown support will be force shut down.");
+        message += tr(" Continue?");
+        if (QMessageBox::question(this, tr("Confirm Memory Change"), message, QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+            return false;
     }
 
     // Create and execute the memory settings action
@@ -713,33 +766,30 @@ bool BallooningDialog::applyMemoryChanges()
         return false;
     }
 
-    ChangeMemorySettingsAction* action = new ChangeMemorySettingsAction(
-        this->m_vm,
-        staticMin,
-        dynamicMin,
-        dynamicMax,
-        staticMax,
-        deferReboot,
-        nullptr);
-
-    // Show progress dialog with the action
-    ActionProgressDialog progressDialog(action, this);
+    QList<AsyncOperation*> actions;
+    for (const auto& vm : this->m_vms)
+    {
+        const qint64 minimum = advanced ? staticMin : vm->GetMemoryStaticMin();
+        if (minimum == vm->GetMemoryStaticMin() && staticMax == vm->GetMemoryStaticMax() &&
+            dynamicMin == vm->GetMemoryDynamicMin() && dynamicMax == vm->GetMemoryDynamicMax())
+            continue;
+        actions.append(new ChangeMemorySettingsAction(vm, minimum, dynamicMin, dynamicMax, staticMax, deferReboot));
+    }
+    if (actions.isEmpty())
+        return true;
+    AsyncOperation* operation = actions.size() == 1 ? actions.first()
+        : new MultipleAction(this->m_connection, tr("Changing Memory Settings"), tr("Changing VM memory settings..."),
+                             tr("Memory settings changed"), actions, false, true, false);
+    ActionProgressDialog progressDialog(operation, this);
     progressDialog.setWindowTitle(tr("Changing Memory Settings"));
-
-    // Start the operation asynchronously
-    action->RunAsync(true);
-
-    // Show modal progress dialog (blocks until operation completes)
-    int result = progressDialog.exec();
-
-    return (result == QDialog::Accepted);
+    return progressDialog.exec() == QDialog::Accepted;
 }
 
 void BallooningDialog::onAccepted()
 {
     // C# Reference: BallooningDialog.cs buttonOK_Click
 
-    if (this->applyMemoryChanges())
+    if (this->ApplyChanges())
     {
         accept();
     } else

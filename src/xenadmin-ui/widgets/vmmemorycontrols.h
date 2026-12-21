@@ -48,12 +48,15 @@
  *
  * Qt port of C# XenAdmin VMMemoryControlsNoEdit control.
  */
+namespace Ui { class VMMemoryControls; }
+
 class VMMemoryControls : public QWidget
 {
     Q_OBJECT
 
     public:
         explicit VMMemoryControls(QWidget* parent = nullptr);
+        ~VMMemoryControls() override;
 
         /**
          * @brief Set the VMs to display
@@ -74,17 +77,8 @@ class VMMemoryControls : public QWidget
     private:
         QList<QSharedPointer<VM>> m_vms;
         
-        // UI elements
-        VMShinyBar* m_vmShinyBar = nullptr;
-        QLabel* m_labelDynMin = nullptr;
-        QLabel* m_labelDynMax = nullptr;
-        QLabel* m_labelStatMax = nullptr;
-        
-        QLabel* m_valueDynMin = nullptr;
-        QLabel* m_valueDynMax = nullptr;
-        QLabel* m_valueStatMax = nullptr;
-        
-        void SetupUi();
+        Ui::VMMemoryControls* ui;
+
 };
 
 #endif // VMMEMORYCONTROLS_H

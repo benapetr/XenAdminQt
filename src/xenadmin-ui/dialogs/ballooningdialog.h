@@ -30,6 +30,7 @@
 
 #include <QDialog>
 #include <QSharedPointer>
+#include <QList>
 #include "controls/memoryspinner.h"
 
 class XenConnection;
@@ -65,7 +66,10 @@ class BallooningDialog : public QDialog
          * @param parent Parent widget
          */
         explicit BallooningDialog(const QSharedPointer<VM> &vm, QWidget* parent = nullptr);
+        explicit BallooningDialog(const QList<QSharedPointer<VM>>& vms, QWidget* parent = nullptr);
         ~BallooningDialog();
+        void SetEmbedded();
+        bool ApplyChanges();
 
     private slots:
         void onFixedRadioToggled(bool checked);
@@ -76,13 +80,15 @@ class BallooningDialog : public QDialog
         void onShinyBarSliderDragged();
         void onAdvancedToggled(bool checked);
         void onStaticMinValueChanged(double value);
+        void onStaticMaxValueChanged(double value);
         void onUnitsChanged(int index);
         void onAccepted();
 
     private:
         Ui::BallooningDialog* ui;
-        XenConnection* m_connection;
+        XenConnection* m_connection = nullptr;
         QSharedPointer<VM> m_vm;
+        QList<QSharedPointer<VM>> m_vms;
         // workaround for Qt bug - isVisible returns false even when it's true
         bool checkboxDeferVisible = false;
 

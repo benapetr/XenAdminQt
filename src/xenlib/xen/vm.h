@@ -662,6 +662,9 @@ class XENLIB_EXPORT VM : public XenObject
          */
         int GetVirtualizationStatus() const;
 
+        //! Host Memory tab editing: halted, or running with known tools status.
+        bool CanEditMemory() const;
+
         /**
          * @brief Get IP addresses from guest_metrics
          * @return List of IP addresses (IPv4/IPv6)

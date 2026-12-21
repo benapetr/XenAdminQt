@@ -109,6 +109,52 @@ class XenLibTests : public QObject
     Q_OBJECT
 
 private slots:
+    void memoryEditAvailability_data()
+    {
+        QTest::addColumn<QString>("state");
+        QTest::addColumn<bool>("metricsPresent");
+        QTest::addColumn<int>("age");
+        QTest::addColumn<bool>("drivers");
+        QTest::addColumn<bool>("windows");
+        QTest::addColumn<bool>("editable");
+        QTest::newRow("halted") << QString("Halted") << false << 0 << false << false << true;
+        QTest::newRow("suspended") << QString("Suspended") << true << 300 << true << false << false;
+        QTest::newRow("paused") << QString("Paused") << true << 300 << true << false << false;
+        QTest::newRow("running-no-metrics") << QString("Running") << false << 0 << true << false << false;
+        QTest::newRow("just-rebooted") << QString("Running") << true << 10 << false << false << false;
+        QTest::newRow("running-tools-known") << QString("Running") << true << 10 << true << false << true;
+        QTest::newRow("running-no-tools-after-grace") << QString("Running") << true << 300 << false << false << true;
+        QTest::newRow("windows-driver-report") << QString("Running") << true << 10 << true << true << true;
+        QTest::newRow("windows-awaiting-drivers") << QString("Running") << true << 10 << false << true << false;
+    }
+
+    void memoryEditAvailability()
+    {
+        QFETCH(QString, state);
+        QFETCH(bool, metricsPresent);
+        QFETCH(int, age);
+        QFETCH(bool, drivers);
+        QFETCH(bool, windows);
+        QFETCH(bool, editable);
+        XenConnection connection;
+        auto* cache = connection.GetCache();
+        if (metricsPresent)
+            cache->Update(XenObjectType::VMMetrics, "OpaqueRef:memory-metrics",
+                          QVariantMap{{"start_time", QDateTime::currentDateTimeUtc().addSecs(-age).toString(Qt::ISODate)}});
+        QVariantMap guest{{"os_version", QVariantMap{{"distro", windows ? "windows" : "linux"},
+                                                     {"name", windows ? "Microsoft Windows" : "Linux"}}},
+                           {"PV_drivers_detected", drivers}};
+        if (drivers)
+            guest["PV_drivers_version"] = QVariantMap{{"major", "9"}, {"minor", "0"}};
+        cache->Update(XenObjectType::VMGuestMetrics, "OpaqueRef:memory-guest", guest);
+        cache->Update(XenObjectType::VM, "OpaqueRef:memory-vm",
+                      QVariantMap{{"name_label", "Memory VM"}, {"power_state", state},
+                                  {"metrics", metricsPresent ? "OpaqueRef:memory-metrics" : XENOBJECT_NULL},
+                                  {"guest_metrics", "OpaqueRef:memory-guest"}});
+        const auto vm = cache->ResolveObject<VM>("OpaqueRef:memory-vm");
+        QCOMPARE(vm->CanEditMemory(), editable);
+    }
+
 
     void friendlyNamesFormat()
     {

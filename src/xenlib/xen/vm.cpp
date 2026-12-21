@@ -1786,6 +1786,28 @@ QString VM::GetOSName() const
     return osVersion.value("name", QString()).toString();
 }
 
+bool VM::CanEditMemory() const
+{
+    if (!this->IsValid())
+        return false;
+    if (this->IsHalted())
+        return true;
+    if (!this->IsRunning() || !this->GetMetrics())
+        return false;
+    const int status = this->GetVirtualizationStatus();
+    if (status & 1) // VirtualizationStatus.Unknown
+        return false;
+    // Allow tools time to report after a reboot, matching C#'s two-minute grace.
+    const qint64 started = this->GetStartTime();
+    bool driversKnown = (status & 4) != 0;
+    if (this->IsWindows())
+    {
+        const QVariantMap guest = this->GetCache()->ResolveObjectData(XenObjectType::VMGuestMetrics, this->GetGuestMetricsRef());
+        driversKnown = guest.value("PV_drivers_detected").toBool();
+    }
+    return driversKnown || (started > 0 && QDateTime::currentSecsSinceEpoch() - started >= 120);
+}
+
 int VM::GetVirtualizationStatus() const
 {
     // C# equivalent: VM.GetVirtualizationStatus(out _)

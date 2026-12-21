@@ -30,6 +30,9 @@
     <number>0</number>
    </property>
    <item>
+    <layout class="QHBoxLayout" name="hostHeaderLayout">
+     <item><widget class="QLabel" name="hostIconLabel"/></item>
+     <item>
     <widget class="QLabel" name="hostNameLabel">
      <property name="font">
       <font>
@@ -41,6 +44,9 @@
       <string>Host Name</string>
      </property>
     </widget>
+     </item>
+     <item><spacer name="hostHeaderSpacer"><property name="orientation"><enum>Qt::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>40</width><height>20</height></size></property></spacer></item>
+    </layout>
    </item>
    <item>
     <layout class="QHBoxLayout" name="contentLayout">
@@ -176,9 +182,10 @@
            <string>0 GB</string>
           </property>
           <property name="textFormat">
-           <enum>Qt::PlainText</enum>
+           <enum>Qt::RichText</enum>
           </property>
-         </widget>
+          <property name="textInteractionFlags"><set>Qt::LinksAccessibleByMouse|Qt::LinksAccessibleByKeyboard</set></property>
+</widget>
         </item>
        </layout>
       </widget>

@@ -34,6 +34,7 @@ SOURCES += \
     dialogs/xencacheexplorer.cpp \
     dialogs/aboutdialog.cpp \
     dialogs/ballooningdialog.cpp \
+    dialogs/ballooningwizard.cpp \
     dialogs/commanderrordialog.cpp \
     dialogs/confirmvmdeletedialog.cpp \
     dialogs/copyvmdialog.cpp \
@@ -372,6 +373,7 @@ HEADERS += \
     dialogs/xencacheexplorer.h \
     dialogs/aboutdialog.h \
     dialogs/ballooningdialog.h \
+    dialogs/ballooningwizard.h \
     dialogs/commanderrordialog.h \
     dialogs/confirmvmdeletedialog.h \
     dialogs/copyvmdialog.h \
@@ -706,6 +708,9 @@ FORMS += \
     dialogs/certificatewarningdialog.ui \
     dialogs/xencacheexplorer.ui \
     dialogs/ballooningdialog.ui \
+    dialogs/ballooningwizard.ui \
+    widgets/vmmemorycontrols.ui \
+    widgets/vmmemoryrow.ui \
     dialogs/commanderrordialog.ui \
     dialogs/confirmvmdeletedialog.ui \
     dialogs/copyvmdialog.ui \

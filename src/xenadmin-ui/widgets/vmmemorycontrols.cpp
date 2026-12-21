@@ -26,54 +26,46 @@
  */
 
 #include "vmmemorycontrols.h"
+#include "ui_vmmemorycontrols.h"
+#include "../dialogs/ballooningdialog.h"
+#include "../dialogs/ballooningwizard.h"
+#include "../mainwindow.h"
+#include <QTimer>
+#include <QPushButton>
+#include <algorithm>
 #include "xenlib/xen/vmmetrics.h"
 #include "xenlib/utils/misc.h"
 #include <QVBoxLayout>
 
-VMMemoryControls::VMMemoryControls(QWidget* parent) : QWidget(parent)
+VMMemoryControls::VMMemoryControls(QWidget* parent) : QWidget(parent), ui(new Ui::VMMemoryControls)
 {
-    this->SetupUi();
+    this->ui->setupUi(this);
+    this->ui->gridLayout->setColumnStretch(0, 1);
+    connect(this->ui->editButton, &QPushButton::clicked, this, [this]()
+    {
+        const auto vms = this->m_vms;
+        // Cache updates can rebuild/delete this row while a modal editor runs.
+        QTimer::singleShot(0, MainWindow::instance(), [vms]()
+        {
+            if (vms.isEmpty() || !std::all_of(vms.cbegin(), vms.cend(), [](const auto& vm) { return vm && vm->CanEditMemory(); }))
+                return;
+            if (vms.size() == 1)
+            {
+                BallooningDialog dialog(vms.first(), MainWindow::instance());
+                dialog.exec();
+            } else
+            {
+                BallooningWizard wizard(vms, MainWindow::instance());
+                wizard.exec();
+            }
+        });
+    });
 }
 
-void VMMemoryControls::SetupUi()
+VMMemoryControls::~VMMemoryControls()
 {
-    QVBoxLayout* mainLayout = new QVBoxLayout(this);
-    mainLayout->setContentsMargins(0, 0, 0, 0);
-    mainLayout->setSpacing(10);
-    
-    // Add shiny bar at top
-    this->m_vmShinyBar = new VMShinyBar(this);
-    mainLayout->addWidget(this->m_vmShinyBar);
-    
-    // Statistics grid
-    QGridLayout* gridLayout = new QGridLayout();
-    gridLayout->setHorizontalSpacing(10);
-    gridLayout->setVerticalSpacing(5);
-    
-    int row = 0;
-    
-    // Dynamic Minimum
-    this->m_labelDynMin = new QLabel(tr("Dynamic Minimum:"), this);
-    this->m_valueDynMin = new QLabel("", this);
-    gridLayout->addWidget(this->m_labelDynMin, row, 0, Qt::AlignRight);
-    gridLayout->addWidget(this->m_valueDynMin, row, 1);
-    row++;
-    
-    // Dynamic Maximum
-    this->m_labelDynMax = new QLabel(tr("Dynamic Maximum:"), this);
-    this->m_valueDynMax = new QLabel("", this);
-    gridLayout->addWidget(this->m_labelDynMax, row, 0, Qt::AlignRight);
-    gridLayout->addWidget(this->m_valueDynMax, row, 1);
-    row++;
-    
-    // Static Maximum (may be hidden if same as dynamic max)
-    this->m_labelStatMax = new QLabel(tr("Static Maximum:"), this);
-    this->m_valueStatMax = new QLabel("", this);
-    gridLayout->addWidget(this->m_labelStatMax, row, 0, Qt::AlignRight);
-    gridLayout->addWidget(this->m_valueStatMax, row, 1);
-    
-    mainLayout->addLayout(gridLayout);
-    mainLayout->addStretch();
+    this->UnregisterHandlers();
+    delete this->ui;
 }
 
 void VMMemoryControls::SetVMs(const QList<QSharedPointer<VM>>& vms)
@@ -127,10 +119,11 @@ void VMMemoryControls::Refresh()
 {
     if (this->m_vms.isEmpty())
     {
+        this->ui->editButton->setVisible(false);
         // Clear all values
-        this->m_valueDynMin->setText("");
-        this->m_valueDynMax->setText("");
-        this->m_valueStatMax->setText("");
+        this->ui->valueDynMin->setText("");
+        this->ui->valueDynMax->setText("");
+        this->ui->valueStatMax->setText("");
         return;
     }
     
@@ -141,8 +134,11 @@ void VMMemoryControls::Refresh()
         return;
     }
     
+    this->ui->editButton->setVisible(std::all_of(this->m_vms.cbegin(), this->m_vms.cend(),
+        [](const auto& vm) { return vm && vm->CanEditMemory(); }));
+
     // Update VMShinyBar
-    this->m_vmShinyBar->Populate(this->m_vms, false);
+    this->ui->vmShinyBar->Populate(this->m_vms, false);
     
     // Check if VM supports ballooning
     bool supportsBallooning = vm0->SupportsBallooning();
@@ -154,38 +150,38 @@ void VMMemoryControls::Refresh()
         qint64 dynMax = vm0->GetMemoryDynamicMax();
         qint64 statMax = vm0->GetMemoryStaticMax();
         
-        this->m_valueDynMin->setText(Misc::FormatSize(dynMin));
-        this->m_valueDynMax->setText(Misc::FormatSize(dynMax));
+        this->ui->valueDynMin->setText(Misc::FormatSize(dynMin));
+        this->ui->valueDynMax->setText(Misc::FormatSize(dynMax));
         
         // Hide static max if it's the same as dynamic max
         if (dynMax == statMax)
         {
-            this->m_labelStatMax->setVisible(false);
-            this->m_valueStatMax->setVisible(false);
+            this->ui->labelStatMax->setVisible(false);
+            this->ui->valueStatMax->setVisible(false);
         }
         else
         {
-            this->m_labelStatMax->setVisible(true);
-            this->m_valueStatMax->setVisible(true);
-            this->m_valueStatMax->setText(Misc::FormatSize(statMax));
+            this->ui->labelStatMax->setVisible(true);
+            this->ui->valueStatMax->setVisible(true);
+            this->ui->valueStatMax->setText(Misc::FormatSize(statMax));
         }
         
-        this->m_labelDynMin->setText(tr("Dynamic Minimum:"));
-        this->m_labelDynMax->setVisible(true);
-        this->m_valueDynMax->setVisible(true);
+        this->ui->labelDynMin->setText(tr("Dynamic Minimum:"));
+        this->ui->labelDynMax->setVisible(true);
+        this->ui->valueDynMax->setVisible(true);
     }
     else
     {
         // For VMs without ballooning, just show static memory as "Memory"
         qint64 statMax = vm0->GetMemoryStaticMax();
-        this->m_valueDynMin->setText(Misc::FormatSize(statMax));
-        this->m_labelDynMin->setText(tr("Memory:"));
+        this->ui->valueDynMin->setText(Misc::FormatSize(statMax));
+        this->ui->labelDynMin->setText(tr("Memory:"));
         
         // Hide dynamic max and static max rows
-        this->m_labelDynMax->setVisible(false);
-        this->m_valueDynMax->setVisible(false);
-        this->m_labelStatMax->setVisible(false);
-        this->m_valueStatMax->setVisible(false);
+        this->ui->labelDynMax->setVisible(false);
+        this->ui->valueDynMax->setVisible(false);
+        this->ui->labelStatMax->setVisible(false);
+        this->ui->valueStatMax->setVisible(false);
     }
 }
 

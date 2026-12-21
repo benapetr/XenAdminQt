@@ -34,15 +34,32 @@
 #include "xenlib/utils/misc.h"
 #include <cmath>
 #include <QDebug>
+#include <QTimer>
+#include <QPixmap>
+#include "../mainwindow.h"
+#include "../iconmanager.h"
+#include "../commands/host/changecontroldomainmemorycommand.h"
 
 HostMemoryRow::HostMemoryRow(QWidget* parent) : QWidget(parent), ui(new Ui::HostMemoryRow)
 {
     this->ui->setupUi(this);
+    connect(this->ui->valueControlDomain, &QLabel::linkActivated, this, [this]()
+    {
+        const auto host = this->host_;
+        QTimer::singleShot(0, MainWindow::instance(), [host]()
+        {
+            if (!host)
+                return;
+            ChangeControlDomainMemoryCommand command(MainWindow::instance());
+            command.SetSelectionOverride(QList<QSharedPointer<XenObject>>{host});
+            if (command.CanRun())
+                command.Run();
+        });
+    });
 }
 
-HostMemoryRow::HostMemoryRow(const QSharedPointer<Host>& host, QWidget* parent) : QWidget(parent), ui(new Ui::HostMemoryRow)
+HostMemoryRow::HostMemoryRow(const QSharedPointer<Host>& host, QWidget* parent) : HostMemoryRow(parent)
 {
-    this->ui->setupUi(this);
     this->SetHost(host);
 }
 
@@ -123,6 +140,7 @@ void HostMemoryRow::Refresh()
     
     // Set host name
     this->ui->hostNameLabel->setText(this->host_->GetName());
+    this->ui->hostIconLabel->setPixmap(IconManager::instance().GetIconForHost(this->host_.data()).pixmap(16, 16));
     
     // Calculate values to display
     qint64 total = hostMetrics->GetMemoryTotal();
@@ -147,7 +165,11 @@ void HostMemoryRow::Refresh()
     this->ui->valueAvailable->setText(Misc::FormatSize(avail));
     this->ui->valueTotDynMax->setText(Misc::FormatSize(totDynMax));
     this->ui->labelOvercommitValue->setText(QString("%1%").arg(overcommit));
-    this->ui->valueControlDomain->setText(Misc::FormatSize(dom0));
+    ChangeControlDomainMemoryCommand command(MainWindow::instance());
+    command.SetSelectionOverride(QList<QSharedPointer<XenObject>>{this->host_});
+    const QString dom0Text = Misc::FormatSize(dom0).toHtmlEscaped();
+    this->ui->valueControlDomain->setText(command.CanRun()
+        ? QStringLiteral("<a href=\"memory\">%1</a>").arg(dom0Text) : dom0Text);
     
     // Initialize the shiny bar
     this->ui->hostShinyBar->Initialize(this->host_, xenOverhead, dom0);

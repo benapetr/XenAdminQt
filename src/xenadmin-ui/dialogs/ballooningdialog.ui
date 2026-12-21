@@ -288,6 +288,15 @@
              </property>
             </widget>
            </item>
+           <item row="1" column="0">
+            <widget class="QLabel" name="labelStaticMax"><property name="text"><string>Static maximum:</string></property></widget>
+           </item>
+           <item row="1" column="1">
+            <widget class="MemorySpinner" name="spinnerStaticMax">
+             <property name="minimum"><double>128.000000000000000</double></property>
+             <property name="maximum"><double>999999.000000000000000</double></property>
+            </widget>
+           </item>
           </layout>
          </item>
         </layout>

@@ -210,6 +210,9 @@ set(XENADMIN_SOURCES
     dialogs/attachvirtualdiskdialog.ui
     dialogs/ballooningdialog.cpp
     dialogs/ballooningdialog.ui
+    dialogs/ballooningwizard.cpp
+    dialogs/ballooningwizard.h
+    dialogs/ballooningwizard.ui
     dialogs/bondpropertiesdialog.cpp
     dialogs/bondpropertiesdialog.ui
     dialogs/changeserverpassworddialog.cpp
@@ -451,7 +454,9 @@ set(XENADMIN_SOURCES
     widgets/tableclipboardutils.cpp
     widgets/verticaltabwidget.cpp
     widgets/vmmemorycontrols.cpp
+    widgets/vmmemorycontrols.ui
     widgets/vmmemoryrow.cpp
+    widgets/vmmemoryrow.ui
     widgets/wizardnavigationpane.cpp
     widgets/wizardnavigationpane.ui
     xensearch/treenodefactory.cpp

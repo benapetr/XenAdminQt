@@ -39,6 +39,8 @@
 #include "../dialogs/ballooningdialog.h"
 #include "../settingsmanager.h"
 #include <QTimer>
+#include <QScrollBar>
+#include <QSet>
 #include <algorithm>
 
 MemoryTabPage::MemoryTabPage(QWidget* parent) : BaseTabPage(parent), ui(new Ui::MemoryTabPage)
@@ -102,6 +104,9 @@ void MemoryTabPage::refreshContent()
         return;
     }
 
+    const int scroll = this->ui->vmListScrollArea->verticalScrollBar()->value();
+    const bool updatesEnabled = this->ui->vmListScrollArea->updatesEnabled();
+    this->ui->vmListScrollArea->setUpdatesEnabled(false);
     this->ui->memoryStatsGroup->setVisible(true);
 
     if (this->m_object->GetObjectType() == XenObjectType::VM)
@@ -132,6 +137,11 @@ void MemoryTabPage::refreshContent()
         this->ui->memoryStatsGroup->setVisible(false);
         this->ui->vmListScrollArea->setVisible(false);
     }
+    this->ui->vmListLayout->activate();
+    if (this->ui->vmListScrollArea->widget())
+        this->ui->vmListScrollArea->widget()->adjustSize();
+    this->ui->vmListScrollArea->verticalScrollBar()->setValue(scroll);
+    this->ui->vmListScrollArea->setUpdatesEnabled(updatesEnabled);
 }
 
 void MemoryTabPage::populateVMMemory()
@@ -263,6 +273,16 @@ void MemoryTabPage::populateHostMemory()
     // Show VM list for host view
     this->ui->vmListScrollArea->setVisible(true);
 
+    QSet<QString> expanded;
+    for (int i = 0; i < this->ui->vmListLayout->count(); ++i)
+    {
+        const auto* row = qobject_cast<VMMemoryRow*>(this->ui->vmListLayout->itemAt(i)->widget());
+        if (row && row->IsExpanded())
+            for (const auto& vm : row->GetVMs())
+                if (vm)
+                    expanded.insert(vm->OpaqueRef());
+    }
+
     this->clearVmListLayout();
 
     QSharedPointer<HostMetrics> metrics = host->GetMetrics();
@@ -312,7 +332,7 @@ void MemoryTabPage::populateHostMemory()
     std::sort(hostVms.begin(), hostVms.end(), [](const QSharedPointer<VM>& left, const QSharedPointer<VM>& right) {
         QString leftName = left ? left->GetName() : QString();
         QString rightName = right ? right->GetName() : QString();
-        return QString::compare(leftName, rightName, Qt::CaseInsensitive) < 0;
+        return Misc::NaturalCompare(leftName, rightName) < 0;
     });
 
     QVector<MemSettings> settingsOrder;
@@ -374,7 +394,9 @@ void MemoryTabPage::populateHostMemory()
             if (rowVms.isEmpty())
                 continue;
 
-            VMMemoryRow* vmRow = new VMMemoryRow(rowVms, false, this);
+            const bool expand = std::any_of(rowVms.cbegin(), rowVms.cend(), [&expanded](const auto& vm)
+                { return vm && expanded.contains(vm->OpaqueRef()); });
+            VMMemoryRow* vmRow = new VMMemoryRow(rowVms, expand, this);
             this->ui->vmListLayout->addWidget(vmRow);
         }
     }
@@ -401,7 +423,7 @@ void MemoryTabPage::populatePoolMemory()
     {
         QString leftName = left ? left->GetName() : QString();
         QString rightName = right ? right->GetName() : QString();
-        return QString::compare(leftName, rightName, Qt::CaseInsensitive) < 0;
+        return Misc::NaturalCompare(leftName, rightName) < 0;
     });
 
     for (const QSharedPointer<Host>& host : hosts)
@@ -474,7 +496,7 @@ void MemoryTabPage::onCacheObjectChanged(XenConnection* connection, XenObjectTyp
         }
 
         if (type == XenObjectType::Host || type == XenObjectType::HostMetrics ||
-            type == XenObjectType::VM || type == XenObjectType::VMMetrics)
+            type == XenObjectType::VM || type == XenObjectType::VMMetrics || type == XenObjectType::VMGuestMetrics)
         {
             this->scheduleRefresh();
             return;
@@ -496,12 +518,12 @@ void MemoryTabPage::onCacheObjectRemoved(XenConnection* connection, XenObjectTyp
     } else if (this->m_object->GetObjectType() == XenObjectType::Host)
     {
         if (type == XenObjectType::Host || type == XenObjectType::HostMetrics ||
-            type == XenObjectType::VM || type == XenObjectType::VMMetrics)
+            type == XenObjectType::VM || type == XenObjectType::VMMetrics || type == XenObjectType::VMGuestMetrics)
             this->scheduleRefresh();
     } else if (this->m_object->GetObjectType() == XenObjectType::Pool)
     {
         if (type == XenObjectType::Pool || type == XenObjectType::Host || type == XenObjectType::HostMetrics ||
-            type == XenObjectType::VM || type == XenObjectType::VMMetrics)
+            type == XenObjectType::VM || type == XenObjectType::VMMetrics || type == XenObjectType::VMGuestMetrics)
             this->scheduleRefresh();
     }
 }
@@ -515,17 +537,17 @@ void MemoryTabPage::onCacheBulkUpdateComplete(XenObjectType type, int count)
 
     if (this->m_object->GetObjectType() == XenObjectType::VM)
     {
-        if (type == XenObjectType::VM || type == XenObjectType::VMMetrics)
+        if (type == XenObjectType::VM || type == XenObjectType::VMMetrics || type == XenObjectType::VMGuestMetrics)
             this->scheduleRefresh();
     } else if (this->m_object->GetObjectType() == XenObjectType::Host)
     {
         if (type == XenObjectType::Host || type == XenObjectType::HostMetrics ||
-            type == XenObjectType::VM || type == XenObjectType::VMMetrics)
+            type == XenObjectType::VM || type == XenObjectType::VMMetrics || type == XenObjectType::VMGuestMetrics)
             this->scheduleRefresh();
     } else if (this->m_object->GetObjectType() == XenObjectType::Pool)
     {
         if (type == XenObjectType::Pool || type == XenObjectType::Host || type == XenObjectType::HostMetrics ||
-            type == XenObjectType::VM || type == XenObjectType::VMMetrics)
+            type == XenObjectType::VM || type == XenObjectType::VMMetrics || type == XenObjectType::VMGuestMetrics)
             this->scheduleRefresh();
     }
 }

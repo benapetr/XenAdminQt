@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>VMMemoryControls</class>
+ <widget class="QWidget" name="VMMemoryControls">
+  <layout class="QGridLayout" name="gridLayout">
+   <property name="leftMargin"><number>0</number></property>
+   <property name="topMargin"><number>0</number></property>
+   <property name="rightMargin"><number>0</number></property>
+   <property name="bottomMargin"><number>0</number></property>
+   <item row="0" column="0"><widget class="VMShinyBar" name="vmShinyBar" native="true"/></item>
+   <item row="0" column="1"><widget class="QPushButton" name="editButton"><property name="text"><string>Edit...</string></property></widget></item>
+   <item row="1" column="1"><layout class="QFormLayout" name="statisticsLayout">
+    <item row="0" column="0"><widget class="QLabel" name="labelDynMin"><property name="text"><string>Dynamic Minimum:</string></property></widget></item>
+    <item row="0" column="1"><widget class="QLabel" name="valueDynMin"/></item>
+    <item row="1" column="0"><widget class="QLabel" name="labelDynMax"><property name="text"><string>Dynamic Maximum:</string></property></widget></item>
+    <item row="1" column="1"><widget class="QLabel" name="valueDynMax"/></item>
+    <item row="2" column="0"><widget class="QLabel" name="labelStatMax"><property name="text"><string>Static Maximum:</string></property></widget></item>
+    <item row="2" column="1"><widget class="QLabel" name="valueStatMax"/></item>
+   </layout></item>
+  </layout>
+ </widget>
+ <customwidgets><customwidget><class>VMShinyBar</class><extends>QWidget</extends><header>controls/vmshinybar.h</header><container>1</container></customwidget></customwidgets>
+ <resources/>
+ <connections/>
+</ui>

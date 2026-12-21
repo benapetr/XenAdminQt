@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>BallooningWizard</class>
+ <widget class="QWizard" name="BallooningWizard">
+  <property name="windowTitle"><string>Change VM Memory</string></property>
+  <property name="geometry"><rect><x>0</x><y>0</y><width>720</width><height>560</height></rect></property>
+  <widget class="QWizardPage" name="choosePage">
+   <property name="title"><string>Select VMs</string></property>
+   <property name="subTitle"><string>Select the VMs whose memory settings you want to change.</string></property>
+   <layout class="QVBoxLayout" name="chooseLayout">
+    <item><widget class="QListWidget" name="vmList"/></item>
+    <item><layout class="QHBoxLayout" name="selectionLayout">
+     <item><widget class="QPushButton" name="selectAllButton"><property name="text"><string>Select all</string></property></widget></item>
+     <item><widget class="QPushButton" name="clearAllButton"><property name="text"><string>Clear all</string></property></widget></item>
+     <item><spacer name="selectionSpacer"><property name="orientation"><enum>Qt::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>40</width><height>20</height></size></property></spacer></item>
+    </layout></item>
+   </layout>
+  </widget>
+  <widget class="QWizardPage" name="memoryPage">
+   <property name="title"><string>Memory Settings</string></property>
+   <property name="subTitle"><string>These memory settings will be applied to each selected VM.</string></property>
+   <layout class="QVBoxLayout" name="memoryLayout"/>
+  </widget>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

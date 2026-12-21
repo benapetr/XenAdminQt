@@ -42,6 +42,9 @@
  *
  * Qt port of C# XenAdmin VMMemoryRow control.
  */
+class QPainter;
+namespace Ui { class VMMemoryRow; }
+
 class VMMemoryRow : public QWidget
 {
     Q_OBJECT
@@ -67,14 +70,16 @@ class VMMemoryRow : public QWidget
          */
         void UnregisterHandlers();
 
+    protected:
+        bool eventFilter(QObject* watched, QEvent* event) override;
+
     private:
+        void updateHeader();
+        int layoutNames(QPainter* painter = nullptr) const;
         QList<QSharedPointer<VM>> m_vms;
         bool m_expanded;
-        QFrame* m_panelLabel;
-        QFrame* m_panelControls;
-        VMMemoryControls* m_vmMemoryControls;
-        
-        void SetupUi();
+        bool m_updatingHeader = false;
+        Ui::VMMemoryRow* ui;
 };
 
 #endif // VMMEMORYROW_H

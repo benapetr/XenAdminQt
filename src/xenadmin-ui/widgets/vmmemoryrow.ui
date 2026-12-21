@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>VMMemoryRow</class>
+ <widget class="QWidget" name="VMMemoryRow">
+  <layout class="QVBoxLayout" name="verticalLayout">
+   <property name="spacing"><number>0</number></property>
+   <property name="leftMargin"><number>0</number></property>
+   <property name="topMargin"><number>0</number></property>
+   <property name="rightMargin"><number>0</number></property>
+   <property name="bottomMargin"><number>0</number></property>
+   <item><widget class="QFrame" name="headerPanel">
+    <property name="frameShape"><enum>QFrame::StyledPanel</enum></property>
+    <layout class="QHBoxLayout" name="headerLayout">
+     <property name="leftMargin"><number>8</number></property>
+     <property name="topMargin"><number>4</number></property>
+     <property name="rightMargin"><number>8</number></property>
+     <property name="bottomMargin"><number>4</number></property>
+     <item><widget class="QWidget" name="namesPanel" native="true"/></item>
+     <item><widget class="QToolButton" name="expandButton">
+      <property name="text"><string>Show all</string></property>
+      <property name="autoRaise"><bool>true</bool></property>
+     </widget></item>
+    </layout>
+   </widget></item>
+   <item><widget class="QFrame" name="controlsPanel">
+    <property name="frameShape"><enum>QFrame::StyledPanel</enum></property>
+    <layout class="QVBoxLayout" name="controlsLayout">
+     <item><widget class="VMMemoryControls" name="memoryControls" native="true"/></item>
+    </layout>
+   </widget></item>
+  </layout>
+ </widget>
+ <customwidgets><customwidget><class>VMMemoryControls</class><extends>QWidget</extends><header>widgets/vmmemorycontrols.h</header><container>1</container></customwidget></customwidgets>
+ <resources/>
+ <connections/>
+</ui>

@@ -26,88 +26,112 @@
  */
 
 #include "vmmemoryrow.h"
-#include <QVBoxLayout>
-#include <QHBoxLayout>
-#include <QLabel>
+#include "ui_vmmemoryrow.h"
+#include "../iconmanager.h"
+#include <QPainter>
+#include <QFontMetrics>
+#include <QResizeEvent>
+#include <QToolButton>
 
 VMMemoryRow::VMMemoryRow(const QList<QSharedPointer<VM>>& vms, bool expanded, QWidget* parent)
-    : QWidget(parent)
-    , m_vms(vms)
-    , m_expanded(expanded)
-    , m_panelLabel(nullptr)
-    , m_panelControls(nullptr)
-    , m_vmMemoryControls(nullptr)
+    : QWidget(parent), m_vms(vms), m_expanded(expanded), ui(new Ui::VMMemoryRow)
 {
-    this->SetupUi();
+    this->ui->setupUi(this);
+    this->ui->memoryControls->SetVMs(vms);
+    QSizePolicy policy = this->ui->expandButton->sizePolicy();
+    policy.setRetainSizeWhenHidden(true);
+    this->ui->expandButton->setMinimumWidth(this->fontMetrics().horizontalAdvance(tr("Show all")) + 20);
+    this->ui->expandButton->setSizePolicy(policy);
+    this->ui->namesPanel->installEventFilter(this);
+    connect(this->ui->expandButton, &QToolButton::clicked, this, [this]()
+    {
+        this->m_expanded = !this->m_expanded;
+        this->updateHeader();
+    });
+    for (const auto& vm : vms)
+    {
+        if (vm)
+            connect(vm.data(), &XenObject::DataChanged, this, &VMMemoryRow::updateHeader);
+    }
+    this->updateHeader();
 }
 
 VMMemoryRow::~VMMemoryRow()
 {
     this->UnregisterHandlers();
+    delete this->ui;
 }
 
-void VMMemoryRow::SetupUi()
+int VMMemoryRow::layoutNames(QPainter* painter) const
 {
-    QVBoxLayout* mainLayout = new QVBoxLayout(this);
-    mainLayout->setContentsMargins(0, 0, 0, 0);
-    mainLayout->setSpacing(0);
-    
-    // Create label panel (top section with VM name)
-    this->m_panelLabel = new QFrame(this);
-    this->m_panelLabel->setFrameShape(QFrame::StyledPanel);
-    this->m_panelLabel->setFrameShadow(QFrame::Raised);
-    this->m_panelLabel->setLineWidth(1);
-    this->m_panelLabel->setStyleSheet("background-color: silver;");
-    
-    QHBoxLayout* labelLayout = new QHBoxLayout(this->m_panelLabel);
-    labelLayout->setContentsMargins(10, 5, 10, 5);
-    labelLayout->setSpacing(10);
-    
-    // VM label (show first VM name or count if multiple)
-    QLabel* vmLabel = new QLabel(this->m_panelLabel);
-    if (!this->m_vms.isEmpty())
+    const QFontMetrics metrics(this->font());
+    const int rowHeight = qMax(16, metrics.height()) + 4;
+    const int available = qMax(1, this->ui->namesPanel->width());
+    int x = 0;
+    int row = 0;
+    for (int i = 0; i < this->m_vms.size(); ++i)
     {
-        if (this->m_vms.size() == 1)
+        const auto vm = this->m_vms.at(i);
+        if (!vm || !vm->IsValid())
+            continue;
+        const QString text = vm->GetName() + (i + 1 < this->m_vms.size() ? QStringLiteral(",") : QString());
+        const int width = qMin(available, 20 + metrics.horizontalAdvance(text) + 10);
+        if (x > 0 && x + width > available)
         {
-            QSharedPointer<VM> vm = this->m_vms.first();
-            if (vm && !vm->IsEvicted())
-            {
-                vmLabel->setText(vm->GetName());
-            }
+            ++row;
+            x = 0;
         }
-        else
+        if (painter && (this->m_expanded || row == 0))
         {
-            vmLabel->setText(tr("%1 VMs").arg(this->m_vms.size()));
+            const int y = row * rowHeight;
+            IconManager::instance().GetIconForVM(vm.data()).paint(painter, QRect(x, y + (rowHeight - 16) / 2, 16, 16));
+            const QRect label(x + 20, y, qMax(0, width - 20), rowHeight);
+            painter->drawText(label, Qt::AlignLeft | Qt::AlignVCenter,
+                              metrics.elidedText(text, Qt::ElideRight, label.width()));
         }
+        x += width;
     }
-    vmLabel->setStyleSheet("font-weight: bold;");
-    labelLayout->addWidget(vmLabel);
-    labelLayout->addStretch();
-    
-    mainLayout->addWidget(this->m_panelLabel);
-    
-    // Create controls panel (bottom section with memory info)
-    this->m_panelControls = new QFrame(this);
-    this->m_panelControls->setFrameShape(QFrame::StyledPanel);
-    this->m_panelControls->setFrameShadow(QFrame::Raised);
-    this->m_panelControls->setLineWidth(1);
-    
-    QHBoxLayout* controlsLayout = new QHBoxLayout(this->m_panelControls);
-    controlsLayout->setContentsMargins(10, 10, 10, 10);
-    controlsLayout->setSpacing(10);
-    
-    // Memory controls (right side)
-    this->m_vmMemoryControls = new VMMemoryControls(this->m_panelControls);
-    this->m_vmMemoryControls->SetVMs(this->m_vms);
-    controlsLayout->addWidget(this->m_vmMemoryControls);
-    
-    mainLayout->addWidget(this->m_panelControls);
+    return row + 1;
+}
+
+void VMMemoryRow::updateHeader()
+{
+    if (this->m_updatingHeader)
+        return;
+    this->m_updatingHeader = true;
+    const int rows = this->layoutNames();
+    const int rowHeight = qMax(16, this->fontMetrics().height()) + 4;
+    this->ui->namesPanel->setFixedHeight(rowHeight * (this->m_expanded ? rows : 1));
+    this->ui->expandButton->setText(this->m_expanded ? tr("Hide") : tr("Show all"));
+    this->ui->expandButton->setVisible(rows > 1);
+    QStringList names;
+    for (const auto& vm : this->m_vms)
+        if (vm)
+            names.append(vm->GetName());
+    this->ui->namesPanel->setToolTip(names.join(QStringLiteral("\n")));
+    this->ui->namesPanel->update();
+    this->m_updatingHeader = false;
+}
+
+bool VMMemoryRow::eventFilter(QObject* watched, QEvent* event)
+{
+    if (watched == this->ui->namesPanel)
+    {
+        if (event->type() == QEvent::Paint)
+        {
+            QPainter painter(this->ui->namesPanel);
+            painter.setFont(this->font());
+            painter.setPen(this->palette().color(QPalette::WindowText));
+            this->layoutNames(&painter);
+            return true;
+        }
+        if (event->type() == QEvent::Resize)
+            this->updateHeader();
+    }
+    return QWidget::eventFilter(watched, event);
 }
 
 void VMMemoryRow::UnregisterHandlers()
 {
-    if (this->m_vmMemoryControls)
-    {
-        this->m_vmMemoryControls->UnregisterHandlers();
-    }
+    this->ui->memoryControls->UnregisterHandlers();
 }

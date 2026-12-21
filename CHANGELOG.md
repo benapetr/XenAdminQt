@@ -7,6 +7,15 @@ are omitted.
 
 ## [Unreleased]
 
+### Fixed
+
+- Completed host Memory tab group headers with VM names and icons, Show all/Hide,
+  preserved expansion and scroll position, single/group memory editing, and the
+  control-domain memory link. Group edits use shared host capacity and the most
+  restrictive selected VM limits, with confirmation before required restarts.
+- Memory editors now allow an independent static maximum for dynamic memory
+  ranges, preserving existing maximum limits during dynamic-only edits.
+
 ## [v0.2.0-beta] - 2026-11-26
 
 ### Added
