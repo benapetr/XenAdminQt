@@ -38,31 +38,6 @@
 #include "xenlib/utils/misc.h"
 #include "xenlib/xencache.h"
 
-namespace
-{
-    bool supportsBallooning(const QVariantMap& vmData, XenCache* cache)
-    {
-        bool isTemplate = vmData.value("is_a_template", false).toBool();
-        qint64 dynamicMin = vmData.value("memory_dynamic_min", 0).toLongLong();
-        qint64 staticMax = vmData.value("memory_static_max", 0).toLongLong();
-
-        if (isTemplate)
-            return dynamicMin != staticMax;
-
-        QString guestMetricsRef = vmData.value("guest_metrics").toString();
-        if (guestMetricsRef.isEmpty() || guestMetricsRef == XENOBJECT_NULL || !cache)
-            return false;
-
-        QVariantMap guestMetrics = cache->ResolveObjectData(XenObjectType::VMGuestMetrics, guestMetricsRef);
-        QVariantMap other = guestMetrics.value("other").toMap();
-        if (!other.contains("feature-balloon"))
-            return false;
-
-        QString value = other.value("feature-balloon").toString().toLower();
-        return value == "1" || value == "true" || value == "yes";
-    }
-}
-
 // Color constants
 const QColor VMShinyBar::COLOR_USED = QColor(34, 139, 34);      // ForestGreen
 const QColor VMShinyBar::COLOR_TEXT = QColor(255, 255, 255);    // White
@@ -93,26 +68,14 @@ VMShinyBar::VMShinyBar(QWidget* parent)
     setMouseTracking(true);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     
-    // Load slider images
-    // TODO: Create actual slider images - for now we'll use colored rectangles
-    this->sliderMinImage_ = QPixmap(10, 15);
-    this->sliderMaxImage_ = QPixmap(10, 15);
-    this->sliderMinImageLight_ = QPixmap(10, 15);
-    this->sliderMaxImageLight_ = QPixmap(10, 15);
-    this->sliderMinImageDark_ = QPixmap(10, 15);
-    this->sliderMaxImageDark_ = QPixmap(10, 15);
-    this->sliderMinImageNoEdit_ = QPixmap(10, 15);
-    this->sliderMaxImageNoEdit_ = QPixmap(10, 15);
-    
-    // Fill with basic colors for now
-    this->sliderMinImage_.fill(QColor(100, 100, 200));
-    this->sliderMaxImage_.fill(QColor(200, 100, 100));
-    this->sliderMinImageLight_.fill(QColor(150, 150, 250));
-    this->sliderMaxImageLight_.fill(QColor(250, 150, 150));
-    this->sliderMinImageDark_.fill(QColor(50, 50, 150));
-    this->sliderMaxImageDark_.fill(QColor(150, 50, 50));
-    this->sliderMinImageNoEdit_.fill(QColor(100, 100, 100));
-    this->sliderMaxImageNoEdit_.fill(QColor(120, 120, 120));
+    this->sliderMinImage_ = QPixmap(":/icons/memory_dynmin_slider.png");
+    this->sliderMaxImage_ = QPixmap(":/icons/memory_dynmax_slider.png");
+    this->sliderMinImageLight_ = QPixmap(":/icons/memory_dynmin_slider_light.png");
+    this->sliderMaxImageLight_ = QPixmap(":/icons/memory_dynmax_slider_light.png");
+    this->sliderMinImageDark_ = QPixmap(":/icons/memory_dynmin_slider_dark.png");
+    this->sliderMaxImageDark_ = QPixmap(":/icons/memory_dynmax_slider_dark.png");
+    this->sliderMinImageNoEdit_ = QPixmap(":/icons/memory_dynmin_slider_noedit.png");
+    this->sliderMaxImageNoEdit_ = QPixmap(":/icons/memory_dynmax_slider_noedit.png");
 }
 
 void VMShinyBar::Populate(const QList<QSharedPointer<VM>>& vms, bool allowMemEdit)
@@ -131,7 +94,7 @@ void VMShinyBar::Populate(const QList<QSharedPointer<VM>>& vms, bool allowMemEdi
     this->dynamicMax_ = this->dynamicMaxOrig_ = data.value("memory_dynamic_max").toDouble();
     
     // Check if VM supports ballooning
-    this->hasBallooning_ = supportsBallooning(data, vm->GetCache());
+    this->hasBallooning_ = vm->SupportsBallooning();
     
     this->allowEdit_ = allowMemEdit;
     update();

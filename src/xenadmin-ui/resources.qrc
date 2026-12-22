@@ -20,6 +20,14 @@
         <file alias="yinhekylin_16x.png">images/yinhekylin_16x.png</file>
     </qresource>
     <qresource prefix="/icons">
+        <file alias="memory_dynmin_slider.png">images/memory_dynmin_slider.png</file>
+        <file alias="memory_dynmin_slider_light.png">images/memory_dynmin_slider_light.png</file>
+        <file alias="memory_dynmin_slider_dark.png">images/memory_dynmin_slider_dark.png</file>
+        <file alias="memory_dynmin_slider_noedit.png">images/memory_dynmin_slider_noedit.png</file>
+        <file alias="memory_dynmax_slider.png">images/memory_dynmax_slider.png</file>
+        <file alias="memory_dynmax_slider_light.png">images/memory_dynmax_slider_light.png</file>
+        <file alias="memory_dynmax_slider_dark.png">images/memory_dynmax_slider_dark.png</file>
+        <file alias="memory_dynmax_slider_noedit.png">images/memory_dynmax_slider_noedit.png</file>
         <file alias="infra_view_16.png">images/infra_view_16.png</file>
         <file alias="infra_view_24.png">images/infra_view_24.png</file>
         <file alias="objects_16.png">images/objects_16.png</file>

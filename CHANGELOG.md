@@ -9,6 +9,8 @@ are omitted.
 
 ### Fixed
 
+- VM memory bars now show the original min/max arrow markers and use the same
+  ballooning-support check as the memory controls.
 - Completed host Memory tab group headers with VM names and icons, Show all/Hide,
   preserved expansion and scroll position, single/group memory editing, and the
   control-domain memory link. Group edits use shared host capacity and the most
