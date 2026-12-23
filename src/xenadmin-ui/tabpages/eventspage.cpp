@@ -63,6 +63,9 @@
 // Register OperationRecord pointer as a metatype so it can be used in QVariant
 Q_DECLARE_METATYPE(OperationManager::OperationRecord*)
 
+//! Whether the row shows its details; on the expander item, so it moves and goes away with the row (C# DataGridViewActionRow.Expanded)
+static const int ExpandedRole = Qt::UserRole + 1;
+
 EventsPage::EventsPage(QWidget* parent) : NotificationsBasePage(parent), ui(new Ui::EventsPage), m_rowHeightsTimer(new QTimer(this))
 {
     // C# Reference: xenadmin/XenAdmin/TabPages/HistoryPage.cs line 56
@@ -410,6 +413,7 @@ void EventsPage::updateStatusCell(int row, OperationManager::OperationRecord* re
     // Keep comparable/sortable data on the item itself.
     statusItem->setText(this->getStatusText(record->state));
     statusItem->setData(Qt::UserRole + 1, record->progress);
+    row = statusItem->row(); // It may have moved, see updateRecordRow()
 
     // Keep only one rendering path active: widget for running, icon/text otherwise.
     QWidget* existingWidget = this->ui->eventsTable->cellWidget(row, 1);
@@ -470,13 +474,15 @@ void EventsPage::updateRecordRow(OperationManager::OperationRecord* record)
     if (row < 0)
         return;
 
+    // Get the items first: the row moves when a cell of the sorted column changes
+    QTableWidgetItem* messageItem = this->ui->eventsTable->item(row, 2);
+    const bool isExpanded = this->ui->eventsTable->item(row, 0)->data(ExpandedRole).toBool();
+
     this->updateStatusCell(row, record);
 
     // Update message if it changed
-    QTableWidgetItem* messageItem = this->ui->eventsTable->item(row, 2);
     if (messageItem)
     {
-        bool isExpanded = this->m_expandedRows.contains(row);
         if (isExpanded)
             messageItem->setText(this->buildRecordDetails(record));
         else
@@ -533,21 +539,20 @@ void EventsPage::toggleExpandedState(int row)
     if (!record)
         return;
 
-    bool isExpanded = this->m_expandedRows.contains(row);
-    
+    const bool isExpanded = expanderItem->data(ExpandedRole).toBool();
+    expanderItem->setData(ExpandedRole, !isExpanded);
+
     if (isExpanded)
     {
         // Collapse: show title only
         // C# Reference: HistoryPage line 312 - expanderCell.Value = Images.StaticImages.contracted_triangle
-        this->m_expandedRows.remove(row);
-        messageItem->setText(record->title);
+        messageItem->setText(this->buildRecordTitle(record));
         QIcon contractedIcon(":/icons/contracted_triangle.png");
         expanderItem->setIcon(contractedIcon);
     } else
     {
         // Expand: show full details
         // C# Reference: HistoryPage line 317 - expanderCell.Value = Images.StaticImages.expanded_triangle
-        this->m_expandedRows.insert(row);
         messageItem->setText(this->buildRecordDetails(record));
         QIcon expandedIcon(":/icons/expanded_triangle.png");
         expanderItem->setIcon(expandedIcon);

@@ -45,6 +45,9 @@ are omitted.
   messages are no longer cut off after the window is resized.
 - Changing an internal network to an external one in its properties now converts
   that network. It used to create a second network with the same name.
+- Expanded tasks on the events page stay expanded when other tasks are added or
+  removed, and with the list sorted by status or message, a running task no
+  longer shows its text on another task's row.
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

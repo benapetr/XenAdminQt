@@ -193,9 +193,6 @@ class EventsPage : public NotificationsBasePage
         QDateTime m_dateFilterFrom;     // Show operations after this date
         QDateTime m_dateFilterTo;       // Show operations before this date
         bool m_dateFilterEnabled = false;
-
-        // Row expanded state tracking
-        QSet<int> m_expandedRows;  // Set of row indices that are expanded
 };
 
 #endif // EVENTSPAGE_H
