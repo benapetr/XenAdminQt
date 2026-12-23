@@ -33,6 +33,7 @@
 #include <QHeaderView>
 #include <QSet>
 #include <QPainter>
+#include <memory>
 #include "snapshotstabpage.h"
 #include "ui_snapshotstabpage.h"
 #include "../mainwindow.h"
@@ -46,6 +47,7 @@
 #include "../dialogs/snapshotpropertiesdialog.h"
 #include "../controls/snapshottreeview.h"
 #include "xenlib/operations/operationmanager.h"
+#include "xenlib/xen/actions/delegatedasyncoperation.h"
 #include "xenlib/xen/actions/vm/vmsnapshotdeleteaction.h"
 #include "xenlib/xen/actions/vm/vmsnapshotrevertaction.h"
 #include "xenlib/xen/session.h"
@@ -629,7 +631,7 @@ void SnapshotsTabPage::showDisabledDetails()
     this->ui->customFieldTitleLabel2->clear();
     this->ui->customFieldValueLabel2->clear();
     this->ui->propertiesButton->setEnabled(false);
-    this->ui->screenshotLabel->setPixmap(this->noScreenshotPixmap());
+    this->showScreenshot(QString());
 }
 
 void SnapshotsTabPage::showDetailsForSnapshot(const QSharedPointer<VM>& snapshot, bool force)
@@ -708,29 +710,54 @@ void SnapshotsTabPage::showDetailsForSnapshot(const QSharedPointer<VM>& snapshot
         }
     }
 
-    QPixmap screenshot = this->noScreenshotPixmap();
-    const QVariantMap blobs = snapshot->Blobs();
-    const QString blobRef = blobs.value(VMSnapshotCreateAction::VNC_SNAPSHOT_NAME).toString();
-    if (!blobRef.isEmpty() && this->m_connection)
-    {
-        XenAPI::Session* session = this->m_connection->GetSession();
-        if (session && session->IsLoggedIn())
-        {
-            try
-            {
-                const QByteArray data = XenAPI::Blob::load(session, blobRef);
-                QPixmap loaded;
-                if (loaded.loadFromData(data, "JPEG"))
-                    screenshot = loaded;
-            }
-            catch (const std::exception& ex)
-            {
-                qWarning() << "SnapshotsTabPage: Failed to load snapshot screenshot:" << ex.what();
-            }
-        }
-    }
-    this->ui->screenshotLabel->setPixmap(screenshot);
+    this->showScreenshot(snapshot->Blobs().value(VMSnapshotCreateAction::VNC_SNAPSHOT_NAME).toString());
     this->ui->propertiesButton->setEnabled(true);
+}
+
+void SnapshotsTabPage::showScreenshot(const QString& blobRef)
+{
+    this->m_shownScreenshotRef = blobRef;
+    if (blobRef.isEmpty() || !this->m_connection)
+    {
+        this->ui->screenshotLabel->setPixmap(this->noScreenshotPixmap());
+        return;
+    }
+
+    // Details are refreshed often, so the last screenshot is kept
+    if (blobRef == this->m_screenshotRef)
+    {
+        this->ui->screenshotLabel->setPixmap(this->m_screenshot);
+        return;
+    }
+
+    this->m_screenshotRef = blobRef;
+    this->m_screenshot = this->noScreenshotPixmap();
+    this->ui->screenshotLabel->setPixmap(this->m_screenshot);
+
+    const auto image = std::make_shared<QImage>();
+    auto* op = new DelegatedAsyncOperation(this->m_connection, tr("Loading snapshot screenshot"), QString(), true,
+                                           [blobRef, image](DelegatedAsyncOperation* self)
+    {
+        *image = QImage::fromData(XenAPI::Blob::load(self->GetSession(), blobRef), "JPEG");
+    });
+
+    const auto finish = [this, blobRef, image]()
+    {
+        if (blobRef != this->m_screenshotRef)
+            return;
+
+        if (image->isNull())
+        {
+            this->m_screenshotRef.clear(); // Try again the next time it is shown
+            return;
+        }
+        this->m_screenshot = QPixmap::fromImage(*image);
+        if (blobRef == this->m_shownScreenshotRef)
+            this->ui->screenshotLabel->setPixmap(this->m_screenshot);
+    };
+    connect(op, &AsyncOperation::completed, this, finish);
+    connect(op, &AsyncOperation::failed, this, finish);
+    op->RunAsync(true);
 }
 
 void SnapshotsTabPage::showDetailsForMultiple(const QList<QSharedPointer<VM>>& snapshots)
@@ -788,7 +815,7 @@ void SnapshotsTabPage::showDetailsForMultiple(const QList<QSharedPointer<VM>>& s
     this->ui->customFieldTitleLabel2->clear();
     this->ui->customFieldValueLabel2->clear();
     this->ui->propertiesButton->setEnabled(false);
-    this->ui->screenshotLabel->setPixmap(this->noScreenshotPixmap());
+    this->showScreenshot(QString());
 }
 
 QList<QString> SnapshotsTabPage::selectedSnapshotRefs() const

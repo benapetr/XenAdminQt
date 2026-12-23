@@ -33,7 +33,12 @@
 #include <QMap>
 #include <QList>
 #include <QVector>
+#include <QHash>
+#include <QPointer>
+#include <atomic>
+#include <memory>
 #include "xen/mappings/vmmapping.h"
+#include "xen/network/connection.h"
 
 class MainWindow;
 class VM;
@@ -95,6 +100,27 @@ class CrossPoolMigrateWizard : public QWizard
         };
 
     private:
+        enum class CheckState
+        {
+            Checking,
+            Eligible,
+            Ineligible
+        };
+
+        struct HostCheck
+        {
+            CheckState state = CheckState::Checking;
+            QString reason; // Why it isn't eligible
+        };
+
+        //! An entry of the pool combo box: a pool, or a server without one
+        struct Destination
+        {
+            QPointer<XenConnection> connection;
+            QString name;
+            QStringList hostRefs;
+        };
+
         Ui::CrossPoolMigrateWizard* ui;
         MainWindow* m_mainWindow;
         QList<QSharedPointer<VM>> m_vms;
@@ -127,6 +153,9 @@ class CrossPoolMigrateWizard : public QWizard
         QMap<QString, class VmMapping> m_vmMappings;
         WizardNavigationPane* m_navigationPane = nullptr;
         QVector<int> m_navigationSteps;
+        QVector<Destination> m_destinations;
+        QHash<QString, HostCheck> m_hostChecks; // By host reference
+        std::shared_ptr<std::atomic_bool> m_checksCancelled;
 
         void setupWizardPages();
         void setupNavigationPane();
@@ -145,7 +174,15 @@ class CrossPoolMigrateWizard : public QWizard
 
         void populateDestinationHosts();
         void populateDestinationPools();
-        void populateHostsForPool(const QString& poolRef, XenConnection* connection, const QString& standaloneHostRef);
+        void onDestinationPoolChanged();
+        void populateHostsForPool(XenConnection* connection, const QString& standaloneHostRef);
+        void cancelDestinationChecks();
+        //! Checks in the background whether all VMs can go to a host, unless already done
+        void checkHost(XenConnection* connection, const QString& hostRef);
+        void refreshDestinations();
+        static void showCheck(QComboBox* combo, int index, const QString& name, const HostCheck& check);
+        static void selectFirstEligible(QComboBox* combo);
+        bool validateDestination(QComboBox* combo);
         void updateDestinationMapping();
         void updateStorageMapping();
         void updateNetworkMapping();
@@ -165,16 +202,19 @@ class CrossPoolMigrateWizard : public QWizard
         QString copyDescription() const;
         QString copyTargetSrRef() const;
         void ensureMappingForVm(const QSharedPointer<VM>& vm);
-        bool canMigrateVmToHost(const QSharedPointer<VM>& vm,
-                                XenConnection* targetConnection,
-                                const QString& hostRef,
-                                QString* reason) const;
-        bool canDoStorageMigration(const QSharedPointer<VM>& vm,
-                                   XenConnection* targetConnection,
-                                   const QString& hostRef,
-                                   QString* reason) const;
-        bool snapshotsContainExtraVifs(const QSharedPointer<VM>& vm) const;
-        QStringList collectSnapshotVifRefs(const QSharedPointer<VM>& vm) const;
+        // These call the servers and wait: run them on a worker thread. Static so that they
+        // can't use the wizard, which may be closed meanwhile.
+        static bool canMigrateVmToHost(const QSharedPointer<VM>& vm,
+                                       XenConnection* targetConnection,
+                                       const QString& hostRef,
+                                       WizardMode mode,
+                                       QString* reason);
+        static bool canDoStorageMigration(const QSharedPointer<VM>& vm,
+                                          XenConnection* targetConnection,
+                                          const QString& hostRef,
+                                          QString* reason);
+        static bool snapshotsContainExtraVifs(const QSharedPointer<VM>& vm);
+        static QStringList collectSnapshotVifRefs(const QSharedPointer<VM>& vm);
 
         XenConnection* resolveTargetConnection(const QString& hostRef) const;
 };

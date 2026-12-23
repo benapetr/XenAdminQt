@@ -40,6 +40,9 @@
 #include <QVBoxLayout>
 #include <QStandardItemModel>
 #include <QRegularExpression>
+#include <QSignalBlocker>
+#include <QThreadPool>
+#include <QApplication>
 #include <QVector>
 #include "crosspoolmigratewizard.h"
 #include "crosspoolmigratewizardpages.h"
@@ -76,6 +79,10 @@
 
 namespace
 {
+    // Item data of the destination combo boxes, next to the reference in Qt::UserRole
+    const int DestinationStateRole = Qt::UserRole + 1;
+    const int DestinationNameRole = Qt::UserRole + 2;
+
     QList<int> parseVersionParts(const QString& version)
     {
         QList<int> parts;
@@ -215,6 +222,7 @@ CrossPoolMigrateWizard::CrossPoolMigrateWizard(MainWindow* mainWindow, const QLi
 
 CrossPoolMigrateWizard::~CrossPoolMigrateWizard()
 {
+    this->cancelDestinationChecks();
     delete this->ui;
 }
 
@@ -428,25 +436,7 @@ QWizardPage* CrossPoolMigrateWizard::createDestinationPage()
                 static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged),
                 this,
                 [this](int) {
-            QVariantMap data = this->m_poolCombo->currentData().toMap();
-            QString poolRef = data.value("poolRef").toString();
-            QString hostRef = data.value("hostRef").toString();
-            QString connHost = data.value("connectionHost").toString();
-            int connPort = data.value("connectionPort").toInt();
-            XenConnection* conn = Xen::ConnectionsManager::instance()
-                ? Xen::ConnectionsManager::instance()->FindConnectionByHostname(connHost, connPort)
-                : nullptr;
-            this->m_targetPoolRef = poolRef;
-
-            this->populateHostsForPool(poolRef, conn, hostRef);
-            if (!hostRef.isEmpty() && this->m_hostCombo)
-            {
-                int idx = this->m_hostCombo->findData(hostRef);
-                if (idx >= 0)
-                    this->m_hostCombo->setCurrentIndex(idx);
-            }
-            this->updateDestinationMapping();
-            this->updateNavigationPane();
+            this->onDestinationPoolChanged();
         });
     }
 
@@ -696,30 +686,10 @@ bool CrossPoolMigrateWizard::validateCurrentPage()
             return false;
         }
 
-        auto* poolModel = qobject_cast<QStandardItemModel*>(this->m_poolCombo->model());
-        if (poolModel)
-        {
-            QStandardItem* item = poolModel->item(this->m_poolCombo->currentIndex());
-            if (item && !item->isEnabled())
-            {
-                QMessageBox::warning(this, tr("Cross Pool Migrate"), tr("Selected host is not eligible for migration."));
-                return false;
-            }
-        }
-
-        if (this->m_hostCombo && this->m_hostCombo->isEnabled())
-        {
-            auto* hostModel = qobject_cast<QStandardItemModel*>(this->m_hostCombo->model());
-            if (hostModel)
-            {
-                QStandardItem* item = hostModel->item(this->m_hostCombo->currentIndex());
-                if (item && !item->isEnabled())
-                {
-                    QMessageBox::warning(this, tr("Cross Pool Migrate"), tr("Selected host is not eligible for migration."));
-                    return false;
-                }
-            }
-        }
+        if (!this->validateDestination(this->m_poolCombo))
+            return false;
+        if (this->m_hostCombo && this->m_hostCombo->isEnabled() && !this->validateDestination(this->m_hostCombo))
+            return false;
 
         this->updateDestinationMapping();
         this->updateWizardPages();
@@ -929,8 +899,10 @@ void CrossPoolMigrateWizard::populateDestinationHosts()
 
 void CrossPoolMigrateWizard::populateDestinationPools()
 {
-    this->m_poolCombo->clear();
-    this->m_hostCombo->clear();
+    this->cancelDestinationChecks();
+    this->m_checksCancelled = std::make_shared<std::atomic_bool>(false);
+    this->m_hostChecks.clear();
+    this->m_destinations.clear();
     this->m_targetPoolRef.clear();
     this->m_targetHostRef.clear();
 
@@ -944,207 +916,247 @@ void CrossPoolMigrateWizard::populateDestinationPools()
         }
     }
 
-    const QList<XenConnection*> connections = Xen::ConnectionsManager::instance()->GetAllConnections();
-    for (XenConnection* conn : connections)
     {
-        if (!conn || !conn->IsConnected())
-            continue;
-        if (ignoredConnections.contains(conn))
-            continue;
+        const QSignalBlocker poolBlocker(this->m_poolCombo);
+        const QSignalBlocker hostBlocker(this->m_hostCombo);
+        this->m_poolCombo->clear();
+        this->m_hostCombo->clear();
 
-        XenCache* cache = conn->GetCache();
-        if (!cache)
-            continue;
-
-        QStringList poolRefs = cache->GetAllRefs<Pool>();
-        if (!poolRefs.isEmpty())
+        const QList<XenConnection*> connections = Xen::ConnectionsManager::instance()->GetAllConnections();
+        for (XenConnection* conn : connections)
         {
-            QString poolRef = poolRefs.first();
-            QSharedPointer<Pool> pool = cache->ResolveObject<Pool>(poolRef);
-            QString poolName = pool && !pool->GetName().isEmpty() ? pool->GetName() : tr("Pool");
+            if (!conn || !conn->IsConnected() || ignoredConnections.contains(conn))
+                continue;
 
-            QString failureReason;
-            bool eligible = false;
-            QStringList hostRefs = cache->GetAllRefs<Host>();
-            for (const QString& hostRef : hostRefs)
-            {
-                bool hostEligible = true;
-                for (const QSharedPointer<VM>& vmItem : this->m_vms)
-                {
-                    if (!vmItem)
-                        continue;
-                    if (!this->canMigrateVmToHost(vmItem, conn, hostRef, &failureReason))
-                    {
-                        hostEligible = false;
-                        break;
-                    }
-                }
-                if (hostEligible)
-                {
-                    eligible = true;
-                    break;
-                }
-            }
+            XenCache* cache = conn->GetCache();
+            if (!cache)
+                continue;
 
-            QString label = eligible ? poolName : QString("%1 (%2)").arg(poolName, failureReason);
             QVariantMap data;
-            data.insert("poolRef", poolRef);
             data.insert("connectionHost", conn->GetHostname());
             data.insert("connectionPort", conn->GetPort());
-            this->m_poolCombo->addItem(label, data);
-            int index = this->m_poolCombo->count() - 1;
-            if (!eligible)
+
+            const QStringList hostRefs = cache->GetAllRefs<Host>();
+            const QStringList poolRefs = cache->GetAllRefs<Pool>();
+            if (!poolRefs.isEmpty())
             {
-                auto* model = qobject_cast<QStandardItemModel*>(this->m_poolCombo->model());
-                if (model)
-                {
-                    QStandardItem* item = model->item(index);
-                    if (item)
-                        item->setEnabled(false);
-                }
+                QSharedPointer<Pool> pool = cache->ResolveObject<Pool>(poolRefs.first());
+                const QString poolName = pool && !pool->GetName().isEmpty() ? pool->GetName() : tr("Pool");
+                data.insert("poolRef", poolRefs.first());
+                this->m_destinations.append({conn, poolName, hostRefs});
+                this->m_poolCombo->addItem(poolName, data);
+                continue;
             }
-        } else
-        {
-            QStringList hostRefs = cache->GetAllRefs<Host>();
+
             for (const QString& hostRef : hostRefs)
             {
                 QSharedPointer<Host> host = cache->ResolveObject<Host>(hostRef);
-                QString hostName = host && !host->GetName().isEmpty() ? host->GetName() : tr("Host");
-
-                QString failureReason;
-                bool eligible = true;
-                for (const QSharedPointer<VM>& vmItem : this->m_vms)
-                {
-                    if (!vmItem)
-                        continue;
-                    if (!this->canMigrateVmToHost(vmItem, conn, hostRef, &failureReason))
-                    {
-                        eligible = false;
-                        break;
-                    }
-                }
-
-                QString label = eligible ? hostName : QString("%1 (%2)").arg(hostName, failureReason);
-                QVariantMap data;
+                const QString hostName = host && !host->GetName().isEmpty() ? host->GetName() : tr("Host");
                 data.insert("hostRef", hostRef);
-                data.insert("connectionHost", conn->GetHostname());
-                data.insert("connectionPort", conn->GetPort());
-                this->m_poolCombo->addItem(label, data);
-                int index = this->m_poolCombo->count() - 1;
-                if (!eligible)
-                {
-                    auto* model = qobject_cast<QStandardItemModel*>(this->m_poolCombo->model());
-                    if (model)
-                    {
-                        QStandardItem* item = model->item(index);
-                        if (item)
-                            item->setEnabled(false);
-                    }
-                }
-            }
-        }
-    }
-
-    if (this->m_poolCombo->count() > 0)
-    {
-        int firstEnabled = 0;
-        auto* model = qobject_cast<QStandardItemModel*>(this->m_poolCombo->model());
-        if (model)
-        {
-            for (int i = 0; i < model->rowCount(); ++i)
-            {
-                QStandardItem* item = model->item(i);
-                if (item && item->isEnabled())
-                {
-                    firstEnabled = i;
-                    break;
-                }
+                this->m_destinations.append({conn, hostName, {hostRef}});
+                this->m_poolCombo->addItem(hostName, data);
             }
         }
 
-        this->m_poolCombo->setCurrentIndex(firstEnabled);
+        if (this->m_poolCombo->count() > 0)
+            this->m_poolCombo->setCurrentIndex(0);
     }
+
+    this->onDestinationPoolChanged();
 }
 
-void CrossPoolMigrateWizard::populateHostsForPool(const QString& poolRef, XenConnection* connection, const QString& standaloneHostRef)
+void CrossPoolMigrateWizard::onDestinationPoolChanged()
 {
+    QVariantMap data = this->m_poolCombo->currentData().toMap();
+    QString poolRef = data.value("poolRef").toString();
+    QString hostRef = data.value("hostRef").toString();
+    QString connHost = data.value("connectionHost").toString();
+    int connPort = data.value("connectionPort").toInt();
+    XenConnection* conn = Xen::ConnectionsManager::instance()
+        ? Xen::ConnectionsManager::instance()->FindConnectionByHostname(connHost, connPort)
+        : nullptr;
+    this->m_targetPoolRef = poolRef;
+
+    this->populateHostsForPool(conn, hostRef);
+    this->refreshDestinations();
+    this->updateDestinationMapping();
+    this->updateNavigationPane();
+}
+
+void CrossPoolMigrateWizard::populateHostsForPool(XenConnection* connection, const QString& standaloneHostRef)
+{
+    const QSignalBlocker blocker(this->m_hostCombo);
     this->m_hostCombo->clear();
     this->m_targetHostRef.clear();
     this->m_targetConnection = connection;
 
-    if (!connection)
-        return;
-
-    XenCache* cache = connection->GetCache();
+    XenCache* cache = connection ? connection->GetCache() : nullptr;
     if (!cache)
         return;
 
-    QStringList hostRefs;
-    if (!standaloneHostRef.isEmpty())
-    {
-        hostRefs.append(standaloneHostRef);
-        this->m_hostCombo->setEnabled(false);
-    }
-    else
-    {
-        hostRefs = cache->GetAllRefs<Host>();
-        this->m_hostCombo->setEnabled(true);
-    }
-
+    const QStringList hostRefs = standaloneHostRef.isEmpty() ? cache->GetAllRefs<Host>() : QStringList{standaloneHostRef};
+    this->m_hostCombo->setEnabled(standaloneHostRef.isEmpty());
     for (const QString& hostRef : hostRefs)
     {
         QSharedPointer<Host> host = cache->ResolveObject<Host>(hostRef);
-        QString hostName = host && !host->GetName().isEmpty() ? host->GetName() : tr("Host");
+        const QString hostName = host && !host->GetName().isEmpty() ? host->GetName() : tr("Host");
+        this->m_hostCombo->addItem(hostName, hostRef);
+        this->m_hostCombo->setItemData(this->m_hostCombo->count() - 1, hostName, DestinationNameRole);
+        this->checkHost(connection, hostRef);
+    }
+    if (this->m_hostCombo->count() > 0)
+        this->m_hostCombo->setCurrentIndex(0);
+}
 
-        QString failureReason;
-        bool eligible = true;
-        for (const QSharedPointer<VM>& vmItem : this->m_vms)
+void CrossPoolMigrateWizard::cancelDestinationChecks()
+{
+    if (this->m_checksCancelled)
+        this->m_checksCancelled->store(true);
+}
+
+void CrossPoolMigrateWizard::checkHost(XenConnection* connection, const QString& hostRef)
+{
+    // Each host is asked about once, like C#'s migrateFilterCache
+    if (this->m_hostChecks.contains(hostRef))
+        return;
+    this->m_hostChecks.insert(hostRef, HostCheck());
+
+    // The checks wait for the servers. They have their own threads so that they can't keep
+    // actions waiting, and closing the wizard doesn't wait for them.
+    static QThreadPool* pool = nullptr;
+    if (!pool)
+    {
+        pool = new QThreadPool(qApp);
+        pool->setMaxThreadCount(4);
+    }
+
+    const QPointer<CrossPoolMigrateWizard> self(this);
+    const QPointer<XenConnection> target(connection);
+    const auto cancelled = this->m_checksCancelled;
+    const auto vms = this->m_vms;
+    const WizardMode mode = this->m_mode;
+    pool->start([self, target, cancelled, vms, mode, hostRef]()
+    {
+        HostCheck check;
+        check.state = CheckState::Eligible;
+        for (const QSharedPointer<VM>& vm : vms)
         {
-            if (!vmItem)
-                continue;
-            if (!this->canMigrateVmToHost(vmItem, connection, hostRef, &failureReason))
+            if (cancelled->load())
+                return;
+            if (vm && !canMigrateVmToHost(vm, target, hostRef, mode, &check.reason))
             {
-                eligible = false;
+                check.state = CheckState::Ineligible;
                 break;
             }
         }
 
-        QString label = eligible ? hostName : QString("%1 (%2)").arg(hostName, failureReason);
-        this->m_hostCombo->addItem(label, hostRef);
-        int index = this->m_hostCombo->count() - 1;
-        if (!eligible)
+        QMetaObject::invokeMethod(qApp, [self, cancelled, hostRef, check]()
         {
-            auto* model = qobject_cast<QStandardItemModel*>(this->m_hostCombo->model());
-            if (model)
+            if (!self || cancelled->load())
+                return;
+            self->m_hostChecks.insert(hostRef, check);
+            self->refreshDestinations();
+            if (self->currentId() == Page_Destination)
             {
-                QStandardItem* item = model->item(index);
-                if (item)
-                    item->setEnabled(false);
+                self->updateDestinationMapping();
+                self->updateNavigationPane();
             }
-        }
-    }
+        }, Qt::QueuedConnection);
+    });
+}
 
-    if (this->m_hostCombo->count() > 0)
+void CrossPoolMigrateWizard::refreshDestinations()
+{
+    // A pool is eligible when any of its hosts is, so its hosts are checked one by one until
+    // one is found. All hosts of the selected pool are checked, for the host list.
+    for (int i = 0; i < this->m_destinations.size(); ++i)
     {
-        int firstEnabled = 0;
-        auto* model = qobject_cast<QStandardItemModel*>(this->m_hostCombo->model());
-        if (model)
+        const Destination destination = this->m_destinations.at(i);
+        HostCheck result;
+        result.state = CheckState::Ineligible;
+        QString unchecked;
+        bool checking = false;
+        for (const QString& hostRef : destination.hostRefs)
         {
-            for (int i = 0; i < model->rowCount(); ++i)
+            const auto it = this->m_hostChecks.constFind(hostRef);
+            if (it == this->m_hostChecks.constEnd())
             {
-                QStandardItem* item = model->item(i);
-                if (item && item->isEnabled())
-                {
-                    firstEnabled = i;
-                    break;
-                }
+                if (unchecked.isEmpty())
+                    unchecked = hostRef;
+            } else if (it->state == CheckState::Eligible)
+            {
+                result = *it;
+                break;
+            } else if (it->state == CheckState::Checking)
+            {
+                checking = true;
+            } else
+            {
+                result.reason = it->reason;
             }
         }
 
-        this->m_hostCombo->setCurrentIndex(firstEnabled);
+        if (result.state != CheckState::Eligible && (checking || !unchecked.isEmpty()))
+        {
+            result.state = CheckState::Checking;
+            if (!checking)
+                this->checkHost(destination.connection, unchecked);
+        }
+        showCheck(this->m_poolCombo, i, destination.name, result);
     }
 
-    this->updateDestinationMapping();
+    for (int i = 0; i < this->m_hostCombo->count(); ++i)
+    {
+        showCheck(this->m_hostCombo, i, this->m_hostCombo->itemData(i, DestinationNameRole).toString(),
+                  this->m_hostChecks.value(this->m_hostCombo->itemData(i).toString()));
+    }
+
+    selectFirstEligible(this->m_hostCombo);
+    selectFirstEligible(this->m_poolCombo);
+}
+
+void CrossPoolMigrateWizard::showCheck(QComboBox* combo, int index, const QString& name, const HostCheck& check)
+{
+    // C# DelayLoadingOptionComboBoxItem: "waiting..." until the reason is known
+    const QString reason = check.state == CheckState::Checking ? tr("waiting...") : check.reason;
+    const bool eligible = check.state == CheckState::Eligible;
+    combo->setItemText(index, eligible || reason.isEmpty() ? name : QString("%1 (%2)").arg(name, reason));
+    combo->setItemData(index, int(check.state), DestinationStateRole);
+    if (auto* model = qobject_cast<QStandardItemModel*>(combo->model()))
+    {
+        if (QStandardItem* item = model->item(index))
+            item->setEnabled(eligible);
+    }
+}
+
+void CrossPoolMigrateWizard::selectFirstEligible(QComboBox* combo)
+{
+    const auto stateAt = [combo](int index) { return CheckState(combo->itemData(index, DestinationStateRole).toInt()); };
+    if (combo->currentIndex() >= 0 && stateAt(combo->currentIndex()) == CheckState::Eligible)
+        return;
+
+    // Wait for the entries above, so that the choice doesn't depend on which server answers first
+    for (int i = 0; i < combo->count() && stateAt(i) != CheckState::Checking; ++i)
+    {
+        if (stateAt(i) == CheckState::Eligible)
+        {
+            combo->setCurrentIndex(i);
+            return;
+        }
+    }
+}
+
+bool CrossPoolMigrateWizard::validateDestination(QComboBox* combo)
+{
+    const CheckState state = CheckState(combo->currentData(DestinationStateRole).toInt());
+    if (state == CheckState::Eligible)
+        return true;
+
+    QMessageBox::warning(this, tr("Cross Pool Migrate"),
+                         state == CheckState::Checking
+                             ? tr("The selected destination is still being checked. Please try again in a moment.")
+                             : tr("Selected host is not eligible for migration."));
+    return false;
 }
 
 void CrossPoolMigrateWizard::updateDestinationMapping()
@@ -1707,7 +1719,7 @@ void CrossPoolMigrateWizard::ensureMappingForVm(const QSharedPointer<VM>& vm)
     this->m_vmMappings.insert(vm->OpaqueRef(), mapping);
 }
 
-bool CrossPoolMigrateWizard::canMigrateVmToHost(const QSharedPointer<VM>& vm, XenConnection* targetConnection, const QString& hostRef, QString* reason) const
+bool CrossPoolMigrateWizard::canMigrateVmToHost(const QSharedPointer<VM>& vm, XenConnection* targetConnection, const QString& hostRef, WizardMode mode, QString* reason)
 {
     if (!vm || !targetConnection)
         return false;
@@ -1717,7 +1729,7 @@ bool CrossPoolMigrateWizard::canMigrateVmToHost(const QSharedPointer<VM>& vm, Xe
     if (!sourceCache || !targetCache)
         return false;
 
-    if (this->m_mode == WizardMode::Move)
+    if (mode == WizardMode::Move)
     {
         QString sourcePoolRef = poolRefForConnection(sourceCache);
         QString targetPoolRef = poolRefForConnection(targetCache);
@@ -1775,11 +1787,11 @@ bool CrossPoolMigrateWizard::canMigrateVmToHost(const QSharedPointer<VM>& vm, Xe
         }
     }
 
-    if (this->canDoStorageMigration(vm, targetConnection, hostRef, reason))
+    if (canDoStorageMigration(vm, targetConnection, hostRef, reason))
         return true;
 
     // Allow intra-pool live migration when pool_migrate is available
-    if (this->m_mode == WizardMode::Migrate && vm->GetConnection() == targetConnection)
+    if (mode == WizardMode::Migrate && vm->GetConnection() == targetConnection)
     {
         QString ignored;
         if (VMOperationHelpers::VMCanBootOnHost(vm->GetConnection(), vm, hostRef, "pool_migrate", &ignored))
@@ -1792,7 +1804,7 @@ bool CrossPoolMigrateWizard::canMigrateVmToHost(const QSharedPointer<VM>& vm, Xe
     return false;
 }
 
-bool CrossPoolMigrateWizard::canDoStorageMigration(const QSharedPointer<VM>& vm, XenConnection* targetConnection, const QString& hostRef, QString* reason) const
+bool CrossPoolMigrateWizard::canDoStorageMigration(const QSharedPointer<VM>& vm, XenConnection* targetConnection, const QString& hostRef, QString* reason)
 {
     if (!vm || !targetConnection)
         return false;
@@ -1828,16 +1840,6 @@ bool CrossPoolMigrateWizard::canDoStorageMigration(const QSharedPointer<VM>& vm,
             *reason = tr("No transfer network available.");
         return false;
     }
-
-    XenAPI::Session* destSession = XenAPI::Session::DuplicateSession(targetConnection->GetSession(), nullptr);
-    if (!destSession || !destSession->IsLoggedIn())
-    {
-        if (reason)
-            *reason = tr("Failed to create destination session.");
-        return false;
-    }
-
-    QVariantMap receiveMapping = XenAPI::Host::migrate_receive(destSession, hostRef, managementNetworkRef, QVariantMap());
 
     // Build VDI map
     QVariantMap vdiMap;
@@ -1910,6 +1912,8 @@ bool CrossPoolMigrateWizard::canDoStorageMigration(const QSharedPointer<VM>& vm,
 
     try
     {
+        const QVariantMap receiveMapping = XenAPI::Host::migrate_receive(targetConnection->GetSession(), hostRef,
+                                                                         managementNetworkRef, QVariantMap());
         XenAPI::VM::assert_can_migrate(sourceConnection->GetSession(),
                                        vm->OpaqueRef(),
                                        receiveMapping,
@@ -1944,7 +1948,7 @@ bool CrossPoolMigrateWizard::canDoStorageMigration(const QSharedPointer<VM>& vm,
     }
 }
 
-bool CrossPoolMigrateWizard::snapshotsContainExtraVifs(const QSharedPointer<VM>& vm) const
+bool CrossPoolMigrateWizard::snapshotsContainExtraVifs(const QSharedPointer<VM>& vm)
 {
     if (!vm)
         return false;
@@ -1959,7 +1963,7 @@ bool CrossPoolMigrateWizard::snapshotsContainExtraVifs(const QSharedPointer<VM>&
     return false;
 }
 
-QStringList CrossPoolMigrateWizard::collectSnapshotVifRefs(const QSharedPointer<VM>& vm) const
+QStringList CrossPoolMigrateWizard::collectSnapshotVifRefs(const QSharedPointer<VM>& vm)
 {
     QStringList result;
     if (!vm || !vm->GetConnection())

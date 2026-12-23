@@ -28,7 +28,7 @@
 #include "hostpoweroneditpage.h"
 #include "ui_hostpoweroneditpage.h"
 #include "xenlib/xen/actions/host/savepoweronsettingsaction.h"
-#include "xenlib/xen/api.h"
+#include "xenlib/xen/actions/delegatedasyncoperation.h"
 #include "xenlib/xen/xenapi/xenapi_Secret.h"
 #include "xenlib/xen/apiversion.h"
 #include "xenlib/xen/network/connection.h"
@@ -38,6 +38,7 @@
 #include <QHostAddress>
 #include <QTableWidgetItem>
 #include <QToolTip>
+#include <memory>
 
 // PowerOnMode methods are moved to a separate helper since they're shared with action
 namespace
@@ -168,6 +169,8 @@ void HostPowerONEditPage::SetXenObject(QSharedPointer<XenObject> object,
     this->m_currentMode = PowerOnMode();
     this->m_originalMode = PowerOnMode();
     this->m_loaded = false;
+    this->setEnabled(true);
+    const int loadRequest = ++this->m_loadRequest;
 
     if (object.isNull() || object->GetObjectType() != XenObjectType::Host)
         return;
@@ -182,36 +185,6 @@ void HostPowerONEditPage::SetXenObject(QSharedPointer<XenObject> object,
     
     this->m_originalMode = powerOnModeFromHostData(powerOnConfig, powerOnModeStr);
     this->m_currentMode = this->m_originalMode;
-
-    // C# Host.PowerOnMode.Load resolves password secrets when available.
-    if (this->connection() && this->connection()->GetSession())
-    {
-        auto loadSecret = [this](PowerOnMode& mode)
-        {
-            if (mode.passwordSecretUuid.isEmpty())
-                return;
-            try
-            {
-                QString secretRef = XenAPI::Secret::get_by_uuid(this->connection()->GetSession(), mode.passwordSecretUuid);
-                if (!secretRef.isEmpty())
-                {
-                    XenRpcAPI api(this->connection()->GetSession());
-                    QVariantList params;
-                    params << this->connection()->GetSession()->GetSessionID() << secretRef;
-                    QByteArray request = api.BuildJsonRpcCall("secret.get_value", params);
-                    QByteArray response = this->connection()->SendRequest(request);
-                    mode.password = api.ParseJsonRpcResponse(response).toString();
-                }
-            }
-            catch (...)
-            {
-                // Keep empty password if secret cannot be read.
-                mode.password.clear();
-            }
-        };
-        loadSecret(this->m_originalMode);
-        loadSecret(this->m_currentMode);
-    }
 
     // C# defensively disables iLO on Stockholm+.
     if (this->connection() && this->connection()->GetSession() &&
@@ -278,9 +251,53 @@ void HostPowerONEditPage::SetXenObject(QSharedPointer<XenObject> object,
     }
     
     this->m_programmaticUpdate = false;
-    this->m_loaded = true;
-    
-    emit this->populated();
+
+    // C# Host.PowerOnMode.Load also reads the password from its secret
+    if (this->m_currentMode.passwordSecretUuid.isEmpty() || !this->connection() || !this->connection()->GetSession())
+    {
+        this->m_loaded = true;
+        emit this->populated();
+        return;
+    }
+    this->loadPassword(loadRequest);
+}
+
+void HostPowerONEditPage::loadPassword(int loadRequest)
+{
+    // C# LoadPowerOnMode: the page stays disabled while a worker thread reads the secret, so
+    // that settings can't be changed and saved without the password
+    this->setEnabled(false);
+
+    const QString secretUuid = this->m_currentMode.passwordSecretUuid;
+    const auto password = std::make_shared<QString>();
+    auto* op = new DelegatedAsyncOperation(this->connection(), tr("Loading power on settings"), QString(), true,
+                                           [secretUuid, password](DelegatedAsyncOperation* self)
+    {
+        const QString secretRef = XenAPI::Secret::get_by_uuid(self->GetSession(), secretUuid);
+        if (!secretRef.isEmpty())
+            *password = XenAPI::Secret::get_value(self->GetSession(), secretRef);
+    });
+
+    // The password stays empty if the secret can't be read
+    const auto finish = [this, loadRequest, password]()
+    {
+        if (loadRequest != this->m_loadRequest)
+            return;
+
+        this->m_originalMode.password = *password;
+        this->m_currentMode.password = *password;
+        this->m_programmaticUpdate = true;
+        if (this->m_currentMode.type == PowerOnMode::iLO || this->m_currentMode.type == PowerOnMode::DRAC)
+            this->ui->textPassword->setText(*password);
+        this->m_programmaticUpdate = false;
+
+        this->setEnabled(true);
+        this->m_loaded = true;
+        emit this->populated();
+    };
+    connect(op, &AsyncOperation::completed, this, finish);
+    connect(op, &AsyncOperation::failed, this, finish);
+    op->RunAsync(true);
 }
 
 AsyncOperation* HostPowerONEditPage::SaveSettings()

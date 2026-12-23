@@ -74,6 +74,20 @@ namespace XenAPI
         return api.ParseJsonRpcResponse(response).toString();
     }
 
+    QString Secret::get_value(Session* session, const QString& secret)
+    {
+        if (!session || !session->IsLoggedIn())
+            throw std::runtime_error("Not connected to XenServer");
+
+        QVariantList params;
+        params << session->GetSessionID() << secret;
+
+        XenRpcAPI api(session);
+        QByteArray request = api.BuildJsonRpcCall("secret.get_value", params);
+        QByteArray response = session->SendApiRequest(request);
+        return api.ParseJsonRpcResponse(response).toString();
+    }
+
     void Secret::destroy(Session* session, const QString& secret)
     {
         if (!session || !session->IsLoggedIn())

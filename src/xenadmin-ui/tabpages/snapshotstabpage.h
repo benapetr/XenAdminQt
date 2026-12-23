@@ -103,6 +103,8 @@ class SnapshotsTabPage : public BaseTabPage
         qint64 snapshotSizeBytes(const QSharedPointer<VM>& snapshot) const;
         QString formatSize(qint64 bytes) const;
         QPixmap noScreenshotPixmap() const;
+        //! Shows the screenshot stored in a blob, loading it in the background; none if empty
+        void showScreenshot(const QString& blobRef);
 
         Ui::SnapshotsTabPage* ui;
         void populateSnapshotTree();
@@ -118,6 +120,10 @@ class SnapshotsTabPage : public BaseTabPage
         bool m_showScheduledSnapshots = true;
 
         QSharedPointer<VM> m_vm;
+
+        QString m_shownScreenshotRef; // Blob of the selected snapshot
+        QString m_screenshotRef;      // Blob that m_screenshot is, or is being, loaded from
+        QPixmap m_screenshot;
 
         static QHash<QString, SnapshotsView> s_viewByVmRef;
 };

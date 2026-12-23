@@ -25,16 +25,6 @@ Some actions have no file of their own. Small related ones share a file (for exa
 - [ ] **Audit logging.** `auditLogSuccess()`, `auditLogCancelled()` and `auditLogFailure()`
   write plain `qDebug()`/`qWarning()` lines with the action title only.
 
-## API calls to move off the UI thread
-
-These use the connection's own session and block the UI while they wait:
-
-- [ ] `settingspanels/hostpoweroneditpage.cpp`: reads the power-on password secret while the
-  page loads.
-- [ ] `tabpages/snapshotstabpage.cpp`: `showDetailsForSnapshot()` downloads the screenshot.
-- [ ] `dialogs/crosspoolmigratewizard.cpp`: `canMigrateVmToHost()` runs for every VM and host
-  while the destination lists are filled.
-
 ## Obsolete request path
 
 These still build JSON-RPC by hand and send it with `XenConnection::SendRequest()`. They
@@ -42,7 +32,6 @@ should use static `XenAPI` bindings and the action's session:
 
 - [ ] `commands/tag/renametagcommand.cpp`
 - [ ] `commands/tag/deletetagcommand.cpp`
-- [ ] `settingspanels/hostpoweroneditpage.cpp` (`secret.get_value`)
 
 ## C# actions not ported
 

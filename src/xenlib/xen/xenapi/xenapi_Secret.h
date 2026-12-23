@@ -64,6 +64,14 @@ namespace XenAPI
             static QString get_by_uuid(Session* session, const QString& uuid);
 
             /**
+             * @brief Get the value of a secret
+             * @param session Active XenSession
+             * @param secret Secret opaque reference
+             * @return Secret value (e.g., password)
+             */
+            static QString get_value(Session* session, const QString& secret);
+
+            /**
              * @brief Destroy a secret
              * @param session Active XenSession
              * @param secret Secret opaque reference

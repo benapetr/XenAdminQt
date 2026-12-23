@@ -21,6 +21,10 @@ are omitted.
   itself when the last task finishes instead of staying open with an empty list.
 - An SR's Virtual Disks tab no longer lists internal "base copy" disks, missing
   disks, or hidden disks unless View > Show Hidden Objects is on, as in XenCenter.
+- The window no longer freezes while waiting for the server in three places: the
+  server properties Power On page, snapshot screenshots, and the destination
+  lists of the cross-pool migration wizard. The wizard shows destinations as
+  "waiting..." until they are checked, as in XenCenter.
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

@@ -95,6 +95,7 @@ class HostPowerONEditPage : public IEditPage
         void onCustomParamsCellChanged(int row, int column);
 
     private:
+        void loadPassword(int loadRequest);
         void updateModeFromCredentials();
         void updateModeFromCustom();
         bool hasHostChanged(const PowerOnMode& originalMode, const PowerOnMode& currentMode) const;
@@ -111,6 +112,7 @@ class HostPowerONEditPage : public IEditPage
 
         bool m_programmaticUpdate;
         bool m_loaded;
+        int m_loadRequest = 0; // Ignores the password of an object set earlier
 
         // Validation
         QString m_validationMessage;
