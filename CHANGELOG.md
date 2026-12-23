@@ -43,6 +43,8 @@ are omitted.
   used to freeze for many seconds, and briefly for every new task. Tasks that
   started while the page was open now get their own Actions button, and long
   messages are no longer cut off after the window is resized.
+- Changing an internal network to an external one in its properties now converts
+  that network. It used to create a second network with the same name.
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

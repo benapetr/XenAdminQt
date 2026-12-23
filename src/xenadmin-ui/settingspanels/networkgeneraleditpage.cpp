@@ -669,44 +669,25 @@ AsyncOperation* NetworkGeneralEditPage::pifChangeAction(const QSharedPointer<Net
         return nullptr;
     }
 
-    if (!wasInternal && !isNowInternal)
+    if (!isNowInternal)
     {
-        // External -> External: changing NIC or VLAN
+        // Internal -> External, or External -> External with another NIC or VLAN. Both update this
+        // network: its PIFs, if any, are replaced by a new VLAN.
         QString selectedPifRef = this->ui->nicComboBox->currentData().toString();
         QSharedPointer<PIF> basePif = conn->GetCache()->ResolveObject<PIF>(XenObjectType::PIF, selectedPifRef);
         if (!basePif || !basePif->IsValid())
             return nullptr;
 
         qint64 vlan = this->ui->vlanSpinBox->value();
-
-        // Use update constructor with changePIFs=true
         NetworkAction* action = new NetworkAction(network, true, true, basePif, vlan, true, this);
         action->SetDescription(tr("Reconfiguring network '%1'").arg(network->GetName()));
         return action;
     }
 
-    if (wasInternal && !isNowInternal)
-    {
-        // Internal -> External: create VLAN
-        QString selectedPifRef = this->ui->nicComboBox->currentData().toString();
-        QSharedPointer<PIF> basePif = conn->GetCache()->ResolveObject<PIF>(XenObjectType::PIF, selectedPifRef);
-        if (!basePif || !basePif->IsValid())
-            return nullptr;
-
-        qint64 vlan = this->ui->vlanSpinBox->value();
-        NetworkAction* action = new NetworkAction(network, basePif, vlan, this);
-        action->SetDescription(tr("Creating external network '%1'").arg(network->GetName()));
-        return action;
-    }
-
-    if (!wasInternal && isNowInternal)
-    {
-        // External -> Internal: destroy VLANs and convert to internal
-        NetworkAction* action = new NetworkAction(network, true, false, nullptr, 0, true, this);
-        action->SetDescription(tr("Converting network '%1' to internal").arg(network->GetName()));
-        return action;
-    }
-    return nullptr;
+    // External -> Internal: destroy VLANs and convert to internal
+    NetworkAction* action = new NetworkAction(network, true, false, nullptr, 0, true, this);
+    action->SetDescription(tr("Converting network '%1' to internal").arg(network->GetName()));
+    return action;
 }
 
 bool NetworkGeneralEditPage::HasChanged() const
