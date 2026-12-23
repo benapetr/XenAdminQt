@@ -51,6 +51,9 @@ are omitted.
 - Failed and cancelled tasks can now be dismissed from the events page, as in
   XenCenter; only successful ones could, so the red error count never went away.
   Tasks that finish while the page is open can be dismissed right away.
+- The events page now shows the server of finished tasks; the Location column
+  was empty for them after the page was reopened, and the location filter did not
+  hide them.
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

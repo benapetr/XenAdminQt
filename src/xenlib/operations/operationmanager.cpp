@@ -34,6 +34,16 @@
 #include "operationmanager.h"
 #include "xenlib/xen/actions/meddlingaction.h"
 #include "xenlib/xen/actions/meddlingactionmanager.h"
+#include "xenlib/xen/network/connection.h"
+
+namespace
+{
+    QString locationOf(const AsyncOperation* operation)
+    {
+        const XenConnection* connection = operation->GetConnection();
+        return connection ? connection->GetHostname() : QString();
+    }
+}
 
 OperationManager* OperationManager::s_instance = nullptr;
 
@@ -121,6 +131,7 @@ void OperationManager::RegisterOperation(AsyncOperation* operation)
     record->operation = operation;
     record->title = operation->GetTitle();
     record->description = operation->GetDescription();
+    record->location = locationOf(operation);
     record->progress = operation->GetPercentComplete();
     record->state = operation->GetState();
     record->started = QDateTime::currentDateTime();
@@ -170,6 +181,13 @@ void OperationManager::connectOperationSignals(AsyncOperation* operation, quint6
     connect(operation, &AsyncOperation::titleChanged, this, [this, recordId](const QString& title) { updateRecordTitle(this->FindRecord(recordId), title); });
     connect(operation, &AsyncOperation::descriptionChanged, this, [this, recordId](const QString& description) { updateRecordDescription(this->FindRecord(recordId), description); });
     connect(operation, &AsyncOperation::failed, this, [this, recordId](const QString& error) { updateRecordError(this->FindRecord(recordId), error); });
+    // Many operations set their connection after our record is made. Read it on the thread that runs the
+    // operation, because the operation may be gone by the time a queued signal arrives.
+    connect(operation, &AsyncOperation::started, operation, [this, operation, recordId]()
+    {
+        const QString location = locationOf(operation);
+        QMetaObject::invokeMethod(this, [this, recordId, location]() { updateRecordLocation(this->FindRecord(recordId), location); });
+    }, Qt::DirectConnection);
     connect(operation, &QObject::destroyed, this, [this, recordId]()
     {
         OperationRecord* record = this->FindRecord(recordId);
@@ -220,6 +238,15 @@ void OperationManager::updateRecordDescription(OperationRecord* record, const QS
         return;
 
     record->description = description;
+    emit this->recordUpdated(record);
+}
+
+void OperationManager::updateRecordLocation(OperationRecord* record, const QString& location)
+{
+    if (!record || location.isEmpty() || record->location == location)
+        return;
+
+    record->location = location;
     emit this->recordUpdated(record);
 }
 

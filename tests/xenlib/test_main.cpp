@@ -2124,6 +2124,53 @@ private slots:
         QVERIFY(finished());
     }
 
+    void historyKeepsTheLocationOfFinishedRecords()
+    {
+        // Like the many actions that set their connection after the base class has registered them
+        class LateConnectionAction : public AsyncOperation
+        {
+            public:
+                explicit LateConnectionAction(XenConnection* connection) : AsyncOperation("Late", "")
+                {
+                    this->m_connection = connection;
+                }
+
+            protected:
+                void run() override {}
+        };
+
+        OperationManager* manager = OperationManager::instance();
+        XenConnection* connection = new XenConnection;
+        connection->SetHostname("location.example");
+        XenAPI::Session* session = new XenAPI::Session(connection);
+
+        delete new DelegatedAsyncOperation(connection, "Early", "", [](DelegatedAsyncOperation*) {});
+        const quint64 early = manager->GetRecords().last()->id;
+
+        LateConnectionAction* late = new LateConnectionAction(connection);
+        const quint64 ownThread = manager->GetRecords().last()->id;
+        QVERIFY(manager->GetRecords().last()->location.isEmpty());
+        late->RunSync(session);
+        delete late;
+
+        // Gone before this thread hears about it
+        QThread* thread = QThread::create([connection, session]() { LateConnectionAction(connection).RunSync(session); });
+        thread->start();
+        QVERIFY(thread->wait(10000));
+        delete thread;
+        delete session;
+        delete connection;
+        QCoreApplication::processEvents();
+        const quint64 otherThread = manager->GetRecords().last()->id;
+        QVERIFY(otherThread != ownThread);
+
+        for (quint64 id : {early, ownThread, otherThread})
+        {
+            QVERIFY(manager->FindRecord(id)->operation.isNull());
+            QCOMPARE(manager->FindRecord(id)->location, QString("location.example"));
+        }
+    }
+
     void historyRecordsActionsOfWorkerThreads()
     {
         OperationManager* manager = OperationManager::instance();

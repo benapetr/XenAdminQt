@@ -207,6 +207,11 @@ void EventsPage::sortRecords(QList<OperationManager::OperationRecord*>& records)
               });
 }
 
+bool EventsPage::hiddenByLocation(const OperationManager::OperationRecord* record) const
+{
+    return !this->m_locationFilters.isEmpty() && !record->location.isEmpty() && !this->m_locationFilters.contains(record->location);
+}
+
 bool EventsPage::filterRecord(OperationManager::OperationRecord* record)
 {
     // C# Reference: HistoryPage.FilterAction() line 224
@@ -222,12 +227,8 @@ bool EventsPage::filterRecord(OperationManager::OperationRecord* record)
     }
 
     // Filter by location
-    if (!this->m_locationFilters.isEmpty() && record->operation && record->operation->GetConnection())
-    {
-        QString location = record->operation->GetConnection()->GetHostname();
-        if (!this->m_locationFilters.contains(location))
-            return true;  // Hide this record
-    }
+    if (this->hiddenByLocation(record))
+        return true;  // Hide this record
 
     // Filter by date range
     if (this->m_dateFilterEnabled)
@@ -280,10 +281,7 @@ void EventsPage::fillRecordRow(int row, OperationManager::OperationRecord* recor
     this->ui->eventsTable->setItem(row, 2, messageItem);
 
     // Column 3: Location (connection name)
-    QString location = "";
-    if (record->operation && record->operation->GetConnection())
-        location = record->operation->GetConnection()->GetHostname();
-    QTableWidgetItem* locationItem = new QTableWidgetItem(location);
+    QTableWidgetItem* locationItem = new QTableWidgetItem(record->location);
     locationItem->setData(Qt::UserRole, QVariant::fromValue(record));
     this->ui->eventsTable->setItem(row, 3, locationItem);
 
@@ -481,6 +479,7 @@ void EventsPage::updateRecordRow(OperationManager::OperationRecord* record)
 
     // Get the items first: the row moves when a cell of the sorted column changes
     QTableWidgetItem* messageItem = this->ui->eventsTable->item(row, 2);
+    QTableWidgetItem* locationItem = this->ui->eventsTable->item(row, 3);
     const bool isExpanded = this->ui->eventsTable->item(row, 0)->data(ExpandedRole).toBool();
 
     this->updateStatusCell(row, record);
@@ -495,6 +494,8 @@ void EventsPage::updateRecordRow(OperationManager::OperationRecord* record)
         messageItem->setToolTip(this->buildRecordDetails(record));
         this->ui->eventsTable->resizeRowToContents(messageItem->row());
     }
+    if (locationItem && locationItem->text() != record->location)
+        locationItem->setText(record->location);
 }
 
 void EventsPage::updateButtons()
@@ -577,8 +578,8 @@ QString EventsPage::buildRecordTitle(OperationManager::OperationRecord* record) 
         return record->description;
 
     // Fall back to connection hostname if available
-    if (record->operation && record->operation->GetConnection())
-        return record->operation->GetConnection()->GetHostname();
+    if (!record->location.isEmpty())
+        return record->location;
 
     return tr("Operation");
 }
@@ -724,12 +725,8 @@ void EventsPage::onFilterLocationChanged()
     
     for (auto* record : records)
     {
-        if (record && record->operation && record->operation->GetConnection())
-        {
-            QString hostname = record->operation->GetConnection()->GetHostname();
-            if (!hostname.isEmpty())
-                allLocations.insert(hostname);
-        }
+        if (record && !record->location.isEmpty())
+            allLocations.insert(record->location);
     }
     
     if (allLocations.isEmpty())
@@ -1121,7 +1118,11 @@ void EventsPage::onOperationUpdated(OperationManager::OperationRecord* record)
     if (!record || !this->isVisible())
         return;
 
-    this->updateRecordRow(record);
+    // The location may only be known once the operation starts
+    if (this->hiddenByLocation(record))
+        this->removeRecordRow(record);
+    else
+        this->updateRecordRow(record);
     if (record->IsFinished())
         this->updateButtons();
 }

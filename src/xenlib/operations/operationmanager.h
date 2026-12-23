@@ -54,6 +54,7 @@ class OperationManager : public QObject
             QString description;
             QString errorMessage;
             QString shortErrorMessage;
+            QString location; //!< The server it runs on; kept because the operation is usually deleted when it is done
             int progress = 0;
             AsyncOperation::OperationState state = AsyncOperation::NotStarted;
             QDateTime started;
@@ -114,6 +115,7 @@ class OperationManager : public QObject
         void updateRecordProgress(OperationRecord* record, int percent);
         void updateRecordTitle(OperationRecord* record, const QString& title);
         void updateRecordDescription(OperationRecord* record, const QString& description);
+        void updateRecordLocation(OperationRecord* record, const QString& location);
         void updateRecordError(OperationRecord* record, const QString& error);
 
         static OperationManager* s_instance;

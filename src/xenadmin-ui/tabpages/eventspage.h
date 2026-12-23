@@ -119,6 +119,7 @@ class EventsPage : public NotificationsBasePage
          * C# Reference: HistoryPage.FilterAction() line 224
          */
         bool filterRecord(OperationManager::OperationRecord* record);
+        bool hiddenByLocation(const OperationManager::OperationRecord* record) const;
 
         /**
          * Create a table row for the given record.
