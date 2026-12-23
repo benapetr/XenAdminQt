@@ -53,6 +53,7 @@ DelegatedAsyncOperation::DelegatedAsyncOperation(const QString& title,
                                                  WorkCallback workCallback,
                                                  QObject* parent)
     : AsyncOperation(title, description, parent),
+      m_needsSession(false),
       m_workCallback(std::move(workCallback))
 {
 }

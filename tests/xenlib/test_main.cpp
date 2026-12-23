@@ -2050,6 +2050,74 @@ private slots:
         QCOMPARE(int(manager->GetRecords().size()), before + 21);
     }
 
+    void groupsEndWhateverTheirMembersDo()
+    {
+        std::atomic_int ran{0};
+        const auto member = [](const QString& title, const std::function<void(DelegatedAsyncOperation*)>& work)
+        {
+            return new DelegatedAsyncOperation(title, "", work);
+        };
+        const auto succeed = [&ran](DelegatedAsyncOperation*) { ++ran; };
+        const auto fail = [&ran](DelegatedAsyncOperation* self) { ++ran; throw std::runtime_error(self->GetTitle().toStdString()); };
+        const auto cancel = [&ran](DelegatedAsyncOperation* self) { ++ran; self->SetCanCancel(true); self->Cancel(); };
+        const auto run = [](MultipleAction& group)
+        {
+            group.RunAsync();
+            const bool ended = QTest::qWaitFor([&group]() { return group.GetState() > AsyncOperation::Running; }, 5000);
+            if (!ended)
+                qFatal("The group did not end");
+        };
+
+        for (bool parallel : {false, true})
+        {
+            const auto group = [parallel](const QList<AsyncOperation*>& members, int workers)
+            {
+                return std::unique_ptr<MultipleAction>(parallel
+                    ? new ParallelAction("Group", "", "Done", members, nullptr, true, false, workers)
+                    : new MultipleAction(nullptr, "Group", "", "Done", members, true));
+            };
+            ran = 0;
+
+            const auto succeeds = group({member("a", succeed), member("b", succeed), member("c", succeed)}, 2);
+            run(*succeeds);
+            QCOMPARE(succeeds->GetState(), AsyncOperation::Completed);
+            QCOMPARE(succeeds->GetDescription(), QString("Done"));
+            QCOMPARE(ran.load(), 3);
+
+            const auto oneFails = group({member("a", succeed), member("b", fail), member("c", succeed)}, 2);
+            run(*oneFails);
+            QCOMPARE(oneFails->GetState(), AsyncOperation::Failed);
+            QCOMPARE(oneFails->GetErrorMessage(), QString("b"));
+            QTRY_COMPARE(ran.load(), 6);
+
+            const auto twoFail = group({member("a", fail), member("b", fail), member("c", succeed)}, 25);
+            run(*twoFail);
+            QCOMPARE(twoFail->GetState(), AsyncOperation::Failed);
+            QTRY_COMPARE(twoFail->GetErrorMessage(), QString("Some errors were encountered during the operation"));
+            QTRY_COMPARE(ran.load(), 9);
+
+            const auto memberCancelled = group({member("a", cancel), member("b", succeed)}, 1);
+            run(*memberCancelled);
+            QCOMPARE(memberCancelled->GetState(), AsyncOperation::Completed);
+            QCOMPARE(ran.load(), 11);
+
+            // Members that have not started are skipped when the group is cancelled
+            MultipleAction* running = nullptr;
+            const auto cancelGroup = [&](DelegatedAsyncOperation*) { ++ran; running->SetCanCancel(true); running->Cancel(); };
+            const auto cancelled = group({member("a", cancelGroup), member("b", succeed), member("c", succeed)}, 1);
+            running = cancelled.get();
+            run(*cancelled);
+            QCOMPARE(cancelled->GetState(), AsyncOperation::Cancelled);
+            QTest::qWait(50);
+            QCOMPARE(ran.load(), 12);
+        }
+
+        // An operation that belongs to a server still needs a session
+        DelegatedAsyncOperation orphan(static_cast<XenConnection*>(nullptr), "Orphan", "", true, succeed);
+        orphan.RunSync();
+        QCOMPARE(orphan.GetState(), AsyncOperation::Failed);
+    }
+
     void groupActionHonoursSuppressHistory()
     {
         OperationManager* manager = OperationManager::instance();

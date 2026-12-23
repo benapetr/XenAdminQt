@@ -186,6 +186,9 @@ class XENLIB_EXPORT AsyncOperation : public QObject
     protected:
         // Virtual methods to be implemented by subclasses
         virtual void run() = 0;
+
+        //! False if run() can do without a session, because the operation was made without a connection
+        virtual bool needsSession() const { return true; }
         virtual void onCancel()
         {
         }

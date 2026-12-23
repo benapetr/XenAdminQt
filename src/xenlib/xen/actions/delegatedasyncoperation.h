@@ -79,8 +79,10 @@ class XENLIB_EXPORT DelegatedAsyncOperation : public AsyncOperation
          * @brief Execute the work callback
          */
         void run() override;
+        bool needsSession() const override { return this->m_needsSession; }
 
     private:
+        bool m_needsSession = true;
         WorkCallback m_workCallback;
 };
 

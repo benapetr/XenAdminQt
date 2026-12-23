@@ -112,13 +112,6 @@ class ParallelAction : public MultipleAction
                               ProducerConsumerQueue* queue,
                               QStringList& exceptions);
 
-    private slots:
-        /**
-         * @brief Handle sub-operation completion
-         */
-        void onOperationCompleted();
-
-    private:
         // Operations grouped by connection
         QHash<XenConnection*, QList<AsyncOperation*>> m_operationsByConnection;
 

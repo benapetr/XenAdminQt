@@ -572,7 +572,7 @@ void AsyncOperation::runOnWorkerThread()
 
     try
     {
-        if (!this->m_session)
+        if (!this->m_session && this->needsSession())
         {
             qDebug() << "[AsyncOperation] No session, creating new session...";
             this->m_session = this->createSession();
@@ -700,7 +700,7 @@ void AsyncOperation::RunSync(XenAPI::Session* session)
 
     try
     {
-        if (!this->m_session)
+        if (!this->m_session && this->needsSession())
         {
             this->m_session = this->createSession();
             if (!this->m_session)

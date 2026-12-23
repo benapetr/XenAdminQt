@@ -54,6 +54,10 @@ are omitted.
 - The events page now shows the server of finished tasks; the Location column
   was empty for them after the page was reopened, and the location filter did not
   hide them.
+- A group of tasks run at the same time, such as creating several SRs, no longer
+  hangs forever when one of them fails, and now reports the error. Reclaiming
+  space on several SRs, repairing several SRs, and deleting folders failed at once
+  and work now.
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

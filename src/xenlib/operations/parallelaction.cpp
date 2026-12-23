@@ -131,74 +131,38 @@ void ParallelAction::runSubOperations(QStringList& exceptions)
 
     // CA-379971: Make sure we don't hit a deadlock if all operations
     // have already completed before we hit the wait call
-    if (m_completedOperationsCount != m_totalOperationsCount)
+    while (m_completedOperationsCount != m_totalOperationsCount)
     {
         m_completionWaitCondition.wait(&m_completionMutex);
     }
+    locker.unlock();
+
+    // Not earlier, because this ends the group. MultipleAction::run() reports several errors.
+    if (exceptions.size() == 1)
+        setError(exceptions.first());
 }
 
 void ParallelAction::enqueueOperation(AsyncOperation* operation,
                                          ProducerConsumerQueue* queue,
                                          QStringList& exceptions)
 {
-    // Connect completion signal
-    connect(operation, &AsyncOperation::completed,
-            this, &ParallelAction::onOperationCompleted);
-
-    // Enqueue the operation
-    queue->EnqueueTask([this, operation, &exceptions]() {
-        if (IsCancelled())
-        {
-            return; // Don't start any more operations
-        }
-
-        try
+    queue->EnqueueTask([this, operation, &exceptions]()
+    {
+        QString error;
+        if (!IsCancelled()) // Don't start any more operations
         {
             operation->RunSync(operation->GetSession());
-        } catch (const std::exception& e)
-        {
-            QString errorMsg = QString::fromStdString(e.what());
-
-            QMutexLocker locker(&m_completionMutex);
-            exceptions.append(errorMsg);
-
-            // Record the first exception
-            if (!HasError())
-            {
-                setError(errorMsg);
-            }
-        } catch (...)
-        {
-            QString errorMsg = tr("Unknown error occurred in parallel operation");
-
-            QMutexLocker locker(&m_completionMutex);
-            exceptions.append(errorMsg);
-
-            if (!HasError())
-            {
-                setError(errorMsg);
-            }
+            if (operation->HasError())
+                error = operation->GetErrorMessage();
         }
+
+        // However it ended, and even if it was not started: the group waits for all of them
+        QMutexLocker locker(&m_completionMutex);
+        if (!error.isEmpty())
+            exceptions.append(error);
+        if (++m_completedOperationsCount == m_totalOperationsCount)
+            m_completionWaitCondition.wakeAll();
     });
-}
-
-void ParallelAction::onOperationCompleted()
-{
-    AsyncOperation* operation = qobject_cast<AsyncOperation*>(sender());
-    if (operation)
-    {
-        disconnect(operation, &AsyncOperation::completed,
-                   this, &ParallelAction::onOperationCompleted);
-    }
-
-    QMutexLocker locker(&m_completionMutex);
-    m_completedOperationsCount++;
-
-    if (m_completedOperationsCount == m_totalOperationsCount)
-    {
-        m_completionWaitCondition.wakeOne();
-        SetPercentComplete(100);
-    }
 }
 
 void ParallelAction::recalculatePercentComplete()

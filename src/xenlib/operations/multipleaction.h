@@ -122,6 +122,9 @@ class MultipleAction : public AsyncOperation
          */
         void run() override;
 
+        //! A group across several servers has no connection; its members get their own sessions
+        bool needsSession() const override { return this->m_hasConnection; }
+
         /**
          * @brief Run all sub-operations
          * @param exceptions List to collect exception messages
@@ -159,6 +162,7 @@ class MultipleAction : public AsyncOperation
         void deregisterEvents();
 
         QList<AsyncOperation*> m_subOperations;
+        bool m_hasConnection;
         QString m_endDescription;
         bool m_showSubOperationDetails;
         bool m_stopOnFirstException;
