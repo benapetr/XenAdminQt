@@ -762,7 +762,7 @@ void AdTabPage::logoutSubjects(const QList<QSharedPointer<Subject>>& subjects)
     }
     const QString title = others.size() > 1 ? tr("Terminating session for users '%1'").arg(names.join(", "))
                                             : tr("Terminating session for user '%1'").arg(names.join(", "));
-    auto* multiple = new MultipleAction(this->m_connection, title, tr("In progress"), tr("Completed"), actions, false, true, true);
+    auto* multiple = new MultipleAction(this->m_connection, title, tr("In progress"), tr("Completed"), actions, true, true, true);
     // The action deletes itself; read it on its thread and hand the result over
     QPointer<AdTabPage> self(this);
     connect(multiple, &AsyncOperation::completed, multiple, [self, multiple, current]()

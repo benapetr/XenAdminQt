@@ -47,6 +47,7 @@ class SetVMStartupOptionsAction : public AsyncOperation
         SetVMStartupOptionsAction(XenConnection* connection,
                                 const QString& poolRef,
                                 const QMap<QString, QVariantMap>& vmStartupOptions,
+                                bool suppressHistory,
                                 QObject* parent = nullptr);
 
     protected:

@@ -90,6 +90,7 @@ InstallServerCertificateAction::InstallServerCertificateAction(const QSharedPoin
     : AsyncOperation(host ? host->GetConnection() : nullptr,
                      tr("Installing server certificate on %1").arg(host ? host->GetName() : tr("server")),
                      tr("Installing server certificate..."),
+                     true,
                      parent),
       m_host(host),
       m_hostRef(host ? host->OpaqueRef() : QString()),

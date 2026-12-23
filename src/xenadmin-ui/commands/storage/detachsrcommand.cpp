@@ -236,7 +236,7 @@ void DetachSRCommand::Run()
         "Detaching storage repositories...",
         "Storage repositories detached successfully",
         actions,
-        true,
+        false,
         false,
         false,
         nullptr);

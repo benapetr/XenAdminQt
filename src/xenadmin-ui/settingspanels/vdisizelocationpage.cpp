@@ -105,6 +105,7 @@ AsyncOperation* VdiSizeLocationPage::SaveSettings()
         this->connection(),
         tr("Change disk size"),
         tr("Changing disk size"),
+        true,
         [vdiRef, newSize, canResizeOffline](DelegatedAsyncOperation* op) {
             XenAPI::Session* session = op->GetSession();
             if (!session)

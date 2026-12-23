@@ -272,7 +272,7 @@ bool VerticallyTabbedDialog::performSave(bool closeOnSuccess)
         tr("Updating properties..."),
         tr("Properties updated"),
         actions,
-        true,  // suppressHistory
+        false, // suppressHistory: the one entry for all the changes, whose own actions are hidden
         false, // showSubOperationDetails
         false, // stopOnFirstException
         nullptr); // Progress dialog will own the operation

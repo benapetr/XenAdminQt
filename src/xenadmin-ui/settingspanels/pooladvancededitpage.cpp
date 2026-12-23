@@ -149,7 +149,7 @@ AsyncOperation* PoolAdvancedEditPage::SaveSettings()
         tr("Updating pool advanced options..."),
         tr("Pool advanced options updated"),
         operations,
-        false,
+        true,
         false,
         true,
         this);

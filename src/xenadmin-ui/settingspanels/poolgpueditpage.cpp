@@ -163,7 +163,7 @@ AsyncOperation* PoolGpuEditPage::SaveSettings()
                               QString(),
                               QString(),
                               actions,
-                              false,
+                              true,
                               false,
                               false,
                               this);

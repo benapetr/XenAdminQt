@@ -71,11 +71,13 @@ QString PowerOnMode::toString() const
 
 SavePowerOnSettingsAction::SavePowerOnSettingsAction(XenConnection* connection,
                                                      const QList<QPair<QString, PowerOnMode>>& hostModes,
+                                                     bool suppressHistory,
                                                      QObject* parent)
     : AsyncOperation(connection, QObject::tr("Change Power-On Mode"),
                      hostModes.size() == 1
                          ? QObject::tr("Changing power-on mode")
                          : QObject::tr("Changing power-on mode for %1 hosts").arg(hostModes.size()),
+                     suppressHistory,
                      parent)
     , m_hostModes(hostModes)
 {

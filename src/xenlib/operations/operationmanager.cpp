@@ -27,6 +27,7 @@
 
 #include <QDebug>
 #include <QCoreApplication>
+#include <QThread>
 #include <QUuid>
 #include <QMetaType>
 #include <utility>
@@ -67,6 +68,17 @@ const QList<OperationManager::OperationRecord*>& OperationManager::GetRecords() 
     return this->m_records;
 }
 
+OperationManager::OperationRecord* OperationManager::FindRecord(quint64 id) const
+{
+    // Updates are mostly for recent operations
+    for (int i = int(this->m_records.size()) - 1; i >= 0; --i)
+    {
+        if (this->m_records.at(i)->id == id)
+            return this->m_records.at(i);
+    }
+    return nullptr;
+}
+
 MeddlingActionManager* OperationManager::GetMeddlingActionManager() const
 {
     return this->m_rehydrationManager;
@@ -74,20 +86,23 @@ MeddlingActionManager* OperationManager::GetMeddlingActionManager() const
 
 void OperationManager::RegisterOperation(AsyncOperation* operation)
 {
-    if (!operation)
-        return;
-
-    // Already registered? The records' guarded pointers are cleared when an operation is destroyed,
-    // so a new operation at the same address is not mistaken for the old one.
-    for (const OperationRecord* record : std::as_const(this->m_records))
-    {
-        if (record->operation == operation)
-            return;
-    }
-
     // Honor SuppressHistory flag (C# ActionBase.SuppressHistory)
-    if (operation->SuppressHistory())
+    if (!operation || operation->SuppressHistory())
         return;
+
+    // Operations that run others create them on their worker thread. Those register only once,
+    // from their constructor, so they need no look at the records, which belong to our thread.
+    const bool isOurThread = QThread::currentThread() == this->thread();
+    if (isOurThread)
+    {
+        // Already registered? The records' guarded pointers are cleared when an operation is destroyed,
+        // so a new operation at the same address is not mistaken for the old one.
+        for (const OperationRecord* record : std::as_const(this->m_records))
+        {
+            if (record->operation == operation)
+                return;
+        }
+    }
 
     // Assign UUID to operation if not already set (for task rehydration)
     if (operation->GetOperationUUID().isEmpty())
@@ -97,6 +112,7 @@ void OperationManager::RegisterOperation(AsyncOperation* operation)
     }
 
     OperationRecord* record = new OperationRecord();
+    record->id = ++this->m_lastRecordId;
     record->operation = operation;
     record->title = operation->GetTitle();
     record->description = operation->GetDescription();
@@ -104,24 +120,57 @@ void OperationManager::RegisterOperation(AsyncOperation* operation)
     record->state = operation->GetState();
     record->started = QDateTime::currentDateTime();
 
+    this->connectOperationSignals(operation, record->id);
+
+    // From another thread the signals above are queued too, so they arrive after the record is added
+    if (isOurThread)
+        this->addRecord(record);
+    else
+        QMetaObject::invokeMethod(this, [this, record]() { this->addRecord(record); }, Qt::QueuedConnection);
+}
+
+void OperationManager::addRecord(OperationRecord* record)
+{
+    // C# HistoryPage.Action_NewAction
+    while (this->m_records.size() >= MaxRecords)
+        this->removeOldestRecord();
     this->m_records.append(record);
 
-    this->connectOperationSignals(operation, record);
-
     // Emit new operation signal (C# ActionBase.NewAction equivalent)
-    emit newOperation(operation);
+    if (record->operation)
+        emit newOperation(record->operation);
     emit recordAdded(record);
 }
 
-void OperationManager::connectOperationSignals(AsyncOperation* operation, OperationRecord* record)
+void OperationManager::removeOldestRecord()
 {
-    connect(operation, &AsyncOperation::stateChanged, this, [this, record](AsyncOperation::OperationState state) { updateRecordState(record, state); });
-    connect(operation, &AsyncOperation::progressChanged, this, [this, record](int percent) { updateRecordProgress(record, percent); });
-    connect(operation, &AsyncOperation::titleChanged, this, [this, record](const QString& title) { updateRecordTitle(record, title); });
-    connect(operation, &AsyncOperation::descriptionChanged, this, [this, record](const QString& description) { updateRecordDescription(record, description); });
-    connect(operation, &AsyncOperation::failed, this, [this, record](const QString& error) { updateRecordError(record, error); });
-    connect(operation, &QObject::destroyed, this, [this, record]()
+    // C# drops the oldest one even if it is still running. Skip those: the warning on exit, disconnecting
+    // and the HA and AD tabs find running operations here.
+    for (OperationRecord* record : std::as_const(this->m_records))
     {
+        const bool unfinished = record->state == AsyncOperation::NotStarted || record->state == AsyncOperation::Running;
+        if (!record->operation || !unfinished)
+        {
+            this->RemoveRecord(record);
+            return;
+        }
+    }
+    this->RemoveRecord(this->m_records.first());
+}
+
+void OperationManager::connectOperationSignals(AsyncOperation* operation, quint64 recordId)
+{
+    // The record may be gone by the time a queued signal arrives, so look it up; the update methods accept nullptr
+    connect(operation, &AsyncOperation::stateChanged, this, [this, recordId](AsyncOperation::OperationState state) { updateRecordState(this->FindRecord(recordId), state); });
+    connect(operation, &AsyncOperation::progressChanged, this, [this, recordId](int percent) { updateRecordProgress(this->FindRecord(recordId), percent); });
+    connect(operation, &AsyncOperation::titleChanged, this, [this, recordId](const QString& title) { updateRecordTitle(this->FindRecord(recordId), title); });
+    connect(operation, &AsyncOperation::descriptionChanged, this, [this, recordId](const QString& description) { updateRecordDescription(this->FindRecord(recordId), description); });
+    connect(operation, &AsyncOperation::failed, this, [this, recordId](const QString& error) { updateRecordError(this->FindRecord(recordId), error); });
+    connect(operation, &QObject::destroyed, this, [this, recordId]()
+    {
+        OperationRecord* record = this->FindRecord(recordId);
+        if (!record)
+            return;
         record->operation = nullptr;
         emit recordUpdated(record);
     });
@@ -191,14 +240,9 @@ void OperationManager::updateRecordError(OperationRecord* record, const QString&
 void OperationManager::RemoveRecord(OperationRecord* record)
 {
     // C# Equivalent: ConnectionsManager.History.Remove()
-    if (!record)
+    // Later signals of its operation find no record and are ignored
+    if (!record || !this->m_records.removeOne(record))
         return;
-
-    if (record->operation)
-        disconnect(record->operation, nullptr, this, nullptr);
-
-    // Remove from list
-    this->m_records.removeOne(record);
 
     // Emit signal before deleting
     emit recordRemoved(record);

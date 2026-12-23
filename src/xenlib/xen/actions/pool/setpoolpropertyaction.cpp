@@ -37,7 +37,7 @@ SetPoolPropertyAction::SetPoolPropertyAction(QSharedPointer<Pool> pool,
                                              const QVariant& value,
                                              const QString& description,
                                              QObject* parent)
-    : AsyncOperation(description, description, parent)
+    : AsyncOperation(description, description, true, parent)
     , m_pool(pool)
     , m_propertyName(propertyName)
     , m_value(value)

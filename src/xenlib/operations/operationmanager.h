@@ -32,6 +32,7 @@
 #include <QPointer>
 #include <QDateTime>
 #include <QList>
+#include <atomic>
 
 #include <xen/asyncoperation.h>
 
@@ -42,8 +43,12 @@ class OperationManager : public QObject
     Q_OBJECT
 
     public:
+        //! The oldest finished records are dropped beyond this many (C# HistoryPage.MAX_HISTORY_ITEM)
+        static constexpr int MaxRecords = 1000;
+
         struct OperationRecord
         {
+            quint64 id = 0; //!< Never reused, unlike the record's address
             QPointer<AsyncOperation> operation;
             QString title;
             QString description;
@@ -60,6 +65,12 @@ class OperationManager : public QObject
 
         const QList<OperationRecord*>& GetRecords() const;
 
+        //! The record with this id, or nullptr if it was removed. Records can be removed at any time by
+        //! new operations, so keep the id rather than the pointer when returning to the event loop.
+        OperationRecord* FindRecord(quint64 id) const;
+
+        //! Add the operation to the history, unless it suppresses that. Can be called on any thread;
+        //! the records themselves are only changed on this object's thread.
         void RegisterOperation(AsyncOperation* operation);
 
         /**
@@ -93,7 +104,9 @@ class OperationManager : public QObject
 
     private:
         explicit OperationManager(QObject* parent = nullptr);
-        void connectOperationSignals(AsyncOperation* operation, OperationRecord* record);
+        void connectOperationSignals(AsyncOperation* operation, quint64 recordId);
+        void addRecord(OperationRecord* record);
+        void removeOldestRecord();
         void updateRecordState(OperationRecord* record, AsyncOperation::OperationState state);
         void updateRecordProgress(OperationRecord* record, int percent);
         void updateRecordTitle(OperationRecord* record, const QString& title);
@@ -102,6 +115,7 @@ class OperationManager : public QObject
 
         static OperationManager* s_instance;
         QList<OperationRecord*> m_records;
+        std::atomic<quint64> m_lastRecordId{0};
         MeddlingActionManager* m_rehydrationManager;
 };
 

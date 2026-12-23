@@ -38,10 +38,11 @@ const char* EditMultipathAction::DEFAULT_MULTIPATH_HANDLE = "dmp";
 const char* EditMultipathAction::MULTIPATH_KEY = "multipathing";
 const char* EditMultipathAction::MULTIPATH_HANDLE_KEY = "multipathhandle";
 
-EditMultipathAction::EditMultipathAction(QSharedPointer<Host> host, bool enableMultipath, QObject* parent)
+EditMultipathAction::EditMultipathAction(QSharedPointer<Host> host, bool enableMultipath, bool suppressHistory, QObject* parent)
     : AsyncOperation(host->GetConnection(),
                      QString("Changing multipath setting on %1").arg(host->GetName()),
                      QString("Changing multipath..."),
+                     suppressHistory,
                      parent),
       m_host(host), m_enableMultipath(enableMultipath)
 {

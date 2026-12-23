@@ -281,7 +281,7 @@ AsyncOperation* VMApplianceStartOrderPage::SaveSettings()
 
     // C# SetVMStartupOptionsAction syncs the pool database afterwards
     QSharedPointer<Pool> pool = this->m_object->GetConnection()->GetCache()->GetPoolOfOne();
-    return new SetVMStartupOptionsAction(this->m_object->GetConnection(), pool ? pool->OpaqueRef() : QString(), changed);
+    return new SetVMStartupOptionsAction(this->m_object->GetConnection(), pool ? pool->OpaqueRef() : QString(), changed, true);
 }
 
 bool VMApplianceStartOrderPage::IsValidToSave() const

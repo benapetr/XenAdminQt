@@ -90,7 +90,7 @@ class XENLIB_EXPORT SaveCustomFieldsAction : public AsyncOperation
     public:
         using FieldValue = QPair<CustomFieldDefinition, QVariant>;
 
-        SaveCustomFieldsAction(QSharedPointer<XenObject> object, const QList<FieldValue>& values, QObject* parent = nullptr);
+        SaveCustomFieldsAction(QSharedPointer<XenObject> object, const QList<FieldValue>& values, bool suppressHistory, QObject* parent = nullptr);
 
     protected:
         void run() override;

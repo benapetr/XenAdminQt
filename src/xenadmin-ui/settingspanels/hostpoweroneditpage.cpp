@@ -308,7 +308,7 @@ AsyncOperation* HostPowerONEditPage::SaveSettings()
     QList<QPair<QString, PowerOnMode>> changedHosts;
     changedHosts.append(qMakePair(this->m_hostRef, this->m_currentMode));
     
-    return new SavePowerOnSettingsAction(this->connection(), changedHosts, this);
+    return new SavePowerOnSettingsAction(this->connection(), changedHosts, true, this);
 }
 
 bool HostPowerONEditPage::HasChanged() const

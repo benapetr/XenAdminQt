@@ -126,6 +126,7 @@ AsyncOperation* HomeServerEditPage::SaveSettings()
         m_connection,
         tr("Change Home Server"),
         tr("Setting VM home server..."),
+        true,
         [vmRef = m_vmRef, affinityRef = newAffinityRef](DelegatedAsyncOperation* self) {
             XenAPI::Session* session = self->GetSession();
             if (!session || !session->IsLoggedIn())

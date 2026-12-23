@@ -32,6 +32,13 @@ are omitted.
   creating a DVD drive for a VM.
 - The events list, and the warning about unfinished tasks on exit, no longer miss
   some tasks at random.
+- The events list now leaves out the same minor tasks as XenCenter. Saving a
+  properties window adds one "Update Properties" entry instead of one more for
+  many of the changes in it, and storage probes and other helper tasks are no
+  longer listed. Removing a VM's HA protection to start it, and changing VM
+  autostart, are listed now.
+- The events list keeps the last 1000 tasks, as in XenCenter, instead of growing
+  until the program exits. Unfinished tasks are not dropped.
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

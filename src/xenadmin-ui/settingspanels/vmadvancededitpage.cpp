@@ -135,6 +135,7 @@ AsyncOperation* VMAdvancedEditPage::SaveSettings()
             this->m_connection,
             tr("Change shadow multiplier"),
             tr("Changing shadow multiplier for '%1'...").arg(vmName),
+            true,
             [vmRef = this->m_vmRef, newMultiplier](DelegatedAsyncOperation* self) {
                 XenAPI::Session* session = self->GetSession();
                 if (!session || !session->IsLoggedIn())

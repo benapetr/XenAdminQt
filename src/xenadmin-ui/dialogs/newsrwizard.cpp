@@ -1113,6 +1113,7 @@ bool NewSRWizard::runProbeExtWithProgress(const QString& title,
         this->m_connection,
         title,
         tr("Scanning storage..."),
+        true,
         [masterRef, deviceConfig, srType, result, probeError](DelegatedAsyncOperation* op)
         {
             try
@@ -1453,6 +1454,7 @@ void NewSRWizard::onScanFibreDevices()
         this->m_connection,
         tr("Scanning Fibre Channel devices"),
         tr("Scanning storage devices..."),
+        true,
         [masterRef, srTypeStr, useProbeExt, deviceConfig, probeExtResult, probeXmlResult, probeError](DelegatedAsyncOperation* op)
         {
             try

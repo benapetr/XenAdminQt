@@ -37,11 +37,8 @@ MultipleAction::MultipleAction(XenConnection* connection,
                                      bool showSubOperationDetails,
                                      bool stopOnFirstException,
                                      QObject* parent)
-    : AsyncOperation(connection, title, startDescription, parent), m_subOperations(subOperations), m_endDescription(endDescription), m_showSubOperationDetails(showSubOperationDetails), m_stopOnFirstException(stopOnFirstException)
+    : AsyncOperation(connection, title, startDescription, suppressHistory, parent), m_subOperations(subOperations), m_endDescription(endDescription), m_showSubOperationDetails(showSubOperationDetails), m_stopOnFirstException(stopOnFirstException)
 {
-    // Note: suppressHistory is not currently used in AsyncOperation
-    Q_UNUSED(suppressHistory);
-    
     // Take ownership of all sub-operations
     // This ensures they are destroyed when MultipleOperation is destroyed
     for (AsyncOperation* subOp : this->m_subOperations)

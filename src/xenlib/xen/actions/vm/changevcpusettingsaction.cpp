@@ -36,6 +36,7 @@ ChangeVCPUSettingsAction::ChangeVCPUSettingsAction(QSharedPointer<VM> vm,
                                                    QObject* parent)
     : AsyncOperation(QString("Changing VCPU settings"),
                      QString("Changing VCPU settings for '%1'").arg(vm ? vm->GetName() : ""),
+                     true,
                      parent),
       m_vm(vm),
       m_vcpusMax(vcpusMax),

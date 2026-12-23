@@ -45,6 +45,7 @@ ResumeAndStartVMsAction::ResumeAndStartVMsAction(XenConnection* connection,
                                                  QObject* parent)
     : AsyncOperation(connection, tr("Resuming and starting VMs"),
                      tr("Preparing..."),
+                     true,
                      parent),
       m_host(host),
       m_vmsToResume(vmsToResume),

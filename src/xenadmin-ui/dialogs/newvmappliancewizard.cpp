@@ -160,7 +160,7 @@ void NewVMApplianceWizard::accept()
 
         const QMap<QString, QVariantMap> settings = this->m_orderPage->ChangedSettings();
         if (!settings.isEmpty())
-            (new SetVMStartupOptionsAction(connection, this->m_pool->OpaqueRef(), settings))->RunAsync(true);
+            (new SetVMStartupOptionsAction(connection, this->m_pool->OpaqueRef(), settings, false))->RunAsync(true);
     }
     QWizard::accept();
 }

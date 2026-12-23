@@ -137,6 +137,9 @@ void EventsPage::registerEventHandlers()
 void EventsPage::deregisterEventHandlers()
 {
     // C# Reference: HistoryPage.DeregisterEventHandlers() line 79
+    // The rows point to records, which can be removed unnoticed from now on. refreshPage() fills the table again.
+    this->ui->eventsTable->setRowCount(0);
+
     // Disconnect from OperationManager signals
     // C# equivalent: ConnectionsManager.History.CollectionChanged -= History_CollectionChanged
     disconnect(OperationManager::instance(), &OperationManager::recordAdded, this, &EventsPage::onOperationAdded);
@@ -293,11 +296,12 @@ void EventsPage::createRecordRow(OperationManager::OperationRecord* record)
         if (currentRow >= 0)
             this->copyRowsToClipboard(QList<int>() << currentRow);
     });
-    connect(dismissAction, &QAction::triggered, this, [this, record]()
+    connect(dismissAction, &QAction::triggered, this, [this, recordId = record->id]()
     {
-        if (!record || record->state != AsyncOperation::Completed)
+        const OperationManager::OperationRecord* current = OperationManager::instance()->FindRecord(recordId);
+        if (!current || current->state != AsyncOperation::Completed)
             return;
-        this->dismissRecords(QList<OperationManager::OperationRecord*>() << record,
+        this->dismissRecords(QList<quint64>() << recordId,
                              true,
                              tr("Dismiss Event"),
                              tr("Are you sure you want to dismiss this completed event?"));
@@ -931,7 +935,7 @@ void EventsPage::onDismissAll()
 void EventsPage::onDismissSelected()
 {
     // C# Reference: HistoryPage.tsmiDismissSelected_Click() line 464
-    QList<OperationManager::OperationRecord*> selectedRecords = this->selectedCompletedRecords();
+    const QList<quint64> selectedRecords = this->selectedCompletedRecords();
     if (selectedRecords.isEmpty())
     {
         QMessageBox::information(this, tr("Dismiss Selected"),
@@ -960,7 +964,7 @@ void EventsPage::onEventsContextMenuRequested(const QPoint& pos)
     for (const QModelIndex& rowIndex : selectedRowIndexes)
         selectedRows.append(rowIndex.row());
 
-    QList<OperationManager::OperationRecord*> completedRecords =
+    const QList<quint64> completedRecords =
         this->selectedCompletedRecords(index.isValid() ? index.row() : -1);
 
     QMenu menu(this->ui->eventsTable);
@@ -1095,9 +1099,10 @@ void EventsPage::onOperationUpdated(OperationManager::OperationRecord* record)
 void EventsPage::onOperationRemoved(OperationManager::OperationRecord* record)
 {
     // C# Reference: HistoryPage.History_CollectionChanged() line 110 (CollectionChangeAction.Remove)
-    if (!record || !this->isVisible())
+    if (!record)
         return;
 
+    // Even when hidden: the record is about to be deleted
     this->removeRecordRow(record);
     this->updateButtons();
 }
@@ -1110,10 +1115,10 @@ void EventsPage::onNewOperation(AsyncOperation* operation)
     Q_UNUSED(operation);
 }
 
-QList<OperationManager::OperationRecord*> EventsPage::selectedCompletedRecords(int fallbackRow) const
+QList<quint64> EventsPage::selectedCompletedRecords(int fallbackRow) const
 {
-    QList<OperationManager::OperationRecord*> records;
-    QSet<OperationManager::OperationRecord*> seen;
+    QList<quint64> records;
+    QSet<quint64> seen;
 
     auto appendFromRow = [&](int row)
     {
@@ -1128,11 +1133,11 @@ QList<OperationManager::OperationRecord*> EventsPage::selectedCompletedRecords(i
         if (!record || record->state != AsyncOperation::Completed)
             return;
 
-        if (seen.contains(record))
+        if (seen.contains(record->id))
             return;
 
-        seen.insert(record);
-        records.append(record);
+        seen.insert(record->id);
+        records.append(record->id);
     };
 
     const QModelIndexList selectedRows = this->ui->eventsTable->selectionModel()->selectedRows();
@@ -1145,12 +1150,12 @@ QList<OperationManager::OperationRecord*> EventsPage::selectedCompletedRecords(i
     return records;
 }
 
-void EventsPage::dismissRecords(const QList<OperationManager::OperationRecord*>& records,
+void EventsPage::dismissRecords(const QList<quint64>& recordIds,
                                 bool confirm,
                                 const QString& title,
                                 const QString& text)
 {
-    if (records.isEmpty())
+    if (recordIds.isEmpty())
         return;
 
     if (confirm && !SettingsManager::instance().GetDoNotConfirmDismissEvents())
@@ -1166,7 +1171,9 @@ void EventsPage::dismissRecords(const QList<OperationManager::OperationRecord*>&
             return;
     }
 
-    OperationManager::instance()->RemoveRecords(records);
+    OperationManager* manager = OperationManager::instance();
+    for (quint64 id : recordIds)
+        manager->RemoveRecord(manager->FindRecord(id));
 }
 
 void EventsPage::copyRowsToClipboard(const QList<int>& rows) const

@@ -118,7 +118,7 @@ AsyncOperation* HostAutostartEditPage::SaveSettings()
         return nullptr;
     }
     
-    return new ChangeHostAutostartAction(this->m_host, this->ui->checkBoxEnableAutostart->isChecked(), true);
+    return new ChangeHostAutostartAction(this->m_host, this->ui->checkBoxEnableAutostart->isChecked());
 }
 
 bool HostAutostartEditPage::IsValidToSave() const

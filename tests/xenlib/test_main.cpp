@@ -53,7 +53,9 @@
 #include "xenlib/xen/vmss.h"
 #include "xenlib/xen/subject.h"
 #include "xenlib/xen/actions/delegatedasyncoperation.h"
+#include "xenlib/operations/multipleaction.h"
 #include "xenlib/operations/operationmanager.h"
+#include "xenlib/operations/parallelaction.h"
 #include "xenlib/alerts/leafcoalescealert.h"
 #include "xenlib/utils/filelogger.h"
 #include "xenlib/xen/hiddenobjects.h"
@@ -2046,6 +2048,93 @@ private slots:
         DelegatedAsyncOperation action(nullptr, "Registered twice", "", noWork);
         manager->RegisterOperation(&action);
         QCOMPARE(int(manager->GetRecords().size()), before + 21);
+    }
+
+    void groupActionHonoursSuppressHistory()
+    {
+        OperationManager* manager = OperationManager::instance();
+        const auto lastTitle = [manager]() { return manager->GetRecords().isEmpty() ? QString() : manager->GetRecords().last()->title; };
+
+        const MultipleAction hidden(nullptr, "Hidden group", "", "", {}, true);
+        QVERIFY(lastTitle() != "Hidden group");
+        const ParallelAction hiddenParallel("Hidden parallel group", "", "", {}, nullptr, true);
+        QVERIFY(lastTitle() != "Hidden parallel group");
+        const MultipleAction shown(nullptr, "Shown group", "", "", {}, false);
+        QCOMPARE(lastTitle(), QString("Shown group"));
+        const ParallelAction shownParallel("Shown parallel group", "", "", {}, nullptr, false);
+        QCOMPARE(lastTitle(), QString("Shown parallel group"));
+    }
+
+    void historyDropsTheOldestFinishedRecords()
+    {
+        OperationManager* manager = OperationManager::instance();
+        const auto noWork = [](DelegatedAsyncOperation*) {};
+
+        // Not finished, so it has to stay although it is the oldest in the end
+        DelegatedAsyncOperation unfinished(nullptr, "Unfinished", "", noWork);
+        auto* finished = new DelegatedAsyncOperation(nullptr, "Finished", "", noWork);
+        finished->RunSync(nullptr);
+        const quint64 finishedId = manager->GetRecords().last()->id;
+        QCOMPARE(manager->FindRecord(finishedId)->title, QString("Finished"));
+
+        QList<quint64> removed;
+        const auto connection = connect(manager, &OperationManager::recordRemoved, this,
+                                        [&removed](OperationManager::OperationRecord* record) { removed.append(record->id); });
+        for (int i = 0; i < OperationManager::MaxRecords + 10; ++i)
+            delete new DelegatedAsyncOperation(nullptr, QString::number(i), "", noWork);
+        disconnect(connection);
+
+        QCOMPARE(int(manager->GetRecords().size()), int(OperationManager::MaxRecords));
+        QCOMPARE(manager->GetRecords().last()->title, QString::number(OperationManager::MaxRecords + 9));
+        QCOMPARE(manager->GetRecords().first()->title, QString("Unfinished"));
+        QVERIFY(removed.contains(finishedId));
+        QVERIFY(!manager->FindRecord(finishedId));
+
+        // The operation outlived its record; its signals must not touch the deleted record
+        finished->SetTitle("Changed");
+        finished->SetDescription("Changed");
+        delete finished;
+        QCOMPARE(int(manager->GetRecords().size()), int(OperationManager::MaxRecords));
+    }
+
+    void historyRecordsActionsOfWorkerThreads()
+    {
+        OperationManager* manager = OperationManager::instance();
+        const quint64 before = manager->GetRecords().isEmpty() ? 0 : manager->GetRecords().last()->id;
+        QList<QThread*> changedOn;
+        const auto added = connect(manager, &OperationManager::recordAdded, manager,
+                                   [&changedOn]() { changedOn.append(QThread::currentThread()); }, Qt::DirectConnection);
+
+        // More than the limit, so records are dropped while other threads add theirs
+        QList<QThread*> threads;
+        const int perThread = OperationManager::MaxRecords / 2;
+        for (int t = 0; t < 4; ++t)
+        {
+            threads.append(QThread::create([perThread]()
+            {
+                for (int i = 0; i < perThread; ++i)
+                {
+                    DelegatedAsyncOperation action(nullptr, "Worker", "", [](DelegatedAsyncOperation*) {});
+                    action.SetTitle("Worker, renamed");
+                }
+            }));
+            threads.last()->start();
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(int(changedOn.size()), 4 * perThread, 20000);
+        for (QThread* thread : threads)
+        {
+            QVERIFY(thread->wait(10000));
+            delete thread;
+        }
+        QCoreApplication::processEvents();
+        disconnect(added);
+
+        for (QThread* thread : changedOn)
+            QCOMPARE(thread, manager->thread());
+        QCOMPARE(int(manager->GetRecords().size()), int(OperationManager::MaxRecords));
+        QVERIFY(manager->GetRecords().last()->id > before);
+        QCOMPARE(manager->GetRecords().last()->title, QString("Worker, renamed"));
+        QVERIFY(manager->GetRecords().last()->operation.isNull());
     }
 
     void runningActionIsNotDeleted_data()

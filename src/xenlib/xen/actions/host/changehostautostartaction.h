@@ -52,10 +52,9 @@ class XENLIB_EXPORT ChangeHostAutostartAction : public AsyncOperation
          * @brief Construct action to change host autostart setting
          * @param host Host object
          * @param enable True to enable autostart, false to disable
-         * @param suppressHistory True to suppress operation history (default: true)
          * @param parent Parent QObject
          */
-        ChangeHostAutostartAction(QSharedPointer<Host> host, bool enable, bool suppressHistory = true, QObject* parent = nullptr);
+        ChangeHostAutostartAction(QSharedPointer<Host> host, bool enable, QObject* parent = nullptr);
 
     protected:
         void run() override;

@@ -84,6 +84,7 @@ class SavePowerOnSettingsAction : public AsyncOperation
     public:
         explicit SavePowerOnSettingsAction(XenConnection* connection,
                                            const QList<QPair<QString, PowerOnMode>>& hostModes,
+                                           bool suppressHistory,
                                            QObject* parent = nullptr);
 
     protected:

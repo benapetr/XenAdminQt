@@ -31,10 +31,10 @@
 #include "../../xenapi/xenapi_VM.h"
 #include <stdexcept>
 
-HAUnprotectVMAction::HAUnprotectVMAction(QSharedPointer<VM> vm, bool suppressHistory, QObject* parent)
+HAUnprotectVMAction::HAUnprotectVMAction(QSharedPointer<VM> vm, QObject* parent)
     : AsyncOperation(vm ? vm->GetConnection() : nullptr,
                      tr("Setting HA restart priority on '%1' to 'Do not restart'").arg(vm ? vm->GetName() : QString()),
-                     tr("Setting HA restart priority"), suppressHistory, parent)
+                     tr("Setting HA restart priority"), parent)
 {
     this->SetVM(vm);
     this->AddApiMethodToRoleCheck("VM.set_ha_restart_priority");

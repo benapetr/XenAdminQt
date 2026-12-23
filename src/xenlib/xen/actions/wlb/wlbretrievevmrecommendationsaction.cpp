@@ -37,7 +37,7 @@
 #include <QDebug>
 
 WlbRetrieveVmRecommendationsAction::WlbRetrieveVmRecommendationsAction(XenConnection* connection, const QList<QSharedPointer<VM>>& vms, QObject* parent)
-    : AsyncOperation(connection, "Retrieving WLB VM recommendations", "", parent), m_vms(vms)
+    : AsyncOperation(connection, "Retrieving WLB VM recommendations", "", true, parent), m_vms(vms)
 {
     // Add required API role
     this->AddApiMethodToRoleCheck("vm.retrieve_wlb_recommendations");

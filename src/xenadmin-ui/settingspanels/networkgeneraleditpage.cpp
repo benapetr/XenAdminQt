@@ -634,7 +634,7 @@ QList<AsyncOperation*> NetworkGeneralEditPage::setBondActions(const QSharedPoint
             if (hashingAlgorithm.isEmpty())
             {
                 action = new DelegatedAsyncOperation(network->GetConnection(), tr("Change bond mode"),
-                    tr("Changing bond mode..."),
+                    tr("Changing bond mode..."), true,
                     [bondRef, mode](DelegatedAsyncOperation* self)
                     {
                         XenAPI::Bond::set_mode(self->GetSession(), bondRef, mode);
@@ -643,7 +643,7 @@ QList<AsyncOperation*> NetworkGeneralEditPage::setBondActions(const QSharedPoint
             } else
             {
                 action = new DelegatedAsyncOperation(network->GetConnection(), tr("Change load balancing algorithm"),
-                    tr("Changing load balancing algorithm..."),
+                    tr("Changing load balancing algorithm..."), true,
                     [bondRef, hashingAlgorithm](DelegatedAsyncOperation* self)
                     {
                         XenAPI::Bond::set_property(self->GetSession(), bondRef, "hashing_algorithm", hashingAlgorithm);
@@ -680,7 +680,7 @@ AsyncOperation* NetworkGeneralEditPage::pifChangeAction(const QSharedPointer<Net
         qint64 vlan = this->ui->vlanSpinBox->value();
 
         // Use update constructor with changePIFs=true
-        NetworkAction* action = new NetworkAction(network, true, true, basePif, vlan, false, this);
+        NetworkAction* action = new NetworkAction(network, true, true, basePif, vlan, true, this);
         action->SetDescription(tr("Reconfiguring network '%1'").arg(network->GetName()));
         return action;
     }
@@ -702,7 +702,7 @@ AsyncOperation* NetworkGeneralEditPage::pifChangeAction(const QSharedPointer<Net
     if (!wasInternal && isNowInternal)
     {
         // External -> Internal: destroy VLANs and convert to internal
-        NetworkAction* action = new NetworkAction(network, true, false, nullptr, 0, false, this);
+        NetworkAction* action = new NetworkAction(network, true, false, nullptr, 0, true, this);
         action->SetDescription(tr("Converting network '%1' to internal").arg(network->GetName()));
         return action;
     }

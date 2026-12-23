@@ -252,7 +252,7 @@ AsyncOperation* CustomFieldsDisplayPage::SaveSettings()
         values.append(qMakePair(row.definition, value));
     }
 
-    return new SaveCustomFieldsAction(this->m_object, values, this);
+    return new SaveCustomFieldsAction(this->m_object, values, true, this);
 }
 
 bool CustomFieldsDisplayPage::IsValidToSave() const

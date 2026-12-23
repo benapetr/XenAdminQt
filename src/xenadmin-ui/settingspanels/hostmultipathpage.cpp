@@ -111,7 +111,7 @@ AsyncOperation* HostMultipathPage::SaveSettings()
     // Create and return action
     bool enableMultipath = this->ui->multipathCheckBox->isChecked();
 
-    return new EditMultipathAction(host, enableMultipath, this);
+    return new EditMultipathAction(host, enableMultipath, true, this);
 }
 
 bool HostMultipathPage::IsValidToSave() const

@@ -177,7 +177,7 @@ AsyncOperation* VMHAEditPage::SaveSettings()
     if (startupChanges)
     {
         QMap<QString, QVariantMap> settings = this->buildVmStartupOptions(false);
-        auto* action = new SetVMStartupOptionsAction(this->m_connection, this->m_poolRef, settings, this);
+        auto* action = new SetVMStartupOptionsAction(this->m_connection, this->m_poolRef, settings, true, this);
         action->AddApiMethodToRoleCheck("VM.set_order");
         action->AddApiMethodToRoleCheck("VM.set_start_delay");
         action->AddApiMethodToRoleCheck("Pool.async_sync_database");

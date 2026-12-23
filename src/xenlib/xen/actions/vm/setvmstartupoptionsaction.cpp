@@ -35,8 +35,9 @@
 SetVMStartupOptionsAction::SetVMStartupOptionsAction(XenConnection* connection,
                                                      const QString& poolRef,
                                                      const QMap<QString, QVariantMap>& vmStartupOptions,
+                                                     bool suppressHistory,
                                                      QObject* parent)
-    : AsyncOperation(connection, tr("Setting VM startup options"), QString(), parent),
+    : AsyncOperation(connection, tr("Setting VM startup options"), QString(), suppressHistory, parent),
       m_poolRef(poolRef),
       m_vmStartupOptions(vmStartupOptions)
 {

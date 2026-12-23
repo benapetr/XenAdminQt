@@ -146,6 +146,7 @@ void NewTemplateFromSnapshotCommand::Run()
                     conn,
                     tr("Updating VM configuration"),
                     tr("Updating VM configuration..."),
+                    true,
                     [templateRef](DelegatedAsyncOperation* operation)
                     {
                         // add_to_other_config fails on an existing key, and the clone may

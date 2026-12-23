@@ -166,8 +166,9 @@ class EventsPage : public NotificationsBasePage
         QString buildRecordDescription(OperationManager::OperationRecord* record) const;
         QString buildRecordDetails(OperationManager::OperationRecord* record) const;
         QString formatElapsedTime(OperationManager::OperationRecord* record) const;
-        QList<OperationManager::OperationRecord*> selectedCompletedRecords(int fallbackRow = -1) const;
-        void dismissRecords(const QList<OperationManager::OperationRecord*>& records,
+        //! Ids, because records can be removed while a menu or a dialog is open
+        QList<quint64> selectedCompletedRecords(int fallbackRow = -1) const;
+        void dismissRecords(const QList<quint64>& recordIds,
                             bool confirm,
                             const QString& title,
                             const QString& text);

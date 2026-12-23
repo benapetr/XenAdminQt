@@ -37,6 +37,7 @@ SetGpuPlacementPolicyAction::SetGpuPlacementPolicyAction(QSharedPointer<Pool> po
     : AsyncOperation(pool ? pool->GetConnection() : nullptr,
                      QStringLiteral("Set GPU placement policy"),
                      QStringLiteral("Updating GPU placement policy..."),
+                     true,
                      parent),
       m_pool(pool),
       m_allocationAlgorithm(allocationAlgorithm)

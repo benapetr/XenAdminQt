@@ -1041,7 +1041,7 @@ void VMStorageTabPage::runVbdPlugOperations(const QStringList& vbdRefs, bool plu
         startDesc,
         endDesc,
         operations,
-        true,
+        operations.size() == 1, // C# runs a single action without a group around it
         true,
         false,
         this);
@@ -1111,7 +1111,7 @@ void VMStorageTabPage::runDetachOperations(const QStringList& vdiRefs)
         tr("Detaching disks..."),
         tr("Completed"),
         operations,
-        true,
+        operations.size() == 1, // C# runs a single action without a group around it
         true,
         false,
         this);
@@ -1198,7 +1198,7 @@ void VMStorageTabPage::runDeleteOperations(const QStringList& vdiRefs)
         tr("Deleting disks..."),
         tr("Completed"),
         operations,
-        true,
+        operations.size() == 1, // C# runs a single action without a group around it
         true,
         false,
         this);

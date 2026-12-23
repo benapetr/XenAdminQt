@@ -57,9 +57,10 @@ class XENLIB_EXPORT EditMultipathAction : public AsyncOperation
          * @brief Enable or disable multipath on a host
          * @param host Host object to configure
          * @param enableMultipath true to enable, false to disable
+         * @param suppressHistory true to keep the action out of the events list
          * @param parent Parent object
          */
-        explicit EditMultipathAction(QSharedPointer<Host> host, bool enableMultipath, QObject* parent = nullptr);
+        explicit EditMultipathAction(QSharedPointer<Host> host, bool enableMultipath, bool suppressHistory, QObject* parent = nullptr);
 
     protected:
         void run() override;

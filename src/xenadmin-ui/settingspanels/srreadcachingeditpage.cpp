@@ -80,6 +80,7 @@ AsyncOperation* SrReadCachingEditPage::SaveSettings()
     auto* op = new DelegatedAsyncOperation(this->m_sr->GetConnection(),
         enable ? tr("Enable read caching") : tr("Disable read caching"),
         enable ? tr("Enabling read caching...") : tr("Disabling read caching..."),
+        true,
         [srRef = this->m_sr->OpaqueRef(), enable](DelegatedAsyncOperation* self)
         {
             XenAPI::Session* session = self->GetSession();

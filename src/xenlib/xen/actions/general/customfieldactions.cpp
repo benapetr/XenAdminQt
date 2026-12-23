@@ -171,9 +171,9 @@ void RemoveCustomFieldAction::run()
     }
 }
 
-SaveCustomFieldsAction::SaveCustomFieldsAction(QSharedPointer<XenObject> object, const QList<FieldValue>& values, QObject* parent)
+SaveCustomFieldsAction::SaveCustomFieldsAction(QSharedPointer<XenObject> object, const QList<FieldValue>& values, bool suppressHistory, QObject* parent)
     : AsyncOperation(object ? object->GetConnection() : nullptr, tr("Save Custom Fields"),
-                     tr("Saving Custom Fields for '%1'...").arg(object ? object->GetName() : QString()), parent),
+                     tr("Saving Custom Fields for '%1'...").arg(object ? object->GetName() : QString()), suppressHistory, parent),
       m_object(object),
       m_values(values)
 {

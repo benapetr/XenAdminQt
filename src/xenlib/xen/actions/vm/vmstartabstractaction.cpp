@@ -108,7 +108,7 @@ void VMStartAbstractAction::startOrResumeVmWithHa(int start, int end)
                 if (this->IsCancelled())
                     return;
                 this->SetDescription(tr("Clearing VM HA restart priority..."));
-                HAUnprotectVMAction unprotect(vmObj, true);
+                HAUnprotectVMAction unprotect(vmObj);
                 unprotect.RunSync(sess);
                 if (unprotect.IsFailed())
                     throw std::runtime_error(unprotect.GetErrorMessage().toStdString());

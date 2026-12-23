@@ -39,7 +39,7 @@ class XENLIB_EXPORT HAUnprotectVMAction : public AsyncOperation
 
 public:
     // Suppress child history when executed inside a start/resume operation.
-    explicit HAUnprotectVMAction(QSharedPointer<VM> vm, bool suppressHistory = false, QObject* parent = nullptr);
+    explicit HAUnprotectVMAction(QSharedPointer<VM> vm, QObject* parent = nullptr);
 
 protected:
     void run() override;
