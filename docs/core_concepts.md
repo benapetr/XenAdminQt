@@ -19,7 +19,9 @@ to `XenConnection::BeginConnect()` and the connection task.
   `src/xenlib/xen/session.{h,cpp}`.
 - Session duplication: `XenAPI::Session::DuplicateSession()` creates a separate
   transport sharing the existing token. Duplicates do not own that token and
-  must not log out the original session during cleanup.
+  must not log out the original session during cleanup. They do own the
+  transport: deleting the session closes it, so never delete the transport
+  separately, and delete the session on the thread that created it.
 
 `XenLib` in `src/xenlib/xenlib.h` is a namespace exposing
 `RegisterMetaTypes()`. It no longer provides connection or object-fetch APIs.

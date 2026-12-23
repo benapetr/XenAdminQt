@@ -58,7 +58,7 @@ namespace XenAPI
             QNetworkReply* currentReply = nullptr;
             APIVersion apiVersion = APIVersion::UNKNOWN;
             bool ownsSessionToken = false;
-            bool isDuplicate = false;
+            bool ownsConnection = false; // A duplicate closes its connection when deleted
             bool isLocalSuperuser = false;
             QString sessionSubject;
             QString userSid;
@@ -83,6 +83,8 @@ namespace XenAPI
     {
         if (this->d->loggedIn || this->d->connection)
             this->Logout();
+        if (this->d->ownsConnection)
+            delete this->d->connection;
         delete this->d;
     }
 
@@ -234,7 +236,7 @@ namespace XenAPI
                  << "from" << originalSession->d->sessionId.left(20) + "...";
 
         // Create new connection to the same host with separate worker thread
-        XenConnection* newConn = new XenConnection(parent);
+        XenConnection* newConn = new XenConnection();
         bool connected = newConn->ConnectToHost(originalConn->GetHostname(),
                                                 originalConn->GetPort(),
                                                 "", ""); // Empty credentials - we'll reuse session ID
@@ -266,13 +268,14 @@ namespace XenAPI
 
         // Create new session with the duplicate connection
         Session* newSession = new Session(newConn, parent);
+        newConn->setParent(newSession); // Follows the session if it moves to another thread
         newConn->SetSession(newSession);
 
         // Copy the session ID from original (this allows reusing authentication)
         newSession->d->sessionId = originalSession->d->sessionId;
         newSession->d->loggedIn = true; // Mark as logged in since we have valid session ID
         newSession->d->ownsSessionToken = false;
-        newSession->d->isDuplicate = true;
+        newSession->d->ownsConnection = true;
         newSession->d->username = originalSession->d->username;
         newSession->d->password = originalSession->d->password;
         newSession->d->apiVersion = originalSession->d->apiVersion;
@@ -357,7 +360,6 @@ namespace XenAPI
             this->d->sessionId = sessionId;
             this->d->loggedIn = true;
             this->d->ownsSessionToken = true;
-            this->d->isDuplicate = false;
             this->d->lastErrorDescription.clear();
             this->SetupSessionDetails();
             qDebug() << "XenSession: Login successful, sessionId"

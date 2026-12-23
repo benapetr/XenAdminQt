@@ -197,6 +197,8 @@ class XENLIB_EXPORT AsyncOperation : public QObject
         // Session management
         XenAPI::Session* createSession();
         void destroySession();
+        //! Gives up the session this operation created, or returns nullptr if it has none of its own
+        XenAPI::Session* takeOwnedSession();
 
         // Task polling (for XenAPI async calls)
         void pollToCompletion(const QString& taskRef, double start = 0, double finish = 100, bool suppressFailures = false);

@@ -34,6 +34,7 @@
 #include "../../xenapi/xenapi_Host.h"
 #include "xen/pif.h"
 #include "xen/pool.h"
+#include <memory>
 #include <stdexcept>
 
 VMCrossPoolMigrateAction::VMCrossPoolMigrateAction(XenConnection* sourceConnection,
@@ -107,7 +108,7 @@ void VMCrossPoolMigrateAction::run()
         this->SetTitle(GetTitle(vmData, hostData, this->m_copy));
         this->SetDescription(this->m_copy ? "Copying VM..." : "Migrating VM...");
 
-        XenAPI::Session* destSession = XenAPI::Session::DuplicateSession(this->m_destinationConnection->GetSession(), nullptr);
+        std::unique_ptr<XenAPI::Session> destSession(XenAPI::Session::DuplicateSession(this->m_destinationConnection->GetSession(), nullptr));
         if (!destSession || !destSession->IsLoggedIn())
             throw std::runtime_error("Failed to create destination session");
 
@@ -115,10 +116,11 @@ void VMCrossPoolMigrateAction::run()
         if (transferNetworkRef.isEmpty())
             throw std::runtime_error("No transfer network available on destination host");
 
-        QVariantMap sendData = XenAPI::Host::migrate_receive(destSession,
+        QVariantMap sendData = XenAPI::Host::migrate_receive(destSession.get(),
                                                              this->m_destinationHostRef,
                                                              transferNetworkRef,
                                                              QVariantMap());
+        destSession.reset(); // Not needed while the migration runs
         this->SetPercentComplete(5);
 
         QVariantMap options;

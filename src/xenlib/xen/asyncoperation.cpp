@@ -52,6 +52,21 @@ const int AsyncOperation::DEFAULT_TIMEOUT_MS;
 
 int AsyncOperation::totalActions = 0;
 
+namespace
+{
+    // A session and its connection live on the thread that created them
+    void deleteSession(XenAPI::Session* session)
+    {
+        if (!session)
+            return;
+
+        if (session->thread() == QThread::currentThread())
+            delete session;
+        else
+            session->deleteLater();
+    }
+}
+
 // AsyncOperation Implementation
 
 AsyncOperation::AsyncOperation(XenConnection* connection, const QString& title, const QString& description, QObject* parent)
@@ -589,17 +604,14 @@ void AsyncOperation::runOnWorkerThread()
         this->m_endTime = QDateTime::currentDateTime();
     }
 
-    // Clean up session if we created it
-    if (this->m_ownsSession)
-    {
-        qDebug() << "[AsyncOperation] Cleaning up owned session for:" << m_title;
-        this->destroySession();
-    }
-
     qDebug() << "[AsyncOperation] runOnWorkerThread completed for:" << m_title;
 
+    // Closing the session's connection takes a moment, and whoever was told that the operation
+    // finished may delete it meanwhile, so nothing here may use the operation after this.
+    XenAPI::Session* session = this->takeOwnedSession();
     if (this->m_autoDelete)
         this->deleteLater();
+    deleteSession(session);
 }
 
 void AsyncOperation::RunSync(XenAPI::Session* session)
@@ -670,10 +682,7 @@ void AsyncOperation::RunSync(XenAPI::Session* session)
     locker.unlock();
 
     // Clean up session if we created it
-    if (this->m_ownsSession)
-    {
-        this->destroySession();
-    }
+    this->destroySession();
 }
 
 void AsyncOperation::Cancel()
@@ -799,17 +808,20 @@ XenAPI::Session* AsyncOperation::createSession()
 
 void AsyncOperation::destroySession()
 {
-    if (this->m_session && this->m_ownsSession)
-    {
-        this->m_session->Logout();
-        // TODO investigate why this sometimes instantly becomes nullptr
-        if (this->m_session)
-        {
-            this->m_session->deleteLater();
-            this->m_session = nullptr;
-        }
-        this->m_ownsSession = false;
-    }
+    deleteSession(this->takeOwnedSession());
+}
+
+XenAPI::Session* AsyncOperation::takeOwnedSession()
+{
+    // The worker thread and the destructor may both get here; only one may take the session
+    QMutexLocker locker(&this->m_mutex);
+    if (!this->m_ownsSession)
+        return nullptr;
+
+    XenAPI::Session* session = this->m_session;
+    this->m_session = nullptr;
+    this->m_ownsSession = false;
+    return session;
 }
 
 // Task polling
@@ -1061,7 +1073,8 @@ void AsyncOperation::destroyTask()
 void AsyncOperation::cancelRelatedTask()
 {
     // Matches C# CancellingAction.CancelRelatedTask()
-    // Creates new session to cancel task since main session may be in use by worker thread
+    // The operation's own session belongs to the worker thread, which deletes it when it
+    // finishes, so the task is cancelled through the connection's session
 
     QString taskRef = GetRelatedTaskRef();
     if (taskRef.isEmpty())
@@ -1076,8 +1089,7 @@ void AsyncOperation::cancelRelatedTask()
         return;
     }
 
-    // Get current GetSession - if we don't have one, we can't cancel
-    XenAPI::Session* sess = GetSession();
+    XenAPI::Session* sess = conn->GetSession();
     if (!sess || !sess->IsLoggedIn())
     {
         qDebug() << "AsyncOperation::cancelRelatedTask: No session available";

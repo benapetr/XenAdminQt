@@ -351,12 +351,10 @@ void XenHeartbeat::dropSession()
     if (!this->m_session)
         return;
 
-    // Duplicates share the login token. Destroy their transport, never log out
-    // the original login. Both objects belong to this heartbeat thread.
+    // Duplicates share the login token: deleting one closes its own transport and
+    // never logs out the original login. It belongs to this heartbeat thread.
     Session* session = this->m_session;
-    XenConnection* transport = session->GetConnection();
     this->m_session = nullptr;
     this->m_masterHostRef.clear();
     delete session;
-    delete transport;
 }

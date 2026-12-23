@@ -50,7 +50,8 @@ namespace XenAPI
             void LogoutWithoutDisconnect();
             bool IsLoggedIn() const;
 
-            // Session duplication for separate TCP streams
+            // Session duplication for separate TCP streams. The duplicate owns the connection it
+            // runs on: deleting the session closes it. Delete it on the thread that created it.
             static Session* DuplicateSession(Session* originalSession, QObject* parent = nullptr);
 
             QString GetSessionID() const;

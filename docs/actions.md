@@ -38,8 +38,10 @@ and `ParallelAction` under `xenadmin/XenModel/Actions/`.
 5. `OperationManager` tracks state and progress for the notifications UI and
    progress dialogs. History visibility follows the operation's history flags
    and UI filters.
-6. The base lifecycle cleans up the duplicate session it owns. Its shared
-   token must remain valid for the original connection.
+6. The base lifecycle deletes the duplicate session it owns, which closes its
+   connection. The shared token must remain valid for the original connection.
+   The session belongs to the worker thread, so other threads must not use it;
+   cancellation goes through the connection's own session.
 
 `RunSync()` also exists for callers that need synchronous execution, optionally
 with a supplied session. It blocks the caller and should not be used to run a

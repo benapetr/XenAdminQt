@@ -33,6 +33,7 @@
 #include "../../xenapi/xenapi_Task.h"
 #include "../../api.h"
 #include "../../../xencache.h"
+#include <memory>
 #include <stdexcept>
 #include <QDateTime>
 #include <QDebug>
@@ -218,32 +219,28 @@ void CreatePoolAction::run()
             if (!baseMemberSession || !baseMemberSession->IsLoggedIn())
                 throw std::runtime_error("Member connection has no active session");
 
-            XenAPI::Session* memberSession = XenAPI::Session::DuplicateSession(baseMemberSession, nullptr);
+            const std::unique_ptr<XenAPI::Session> memberSession(XenAPI::Session::DuplicateSession(baseMemberSession, nullptr));
             if (!memberSession)
                 throw std::runtime_error("Failed to create member session");
 
             QString taskRef;
             try
             {
-                taskRef = XenAPI::Pool::async_join(memberSession,
+                taskRef = XenAPI::Pool::async_join(memberSession.get(),
                                                    coordinatorAddress, username, password);
 
-                if (!pollTaskWithSession(memberSession, taskRef, progressStart, progressEnd))
+                if (!pollTaskWithSession(memberSession.get(), taskRef, progressStart, progressEnd))
                     throw std::runtime_error("Pool join task failed");
             }
             catch (...)
             {
                 if (!taskRef.isEmpty())
-                    XenAPI::Task::Destroy(memberSession, taskRef);
-                memberSession->Logout();
-                memberSession->deleteLater();
+                    XenAPI::Task::Destroy(memberSession.get(), taskRef);
                 throw;
             }
 
             if (!taskRef.isEmpty())
-                XenAPI::Task::Destroy(memberSession, taskRef);
-            memberSession->Logout();
-            memberSession->deleteLater();
+                XenAPI::Task::Destroy(memberSession.get(), taskRef);
 
             SetDescription(QString("Member %1 of %2 joined successfully").arg(i + 1).arg(m_members.size()));
 

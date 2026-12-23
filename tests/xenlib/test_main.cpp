@@ -1975,6 +1975,32 @@ private slots:
         QCOMPARE(afterLogin, 1);
     }
 
+    void duplicateSessionClosesItsConnection()
+    {
+        // After the login the server answers everything with a null result
+        TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"),
+                                   QFINDTESTDATA("transport-testdata/server-key.pem"), {TransportTestServer::Login});
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+
+        XenAPI::Session* duplicate = XenAPI::Session::DuplicateSession(&session);
+        QVERIFY(duplicate);
+        QPointer<XenConnection> transport(duplicate->GetConnection());
+        QVERIFY(transport);
+        QVERIFY(transport != &connection);
+
+        delete duplicate;
+        QVERIFY(transport.isNull());
+        QVERIFY(session.IsLoggedIn());
+        QCOMPARE(session.GetConnection(), &connection);
+    }
+
     void heartbeatReportsTwoConsecutiveSessionFailures()
     {
         XenConnection connection;
