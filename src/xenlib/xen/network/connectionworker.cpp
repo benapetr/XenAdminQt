@@ -79,9 +79,10 @@ namespace Xen
 
     void ConnectionWorker::RequestStop()
     {
+        // With the mutex, or the worker could miss this between looking at the flag and starting to wait
+        QMutexLocker locker(&this->m_requestMutex);
         this->m_stopped.storeRelaxed(1);
-
-        // Wake up the worker thread if it's waiting on the request queue
+        this->m_workCondition.wakeAll();
         this->m_requestCondition.wakeAll();
     }
 
@@ -101,7 +102,7 @@ namespace Xen
         this->m_pendingQueue.enqueue(request);
 
         // Wake up worker thread to process request
-        this->m_requestCondition.wakeOne();
+        this->m_workCondition.wakeOne();
 
         // qDebug() << "ConnectionWorker: Queued request" << request->id;
 
@@ -261,7 +262,7 @@ namespace Xen
         if (this->ensureTransportConnected(this->connectionTimeoutMs_()))
         {
             emit this->ConnectionEstablished();
-            this->eventPollLoop();
+            this->requestLoop();
         } else
         {
             emit this->ConnectionFailed(this->m_certificateRejected.loadAcquire()
@@ -334,20 +335,22 @@ namespace Xen
         return value;
     }
 
-    void ConnectionWorker::eventPollLoop()
+    void ConnectionWorker::requestLoop()
     {
-        // qDebug() << "ConnectionWorker: Entering event polling loop";
+        // qDebug() << "ConnectionWorker: Entering request loop";
 
         while (!this->m_stopped.loadRelaxed())
         {
             // Process any queued API requests
             this->processQueuedRequests();
 
-            // Events are polled by EventPoller; sleep to avoid a busy loop
-            QThread::msleep(100);
+            // Events are polled by EventPoller, so there is nothing to do until the next request
+            QMutexLocker locker(&this->m_requestMutex);
+            while (this->m_pendingQueue.isEmpty() && !this->m_stopped.loadRelaxed())
+                this->m_workCondition.wait(&this->m_requestMutex);
         }
 
-        // qDebug() << "ConnectionWorker: Exiting event polling loop";
+        // qDebug() << "ConnectionWorker: Exiting request loop";
     }
 
     void ConnectionWorker::processQueuedRequests()

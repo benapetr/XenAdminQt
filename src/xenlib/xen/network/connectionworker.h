@@ -66,7 +66,7 @@ namespace Xen
      * The worker performs these steps sequentially:
      * 1. TCP connection
      * 2. SSL handshake
-     * 3. Enter event polling loop to process queued API requests
+     * 3. Process queued API requests until stopped
      *
      * Note: Login is handled separately by XenSession after connection is established.
      * This matches the C# pattern where Session.login_with_password() is called from
@@ -95,7 +95,7 @@ namespace Xen
             /**
              * @brief Request the worker thread to stop gracefully
              *
-             * Sets the stop flag which will cause the event polling loop to exit.
+             * Sets the stop flag and wakes the thread if it is waiting for requests.
              * The thread will finish its current operation and then terminate.
              */
             void RequestStop();
@@ -175,7 +175,7 @@ namespace Xen
              * 1. TCP connect
              * 2. SSL handshake
              * 3. Emit connectionEstablished signal
-             * 4. Enter event polling loop (processes queued API requests)
+             * 4. Process queued API requests until stopped
              *
              * Note: Login is handled by XenSession after connection is established.
              */
@@ -206,19 +206,17 @@ namespace Xen
             int connectionTimeoutMs_() const;
 
             /**
-             * @brief Enter event polling loop
+             * @brief Process queued API requests until stopped
              *
-             * Continuously calls event.from() with 60 second timeout until stopped.
-             * Also processes queued API requests between event polls.
-             * Emits cacheDataReceived for each event batch.
+             * Sleeps while there are none. Events are not polled here but by EventPoller.
              */
-            void eventPollLoop();
+            void requestLoop();
 
             /**
              * @brief Process queued API requests
              *
              * Checks the request queue and processes any pending requests.
-             * Called from event polling loop.
+             * Called from requestLoop().
              */
             void processQueuedRequests();
 
@@ -265,7 +263,8 @@ namespace Xen
             QQueue<ApiRequest*> m_pendingQueue;   // Requests waiting to be processed
             QQueue<ApiRequest*> m_completedQueue; // Completed requests waiting for retrieval
             QMutex m_requestMutex;
-            QWaitCondition m_requestCondition;
+            QWaitCondition m_workCondition;    // Wakes the worker: a request was queued, or it has to stop
+            QWaitCondition m_requestCondition; // Wakes the callers of WaitForResponse(): a request was processed
             QAtomicInt m_nextRequestId = 1;
             ApiRequest* m_activeRequest = nullptr; // Protected by m_requestMutex.
     };

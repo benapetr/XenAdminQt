@@ -62,6 +62,8 @@ are omitted.
   told which roles may run them, and can log in as another user for that one task
 - Exporting to OVF/OVA and importing an XVA file no longer require a more
   powerful role than the server does
+- Requests are sent to the server at once instead of after up to 0.1 seconds, so
+  tasks that make many calls finish sooner
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

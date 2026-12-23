@@ -2217,6 +2217,67 @@ private slots:
         QCOMPARE(afterLogin, 1);
     }
 
+    void requestsAreSentWithoutDelay()
+    {
+        if (!QSslSocket::supportsSsl())
+            QSKIP("TLS backend unavailable");
+        TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"),
+                                   QFINDTESTDATA("transport-testdata/server-key.pem"), {});
+        server.setKeepAlive();
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+        Xen::ConnectionWorker worker("127.0.0.1", port);
+        worker.start();
+        QTRY_VERIFY_WITH_TIMEOUT(worker.IsTransportConnected(), 5000);
+
+        // Requests that follow one another used to wait for the worker to look at its queue, up to 100 ms each
+        QElapsedTimer timer;
+        timer.start();
+        const int count = 30;
+        for (int i = 0; i < count; ++i)
+        {
+            const QByteArray response = worker.WaitForResponse(worker.QueueRequest(R"({"jsonrpc":"2.0","id":1,"method":"test","params":[]})", false), 5000);
+            QVERIFY(!response.contains("TRANSPORT_ERROR"));
+        }
+        const qint64 elapsed = timer.elapsed();
+        QVERIFY2(elapsed < count * 40, qPrintable(QString("%1 requests took %2 ms").arg(count).arg(elapsed)));
+
+        // Several callers at once: everyone hears about their own request
+        std::atomic_int answered{0};
+        QList<QThread*> callers;
+        for (int i = 0; i < 8; ++i)
+        {
+            callers.append(QThread::create([&worker, &answered]()
+            {
+                for (int j = 0; j < 20; ++j)
+                {
+                    if (!worker.WaitForResponse(worker.QueueRequest(R"({"jsonrpc":"2.0","id":1,"method":"test","params":[]})", false), 5000).contains("TRANSPORT_ERROR"))
+                        ++answered;
+                }
+            }));
+            callers.last()->start();
+        }
+        for (QThread* caller : std::as_const(callers))
+        {
+            QVERIFY(caller->wait(20000));
+            delete caller;
+        }
+        QCOMPARE(answered.load(), 160);
+
+        // An idle worker stops when it is told to, also right after it was started
+        QTest::qWait(50);
+        worker.RequestStop();
+        QVERIFY(worker.wait(1000));
+        for (int i = 0; i < 20; ++i)
+        {
+            Xen::ConnectionWorker shortLived("127.0.0.1", port);
+            shortLived.start();
+            QThread::msleep(i);
+            shortLived.RequestStop();
+            QVERIFY(shortLived.wait(3000));
+        }
+    }
+
     void duplicateSessionClosesItsConnection()
     {
         // After the login the server answers everything with a null result
