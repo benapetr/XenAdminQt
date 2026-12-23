@@ -39,6 +39,7 @@
 class MainWindow;
 class XenObject;
 class AsyncOperation;
+class XenConnection;
 
 /**
  * @brief Base class for all XenAdmin commands
@@ -113,6 +114,22 @@ class Command : public QObject
 
         QSharedPointer<XenObject> GetObject() const;
         class SelectionManager* GetSelectionManager() const;
+
+        /**
+         * @brief Tells the user before they start something that their role doesn't allow it
+         * @param message %1 is the current role, %2 the roles that can perform all of the calls
+         * @return true if the role allows it
+         *
+         * For what is pointless to begin with, e.g. to fill in a dialog. Other operations offer to log in as
+         * somebody else when they start, see AsyncOperation::AddApiMethodToRoleCheck().
+         */
+        static bool CheckRole(XenConnection* connection, const QStringList& methods, const QString& title, const QString& message);
+
+        /**
+         * @brief Refuses if the user has read-only access to any of the servers (C# CrossConnectionCommand.Confirm)
+         * @return true if they have more than that everywhere
+         */
+        static bool CheckNotReadOnly(const QList<XenConnection*>& connections, QWidget* parent);
 
     protected:
         /**

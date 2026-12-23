@@ -69,6 +69,10 @@ void CopyVMCommand::Run()
         return;
     }
 
+    if (!Command::CheckRole(vm->GetConnection(), {"vm.copy", "vm.clone", "vm.set_name_description"}, tr("Copy VM"),
+                            tr("A %1 user cannot copy VMs. Log in as a different user with sufficient privileges and try again.")))
+        return;
+
     CopyVMDialog dialog(vm, MainWindow::instance());
     dialog.exec();
 }

@@ -58,6 +58,10 @@ void CopyTemplateCommand::Run()
         return;
     }
 
+    if (!Command::CheckRole(templateVm->GetConnection(), {"vm.copy", "vm.clone", "vm.set_name_description"}, tr("Copy Template"),
+                            tr("A %1 user cannot copy templates. Log in as a different user with sufficient privileges and try again.")))
+        return;
+
     CopyVMDialog dialog(templateVm, MainWindow::instance());
     dialog.exec();
 }

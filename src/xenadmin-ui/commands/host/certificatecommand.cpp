@@ -153,6 +153,11 @@ void InstallCertificateCommand::Run()
         return;
     }
     
+    if (!Command::CheckRole(host->GetConnection(), {"host.install_server_certificate"}, tr("Install Certificate"),
+                            tr("A %1 user does not have sufficient permissions to install certificates on the server. Please login using an "
+                               "account with one of the following roles:\n\n%2")))
+        return;
+
     InstallCertificateDialog dialog(host, MainWindow::instance());
     dialog.exec();
 }
@@ -196,6 +201,11 @@ void ResetCertificateCommand::Run()
         return;
     }
     
+    if (!Command::CheckRole(host->GetConnection(), {"host.reset_server_certificate"}, tr("Reset Server Certificate"),
+                            tr("A %1 user does not have sufficient permissions to reset the certificate of the server. Please login using an "
+                               "account with one of the following roles:\n\n%2")))
+        return;
+
     QMessageBox::StandardButton result = QMessageBox::warning(
         MainWindow::instance(),
         "Reset Server Certificate",

@@ -37,6 +37,7 @@
 #include "xenlib/xen/network/connectionsmanager.h"
 #include "xenlib/xen/network/connection.h"
 #include "xenlib/xen/folder.h"
+#include "xenlib/xen/role.h"
 #include "xenlib/xen/actions/folders/folderaction.h"
 
 NewFolderCommand::NewFolderCommand(MainWindow* mainWindow, QObject* parent) : Command(mainWindow, parent)
@@ -139,7 +140,8 @@ bool NewFolderCommand::resolveTargetFolder(QString& baseFolderPath, XenConnectio
         }
     }
 
-    if (connection && connection->IsConnected())
+    // C#: a folder can be created on another server if there is only read-only access to this one
+    if (connection && connection->IsConnected() && !Role::SessionIsReadOnly(connection))
         return true;
 
     QList<XenConnection*> candidates;
@@ -166,6 +168,7 @@ XenConnection* NewFolderCommand::chooseConnection(const QList<XenConnection*>& c
 
     QStringList choices;
     QHash<QString, XenConnection*> byLabel;
+    int preferred = -1; // the first that isn't read-only
     for (XenConnection* connection : candidates)
     {
         if (!connection)
@@ -178,10 +181,12 @@ XenConnection* NewFolderCommand::chooseConnection(const QList<XenConnection*>& c
             label = QStringLiteral("%1 (%2)").arg(base).arg(suffix++);
         byLabel.insert(label, connection);
         choices.append(label);
+        if (preferred < 0 && !Role::SessionIsReadOnly(connection))
+            preferred = choices.size() - 1;
     }
 
     bool ok = false;
-    const QString chosen = QInputDialog::getItem(this->mainWindow(), QObject::tr("Select Connection"), QObject::tr("Create folder on:"), choices, 0, false, &ok);
+    const QString chosen = QInputDialog::getItem(this->mainWindow(), QObject::tr("Select Connection"), QObject::tr("Create folder on:"), choices, qMax(0, preferred), false, &ok);
     if (!ok || chosen.isEmpty())
         return nullptr;
 

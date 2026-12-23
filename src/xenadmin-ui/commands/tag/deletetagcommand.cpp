@@ -61,6 +61,12 @@ void DeleteTagCommand::Run()
     if (tags.isEmpty())
         return;
 
+    QList<XenConnection*> connections;
+    for (const QString& tag : tags)
+        connections += GlobalTagAction::ConnectionsWithTag(tag);
+    if (!Command::CheckNotReadOnly(connections, this->mainWindow()))
+        return;
+
     const QString prompt = tags.size() == 1
         ? QObject::tr("Delete tag '%1' from all objects?").arg(tags.first())
         : QObject::tr("Delete %1 selected tags from all objects?").arg(tags.size());

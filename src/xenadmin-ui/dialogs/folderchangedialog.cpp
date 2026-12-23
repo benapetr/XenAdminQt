@@ -26,6 +26,7 @@
  */
 
 #include "folderchangedialog.h"
+#include "../commands/command.h"
 
 #include <QDialogButtonBox>
 #include <QHeaderView>
@@ -208,6 +209,9 @@ void FolderChangeDialog::onDeleteFolder()
 
     const QString path = item->data(0, Qt::UserRole).toString().trimmed();
     if (path.isEmpty() || path == FoldersManager::PATH_SEPARATOR)
+        return;
+
+    if (!Command::CheckNotReadOnly(FolderAction::ConnectionsWithFolder({path}), this))
         return;
 
     if (QMessageBox::question(this,

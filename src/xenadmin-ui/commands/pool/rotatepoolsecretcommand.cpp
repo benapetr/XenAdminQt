@@ -120,6 +120,11 @@ void RotatePoolSecretCommand::Run()
         return;
     }
 
+    if (!Command::CheckRole(pool->GetConnection(), {"pool.rotate_secret"}, tr("Rotate Pool Secret"),
+                            tr("A %1 user does not have sufficient permissions to rotate the pool secret. Please login using an account with "
+                               "one of the following roles:\n\n%2")))
+        return;
+
     // Show reminder dialog (first time only)
     QSettings settings;
     bool showReminder = settings.value("Pool/RemindChangePassword", true).toBool();

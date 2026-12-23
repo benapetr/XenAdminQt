@@ -135,22 +135,29 @@ FolderAction* FolderAction::Delete(XenConnection* connection, const QStringList&
     return action;
 }
 
+QList<XenConnection*> FolderAction::ConnectionsWithFolder(const QStringList& paths)
+{
+    QList<XenConnection*> connections;
+    for (XenConnection* connection : Xen::ConnectionsManager::instance()->GetAllConnections())
+    {
+        if (std::any_of(paths.cbegin(), paths.cend(), [connection](const QString& path) { return hasFolder(connection, path); }))
+            connections.append(connection);
+    }
+    return connections;
+}
+
 QList<AsyncOperation*> FolderAction::MoveEverywhere(const QMap<QString, QString>& paths)
 {
     QList<AsyncOperation*> actions;
-    for (XenConnection* connection : Xen::ConnectionsManager::instance()->GetAllConnections())
-    {
-        const QStringList folders = paths.keys();
-        if (std::any_of(folders.cbegin(), folders.cend(), [connection](const QString& path) { return hasFolder(connection, path); }))
-            actions.append(Move(connection, paths));
-    }
+    for (XenConnection* connection : ConnectionsWithFolder(paths.keys()))
+        actions.append(Move(connection, paths));
     return actions;
 }
 
 QList<AsyncOperation*> FolderAction::DeleteEverywhere(const QStringList& paths)
 {
     QList<AsyncOperation*> actions;
-    for (XenConnection* connection : Xen::ConnectionsManager::instance()->GetAllConnections())
+    for (XenConnection* connection : ConnectionsWithFolder(paths))
     {
         QStringList here;
         for (const QString& path : paths)
@@ -158,8 +165,7 @@ QList<AsyncOperation*> FolderAction::DeleteEverywhere(const QStringList& paths)
             if (hasFolder(connection, path))
                 here.append(path);
         }
-        if (!here.isEmpty())
-            actions.append(Delete(connection, here));
+        actions.append(Delete(connection, here));
     }
     return actions;
 }

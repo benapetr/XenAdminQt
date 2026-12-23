@@ -31,7 +31,9 @@
 #include "operations/multipleactionlauncher.h"
 #include "xenlib/xen/xenobject.h"
 #include "xenlib/xen/network/connection.h"
+#include "xenlib/xen/role.h"
 #include "xen/asyncoperation.h"
+#include <QMessageBox>
 #include <QTreeWidget>
 #include <QList>
 
@@ -67,6 +69,38 @@ QSharedPointer<XenObject> Command::GetObject() const
 
     QVariant data = item->data(0, Qt::UserRole);
     return data.value<QSharedPointer<XenObject>>();
+}
+
+bool Command::CheckRole(XenConnection* connection, const QStringList& methods, const QString& title, const QString& message)
+{
+    QList<QSharedPointer<Role>> allowedRoles;
+    if (Role::SessionCanPerform(connection, methods, &allowedRoles))
+        return true;
+
+    // Not every message names the allowed roles
+    QString text = message;
+    text.replace("%1", Role::SessionHighestRole(connection)).replace("%2", Role::FriendlyList(allowedRoles));
+    QMessageBox::critical(MainWindow::instance(), title, text);
+    return false;
+}
+
+bool Command::CheckNotReadOnly(const QList<XenConnection*>& connections, QWidget* parent)
+{
+    QStringList names;
+    for (XenConnection* connection : connections)
+    {
+        if (Role::SessionIsReadOnly(connection) && !names.contains(connection->GetName()))
+            names.append(connection->GetName());
+    }
+    if (names.isEmpty())
+        return true;
+
+    QMessageBox::critical(parent, tr("Permission Denied"),
+                          (names.size() == 1 ? tr("You cannot perform this action because you only have Read Only access on %1.\n"
+                                                  "Disconnect from this server, or reconnect as a more privileged user.")
+                                             : tr("You cannot perform this action because you only have Read Only access on %1.\n"
+                                                  "Disconnect from these servers, or reconnect as a more privileged user.")).arg(names.join(", ")));
+    return false;
 }
 
 SelectionManager* Command::GetSelectionManager() const

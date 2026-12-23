@@ -54,6 +54,9 @@ void DeleteFolderCommand::Run()
     if (paths.isEmpty())
         return;
 
+    if (!Command::CheckNotReadOnly(FolderAction::ConnectionsWithFolder(paths), this->mainWindow()))
+        return;
+
     if (QMessageBox::question(this->mainWindow(), QObject::tr("Delete Folder"),
                               paths.size() == 1
                                   ? QObject::tr("Delete folder '%1' and remove all folder assignments below it?").arg(paths.first())

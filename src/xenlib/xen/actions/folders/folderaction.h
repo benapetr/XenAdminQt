@@ -62,6 +62,9 @@ class XENLIB_EXPORT FolderAction : public AsyncOperation
         //! An action for each connected server that has one of the folders
         static QList<AsyncOperation*> DeleteEverywhere(const QStringList& paths);
 
+        //! The connected servers that have one of the folders
+        static QList<XenConnection*> ConnectionsWithFolder(const QStringList& paths);
+
     protected:
         void run() override;
 

@@ -30,7 +30,6 @@
 #include "../../dialogs/hawizard.h"
 #include "../../dialogs/editvmhaprioritiesdialog.h"
 #include "xenlib/xen/pool.h"
-#include "xenlib/xen/role.h"
 #include <QMessageBox>
 
 HAConfigureCommand::HAConfigureCommand(MainWindow* mainWindow, QObject* parent) : HACommand(mainWindow, parent)
@@ -75,14 +74,9 @@ void HAConfigureCommand::Run()
                                              "pool.sync_database",
                                              "vm.set_ha_restart_priority",
                                              "pool.ha_compute_hypothetical_max_host_failures_to_tolerate"};
-        QList<QSharedPointer<Role>> allowedRoles;
-        if (!Role::SessionCanPerform(pool->GetConnection(), requiredMethods, &allowedRoles))
-        {
-            QMessageBox::critical(MainWindow::instance(), tr("Configure High Availability"),
-                                  tr("Your current role is '%1'.\n\nTo configure HA settings, switch to an account with one of the following roles:\n\n%2")
-                                      .arg(Role::SessionRoleDescription(pool->GetConnection()), Role::FriendlyList(allowedRoles)));
+        if (!Command::CheckRole(pool->GetConnection(), requiredMethods, tr("Configure High Availability"),
+                                tr("Your current role is '%1'.\n\nTo configure HA settings, switch to an account with one of the following roles:\n\n%2")))
             return;
-        }
 
         EditVmHaPrioritiesDialog dialog(pool, MainWindow::instance());
         dialog.exec();

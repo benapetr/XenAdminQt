@@ -79,6 +79,10 @@ are omitted.
   first, as in XenCenter. A role that may create VMs but not choose the home
   server, memory or virtual GPU gets the template's settings for these; creating
   a VM used to fail halfway for it
+- Copying a VM or template, rotating the pool secret, installing or resetting a
+  server certificate, and changing HA settings tell you at once if your role does
+  not allow it, before you fill in a dialog. Deleting folders and tags is refused
+  if you only have read-only access to a server they are on, as in XenCenter
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 
