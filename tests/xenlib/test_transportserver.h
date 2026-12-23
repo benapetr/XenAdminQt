@@ -21,12 +21,18 @@
 class TransportTestServer : public QThread
 {
 public:
+    // The replies are for the test's own requests, in order. What a login asks for by itself is
+    // answered with null and doesn't use up a reply.
     enum Reply { Close, PeerClose, Truncated, Malformed, HttpError, Chunked, ApiFailure, Login, AgilityFailure, PermissionFailure,
                  DiskDevices, EmptyDevices, CreatedVDI, CreatedVBD, RunningVM, BootDevice, PlugAllowed };
 
     TransportTestServer(const QString& certPath, const QString& keyPath, QVector<Reply> replies)
         : m_replies(std::move(replies))
     {
+        // On macOS, Qt would otherwise import the test key into the user's login keychain, which
+        // blocks the handshake until the user lets each newly built test binary use it
+        qputenv("QT_SSL_USE_TEMPORARY_KEYCHAIN", "1");
+
         QFile cert(certPath), key(keyPath);
         if (cert.open(QIODevice::ReadOnly) && key.open(QIODevice::ReadOnly))
         {
@@ -123,8 +129,11 @@ protected:
                     QMutexLocker locker(&this->m_recordsMutex);
                     this->m_records.append(request);
                 }
-                const int index = this->m_requests.fetchAndAddOrdered(1);
-                const Reply reply = this->m_replies.value(index, Close);
+                static const QStringList loginDetails{"pool.get_all_records", "session.get_is_local_superuser",
+                    "session.get_subject", "session.get_auth_user_sid", "session.get_rbac_permissions"};
+                Reply reply = Close;
+                if (!loginDetails.contains(request.value("method").toString()))
+                    reply = this->m_replies.value(this->m_requests.fetchAndAddOrdered(1), Close);
                 QByteArray body = QJsonDocument(QJsonObject{{"jsonrpc", "2.0"}, {"id", request.value("id")},
                                                            {"result", QJsonValue(QJsonValue::Null)}}).toJson(QJsonDocument::Compact);
                 if (reply == Malformed)

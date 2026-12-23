@@ -1701,8 +1701,7 @@ private slots:
         QFETCH(bool, existingBootable);
         QFETCH(bool, plugFails);
         const bool full = devices == TransportTestServer::EmptyDevices;
-        QVector<TransportTestServer::Reply> replies{TransportTestServer::Login, TransportTestServer::Close,
-                                                   TransportTestServer::Reply(devices)};
+        QVector<TransportTestServer::Reply> replies{TransportTestServer::Login, TransportTestServer::Reply(devices)};
         if (!full)
         {
             if (create)
@@ -1757,7 +1756,7 @@ private slots:
         QCOMPARE(methods.count("VM.get_allowed_VBD_devices"), 1);
         QCOMPARE(methods.count("VDI.create"), create && !full ? 1 : 0);
         QCOMPARE(methods.count("VBD.create"), full ? 0 : 1);
-        QCOMPARE(methods.count("VBD.async_plug"), plugFails ? 1 : 0);
+        QCOMPARE(methods.count("Async.VBD.plug"), plugFails ? 1 : 0);
         if (create && !full)
             QVERIFY(methods.indexOf("VM.get_allowed_VBD_devices") < methods.indexOf("VDI.create"));
         connection.SetSession(nullptr);
@@ -1794,7 +1793,7 @@ private slots:
         QFETCH(bool, isStart);
         const bool checksAgility = haEnabled && priority == "restart";
         const bool prompts = checksAgility && agilityReply == TransportTestServer::AgilityFailure;
-        QVector<TransportTestServer::Reply> replies{TransportTestServer::Login, TransportTestServer::Close};
+        QVector<TransportTestServer::Reply> replies{TransportTestServer::Login};
         if (checksAgility)
             replies.append(TransportTestServer::Reply(agilityReply));
         if (prompts && accept)
