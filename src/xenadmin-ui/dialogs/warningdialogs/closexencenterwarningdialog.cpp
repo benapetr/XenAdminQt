@@ -157,4 +157,8 @@ void CloseXenCenterWarningDialog::rebuildList()
 
     ui->actionsTable->resizeColumnsToContents();
     ui->actionsTable->horizontalHeader()->setStretchLastSection(true);
+
+    // C# RemoveActionRow: nothing left to warn about, so close without exiting
+    if (row == 0 && this->isVisible())
+        this->reject();
 }

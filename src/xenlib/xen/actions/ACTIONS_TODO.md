@@ -24,8 +24,6 @@ Some actions have no file of their own. Small related ones share a file (for exa
   credentials, or of running an action with an elevated session.
 - [ ] **Audit logging.** `auditLogSuccess()`, `auditLogCancelled()` and `auditLogFailure()`
   write plain `qDebug()`/`qWarning()` lines with the action title only.
-- [ ] **Exit warning.** `MainWindow` warns about running operations only when their title
-  contains "import", so exports, also marked unsafe to exit, are interrupted silently.
 
 ## API calls to move off the UI thread
 

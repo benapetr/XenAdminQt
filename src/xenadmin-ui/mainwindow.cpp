@@ -1932,32 +1932,21 @@ void MainWindow::loadSettings()
 
 void MainWindow::closeEvent(QCloseEvent* event)
 {
-    // Prompt when there are running import operations marked unsafe to exit.
-    bool hasUnsafeImportRunning = false;
-    const QList<OperationManager::OperationRecord*>& records = OperationManager::instance()->GetRecords();
-    for (OperationManager::OperationRecord* record : records)
+    // C# MainWindow.OnClosing: ask before exiting while any task is unfinished. Tasks on the
+    // server carry on without us, but work done by the client (imports, exports and the later
+    // steps of multi-step actions) stops.
+    bool currentTasks = false;
+    for (OperationManager::OperationRecord* record : OperationManager::instance()->GetRecords())
     {
         AsyncOperation* operation = record ? record->operation.data() : nullptr;
-        if (!operation)
-            continue;
-        if (qobject_cast<MeddlingAction*>(operation))
-            continue;
-
-        if (!operation->IsRunning())
-            continue;
-        if (operation->IsSafeToExit())
-            continue;
-
-        // Keep this warning import-focused to avoid prompting on unrelated safe actions.
-        const QString title = operation->GetTitle();
-        if (title.contains("import", Qt::CaseInsensitive))
+        if (operation && operation->IsRunning() && !qobject_cast<MeddlingAction*>(operation))
         {
-            hasUnsafeImportRunning = true;
+            currentTasks = true;
             break;
         }
     }
 
-    if (hasUnsafeImportRunning)
+    if (currentTasks)
     {
         CloseXenCenterWarningDialog dlg(false, nullptr, this);
         if (dlg.exec() != QDialog::Accepted)
@@ -1975,6 +1964,16 @@ void MainWindow::closeEvent(QCloseEvent* event)
 
     // Clean up operation UUIDs before exit (matches C# MainWindow.OnClosing)
     OperationManager::instance()->PrepareAllOperationsForRestart();
+
+    // Cancel what can't continue without the client, so that it cleans up after itself (C#
+    // MainWindow.OnClosing). The application waits for the action threads before it exits.
+    const QList<OperationManager::OperationRecord*> unfinished = OperationManager::instance()->GetRecords();
+    for (OperationManager::OperationRecord* record : unfinished)
+    {
+        AsyncOperation* operation = record ? record->operation.data() : nullptr;
+        if (operation && operation->IsRunning() && operation->CanCancel() && !operation->IsSafeToExit())
+            operation->Cancel();
+    }
 
     // Disconnect active connections (new flow via ConnectionsManager)
     Xen::ConnectionsManager* connMgr = Xen::ConnectionsManager::instance();

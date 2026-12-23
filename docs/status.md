@@ -90,5 +90,4 @@ two codebases, don't report these as missing or port them back.
 * NIC tab - bonding
 
 ## Previously reported issues to reproduce
-* When quitting the app sometimes the "pending ops" window appears that's empty
 * SR in list of VDI we see "base copy" which is hidden in original version

@@ -15,6 +15,10 @@ are omitted.
   preserved expansion and scroll position, single/group memory editing, and the
   control-domain memory link. Group edits use shared host capacity and the most
   restrictive selected VM limits, with confirmation before required restarts.
+- Exiting now warns about every unfinished task, as in XenCenter, not only
+  imports; quitting during an export used to interrupt it without asking. Exports
+  and imports are cancelled cleanly if you exit anyway, and the warning closes by
+  itself when the last task finishes instead of staying open with an empty list.
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 
