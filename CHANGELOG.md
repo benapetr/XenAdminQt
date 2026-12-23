@@ -39,6 +39,10 @@ are omitted.
   autostart, are listed now.
 - The events list keeps the last 1000 tasks, as in XenCenter, instead of growing
   until the program exits. Unfinished tasks are not dropped.
+- The events page now opens at once; with a few hundred tasks in it the window
+  used to freeze for many seconds, and briefly for every new task. Tasks that
+  started while the page was open now get their own Actions button, and long
+  messages are no longer cut off after the window is resized.
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

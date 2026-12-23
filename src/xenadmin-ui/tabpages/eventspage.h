@@ -37,6 +37,8 @@
 #include <QWidget>
 #include <xen/asyncoperation.h>
 
+class QTimer;
+
 namespace Ui {
 class EventsPage;
 }
@@ -96,6 +98,7 @@ class EventsPage : public NotificationsBasePage
 
     private:
         Ui::EventsPage* ui;
+        QTimer* m_rowHeightsTimer;
 
         static constexpr int MAX_HISTORY_ITEM = 1000;
 
@@ -122,6 +125,9 @@ class EventsPage : public NotificationsBasePage
          * C# Reference: HistoryPage.CreateActionRow() line 250
          */
         void createRecordRow(OperationManager::OperationRecord* record);
+
+        //! Set the cells of an existing row. Sorting has to be off meanwhile.
+        void fillRecordRow(int row, OperationManager::OperationRecord* record);
 
         /**
          * Remove the row for the given record.

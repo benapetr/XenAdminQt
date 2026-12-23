@@ -48,6 +48,7 @@
 #include <QDateEdit>
 #include <QLabel>
 #include <QTime>
+#include <QTimer>
 #include <QStringList>
 #include <QToolButton>
 #include <QMenu>
@@ -62,7 +63,7 @@
 // Register OperationRecord pointer as a metatype so it can be used in QVariant
 Q_DECLARE_METATYPE(OperationManager::OperationRecord*)
 
-EventsPage::EventsPage(QWidget* parent) : NotificationsBasePage(parent), ui(new Ui::EventsPage)
+EventsPage::EventsPage(QWidget* parent) : NotificationsBasePage(parent), ui(new Ui::EventsPage), m_rowHeightsTimer(new QTimer(this))
 {
     // C# Reference: xenadmin/XenAdmin/TabPages/HistoryPage.cs line 56
     this->ui->setupUi(this);
@@ -77,7 +78,14 @@ EventsPage::EventsPage(QWidget* parent) : NotificationsBasePage(parent), ui(new 
     this->ui->eventsTable->horizontalHeader()->setSortIndicatorShown(true);
     this->ui->eventsTable->setSortingEnabled(true);
     this->ui->eventsTable->setWordWrap(true);
-    this->ui->eventsTable->verticalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    // Row heights are fitted by hand: QHeaderView::ResizeToContents measures all rows again after every
+    // change of any cell, which takes seconds with a few hundred rows
+    this->ui->eventsTable->verticalHeader()->setSectionResizeMode(QHeaderView::Fixed);
+    this->m_rowHeightsTimer->setSingleShot(true);
+    this->m_rowHeightsTimer->setInterval(100);
+    connect(this->m_rowHeightsTimer, &QTimer::timeout, this->ui->eventsTable, &QTableWidget::resizeRowsToContents);
+    // The messages wrap differently in a column of another width
+    connect(this->ui->eventsTable->horizontalHeader(), &QHeaderView::sectionResized, this->m_rowHeightsTimer, qOverload<>(&QTimer::start));
     this->ui->eventsTable->setContextMenuPolicy(Qt::CustomContextMenu);
 
     // Connect toolbar actions
@@ -172,11 +180,11 @@ void EventsPage::buildRowList()
     // Sort records (by date descending by default)
     this->sortRecords(filteredRecords);
 
-    // Create rows for each record
-    for (auto* record : filteredRecords)
-    {
-        this->createRecordRow(record);
-    }
+    // Create all rows at once, because the table is laid out again whenever their number changes
+    this->ui->eventsTable->setRowCount(filteredRecords.size());
+    for (int row = 0; row < filteredRecords.size(); ++row)
+        this->fillRecordRow(row, filteredRecords.at(row));
+    this->ui->eventsTable->resizeRowsToContents();
 
     TableClipboardUtils::RestoreSortState(this->ui->eventsTable, sortState, 4, Qt::DescendingOrder);
 
@@ -236,9 +244,17 @@ void EventsPage::createRecordRow(OperationManager::OperationRecord* record)
     if (!record)
         return;
 
-    int row = this->ui->eventsTable->rowCount();
+    // Not while sorting, or the row would move away as soon as the cell of the sorted column is set
+    this->ui->eventsTable->setSortingEnabled(false);
+    const int row = this->ui->eventsTable->rowCount();
     this->ui->eventsTable->insertRow(row);
+    this->fillRecordRow(row, record);
+    this->ui->eventsTable->resizeRowToContents(row);
+    this->ui->eventsTable->setSortingEnabled(true);
+}
 
+void EventsPage::fillRecordRow(int row, OperationManager::OperationRecord* record)
+{
     // Column 0: Expander (for showing details)
     // C# Reference: HistoryPage line 569 - expanderCell.Value = Images.StaticImages.contracted_triangle
     QTableWidgetItem* expanderItem = new QTableWidgetItem();
@@ -466,6 +482,7 @@ void EventsPage::updateRecordRow(OperationManager::OperationRecord* record)
         else
             messageItem->setText(this->buildRecordTitle(record));
         messageItem->setToolTip(this->buildRecordDetails(record));
+        this->ui->eventsTable->resizeRowToContents(messageItem->row());
     }
 }
 
@@ -535,6 +552,7 @@ void EventsPage::toggleExpandedState(int row)
         QIcon expandedIcon(":/icons/expanded_triangle.png");
         expanderItem->setIcon(expandedIcon);
     }
+    this->ui->eventsTable->resizeRowToContents(messageItem->row());
 }
 
 QString EventsPage::buildRecordTitle(OperationManager::OperationRecord* record) const
