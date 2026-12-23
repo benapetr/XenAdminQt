@@ -37,11 +37,13 @@
 #include "../xencache.h"
 #include "xenlib/operations/operationmanager.h"
 #include <QtCore/QDebug>
+#include <QtCore/QEvent>
 #include <QtCore/QMutexLocker>
 #include <QtCore/QTimer>
 #include <QtCore/QThread>
 #include <QtCore/QThreadPool>
 #include <QtCore/QRunnable>
+#include <QtCore/QScopeGuard>
 #include <QtCore/QCoreApplication>
 #include <QtCore/QMetaObject>
 #include <QtCore/QXmlStreamReader>
@@ -65,6 +67,10 @@ namespace
         else
             session->deleteLater();
     }
+
+    //! Sent by the running thread when it is done with an operation that has to be deleted.
+    //! Not another deleteLater(), because Qt 6 ignores all but the first one.
+    const QEvent::Type DeleteOperationEvent = static_cast<QEvent::Type>(QEvent::registerEventType());
 }
 
 // AsyncOperation Implementation
@@ -529,6 +535,7 @@ void AsyncOperation::RunAsync()
     }
 
     this->m_syncExecution = false;
+    this->beginRun();
     this->setState(Running);
     this->m_startTime = QDateTime::currentDateTime();
     locker.unlock();
@@ -545,6 +552,7 @@ void AsyncOperation::RunAsync()
     // See docs/ASYNCOPERATION_THREADING.md for full architecture explanation.
     QThreadPool::globalInstance()->start([this]() {
         this->runOnWorkerThread();
+        this->endRun();
     });
 }
 
@@ -606,12 +614,62 @@ void AsyncOperation::runOnWorkerThread()
 
     qDebug() << "[AsyncOperation] runOnWorkerThread completed for:" << m_title;
 
-    // Closing the session's connection takes a moment, and whoever was told that the operation
-    // finished may delete it meanwhile, so nothing here may use the operation after this.
-    XenAPI::Session* session = this->takeOwnedSession();
-    if (this->m_autoDelete)
-        this->deleteLater();
-    deleteSession(session);
+    // Clean up session if we created it
+    this->destroySession();
+}
+
+void AsyncOperation::beginRun()
+{
+    // Closing a dialog or a page must not destroy an operation that is still running, so it is
+    // no longer the owner's child. It is still deleted with the owner, just not before it is done.
+    QObject* owner = this->parent();
+    if (owner && !this->m_syncExecution && this->thread() == QThread::currentThread())
+    {
+        this->setParent(nullptr);
+        connect(owner, &QObject::destroyed, this, [this]()
+        {
+            this->blockSignals(true);
+            this->deleteLater();
+        });
+    }
+
+    QMutexLocker locker(&this->m_runGuard->mutex);
+    this->m_runGuard->running = true;
+}
+
+void AsyncOperation::endRun()
+{
+    // The operation may be deleted as soon as the mutex is released, so keep the guard alive
+    const std::shared_ptr<RunGuard> guard = this->m_runGuard;
+    QMutexLocker locker(&guard->mutex);
+    guard->running = false;
+    // Whoever called RunSync() still needs the operation, for its result
+    if (guard->deleteWhenDone || (this->m_autoDelete && !this->m_syncExecution))
+        QCoreApplication::postEvent(this, new QEvent(DeleteOperationEvent));
+}
+
+bool AsyncOperation::event(QEvent* event)
+{
+    const bool deleteNow = event->type() == DeleteOperationEvent;
+    if (deleteNow || event->type() == QEvent::DeferredDelete)
+    {
+        QMutexLocker locker(&this->m_runGuard->mutex);
+        if (this->m_runGuard->running)
+        {
+            // Whoever asked for this must not hear from the operation again
+            this->blockSignals(true);
+            this->m_runGuard->deleteWhenDone = true;
+            return true;
+        }
+    }
+
+    if (deleteNow)
+    {
+        delete this;
+        return true;
+    }
+
+    return QObject::event(event);
 }
 
 void AsyncOperation::RunSync(XenAPI::Session* session)
@@ -631,6 +689,8 @@ void AsyncOperation::RunSync(XenAPI::Session* session)
     }
 
     this->m_syncExecution = true;
+    this->beginRun();
+    const auto endRunLater = qScopeGuard([this]() { this->endRun(); });
     this->setState(Running);
     this->m_startTime = QDateTime::currentDateTime();
     locker.unlock();
@@ -808,20 +868,16 @@ XenAPI::Session* AsyncOperation::createSession()
 
 void AsyncOperation::destroySession()
 {
-    deleteSession(this->takeOwnedSession());
-}
-
-XenAPI::Session* AsyncOperation::takeOwnedSession()
-{
-    // The worker thread and the destructor may both get here; only one may take the session
     QMutexLocker locker(&this->m_mutex);
     if (!this->m_ownsSession)
-        return nullptr;
+        return;
 
     XenAPI::Session* session = this->m_session;
     this->m_session = nullptr;
     this->m_ownsSession = false;
-    return session;
+    locker.unlock();
+
+    deleteSession(session);
 }
 
 // Task polling

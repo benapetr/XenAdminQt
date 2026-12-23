@@ -27,6 +27,9 @@ are omitted.
   "waiting..." until they are checked, as in XenCenter.
 - Finished tasks now close their server connection. Each one used to stay open
   until the program exited, so a long session collected connections and threads.
+- Fixed random crashes when a task finished or was cancelled, or when the window
+  that started it was closed while it was still running, and a crash when
+  creating a DVD drive for a VM.
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

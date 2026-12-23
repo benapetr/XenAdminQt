@@ -64,7 +64,9 @@
 #include <QTemporaryDir>
 #include <QTemporaryFile>
 #include <QScopeGuard>
+#include <QSemaphore>
 #include <QTextStream>
+#include <memory>
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Helpers: build minimal cache entries to exercise VM methods in isolation
@@ -102,6 +104,31 @@ protected:
     void doAction(int, int) override { this->performed = true; }
 private:
     bool m_isStart;
+};
+
+//! Runs until it is told to stop. The state is shared so that it outlives the action.
+class BlockingTestAction : public AsyncOperation
+{
+public:
+    struct State
+    {
+        QSemaphore started;
+        QSemaphore mayFinish;
+        QAtomicInt finished = 0;
+    };
+
+    BlockingTestAction(XenConnection* connection, const std::shared_ptr<State>& state, QObject* parent)
+        : AsyncOperation(connection, "Test action", "", true, parent), m_state(state) {}
+protected:
+    void run() override
+    {
+        const std::shared_ptr<State> state = this->m_state;
+        state->started.release();
+        state->mayFinish.tryAcquire(1, 10000);
+        state->finished.storeRelease(1);
+    }
+private:
+    std::shared_ptr<State> m_state;
 };
 
 class XenLibTests : public QObject
@@ -1999,6 +2026,60 @@ private slots:
         QVERIFY(transport.isNull());
         QVERIFY(session.IsLoggedIn());
         QCOMPARE(session.GetConnection(), &connection);
+    }
+
+    void runningActionIsNotDeleted_data()
+    {
+        QTest::addColumn<bool>("deleteParent");
+        QTest::addColumn<bool>("cancel");
+        QTest::newRow("delete-later") << false << false;
+        QTest::newRow("delete-when-cancelled") << false << true;
+        QTest::newRow("delete-parent") << true << false;
+    }
+
+    void runningActionIsNotDeleted()
+    {
+        if (!QSslSocket::supportsSsl())
+            QSKIP("TLS backend unavailable");
+        QFETCH(bool, deleteParent);
+        QFETCH(bool, cancel);
+        TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"),
+                                   QFINDTESTDATA("transport-testdata/server-key.pem"), {TransportTestServer::Login});
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+
+        const auto state = std::make_shared<BlockingTestAction::State>();
+        auto* parent = new QObject();
+        QPointer<AsyncOperation> action = new BlockingTestAction(&connection, state, parent);
+        connect(action, &AsyncOperation::cancelled, action, &QObject::deleteLater);
+        int completed = 0;
+        connect(action, &AsyncOperation::completed, this, [&completed]() { ++completed; });
+        action->RunAsync();
+        QVERIFY(state->started.tryAcquire(1, 10000));
+
+        if (deleteParent)
+            delete parent;
+        else if (cancel)
+            action->Cancel();
+        else
+            action->deleteLater();
+        QTest::qWait(100);
+        QVERIFY(action); // Its thread is still using it
+
+        state->mayFinish.release();
+        QTRY_VERIFY_WITH_TIMEOUT(action.isNull(), 5000);
+        QCOMPARE(state->finished.loadAcquire(), 1);
+        QCOMPARE(completed, 0); // Nobody hears from an action after deleting it
+        connection.SetSession(nullptr);
+        if (!deleteParent)
+            delete parent;
     }
 
     void heartbeatReportsTwoConsecutiveSessionFailures()

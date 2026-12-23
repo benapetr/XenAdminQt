@@ -30,6 +30,10 @@ and `ParallelAction` under `xenadmin/XenModel/Actions/`.
    it again.
 2. Connect any UI-specific completion or prompt handling, then call
    `RunAsync()`. Follow existing call sites for ownership and auto-deletion.
+   `deleteLater()`, or deleting the parent, is safe while the action runs: it
+   goes silent at once and is destroyed when its worker thread is done. Never
+   use `delete`, a smart pointer or the stack for an action that was started
+   with `RunAsync()`.
 3. The base worker lifecycle calls `createSession()` to duplicate the
    connection's current session. Subclasses use `GetSession()` inside `run()`.
 4. The subclass calls static XenAPI bindings. For server tasks, use

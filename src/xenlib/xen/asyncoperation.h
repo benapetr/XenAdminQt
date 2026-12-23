@@ -38,6 +38,7 @@
 #include <QtCore/QWaitCondition>
 #include <QtCore/QPointer>
 #include <QtCore/QTimer>
+#include <memory>
 
 namespace XenAPI
 {
@@ -194,11 +195,12 @@ class XENLIB_EXPORT AsyncOperation : public QObject
         void setError(const QString& message, const QStringList& details = QStringList());
         void clearError();
 
+        //! Puts off deleteLater() until the thread that runs the operation is done with it
+        bool event(QEvent* event) override;
+
         // Session management
         XenAPI::Session* createSession();
         void destroySession();
-        //! Gives up the session this operation created, or returns nullptr if it has none of its own
-        XenAPI::Session* takeOwnedSession();
 
         // Task polling (for XenAPI async calls)
         void pollToCompletion(const QString& taskRef, double start = 0, double finish = 100, bool suppressFailures = false);
@@ -245,6 +247,17 @@ class XENLIB_EXPORT AsyncOperation : public QObject
         // Worker thread management
         void runOnWorkerThread();
 
+        //! Shared with the thread that runs the operation, which may outlive the operation by a moment
+        struct RunGuard
+        {
+            QMutex mutex;
+            bool running = false;
+            bool deleteWhenDone = false;
+        };
+
+        void beginRun();
+        void endRun();
+
         // Private data
         QString m_title;
         QString m_description;
@@ -280,6 +293,8 @@ class XENLIB_EXPORT AsyncOperation : public QObject
 
         // Session ownership
         bool m_ownsSession = false;
+
+        const std::shared_ptr<RunGuard> m_runGuard = std::make_shared<RunGuard>();
 };
 
 Q_DECLARE_METATYPE(AsyncOperation::OperationState)

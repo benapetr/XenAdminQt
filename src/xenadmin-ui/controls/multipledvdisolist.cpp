@@ -377,9 +377,9 @@ void MultipleDvdIsoList::onNewCdLabelClicked()
     }
 
     // Create CD drive using CreateCdDriveAction (matches C# CreateCdDriveAction)
-    QSharedPointer<CreateCdDriveAction> action(new CreateCdDriveAction(this->m_vm));
+    CreateCdDriveAction* action = new CreateCdDriveAction(this->m_vm);
     
-    connect(action.data(), &AsyncOperation::completed, this, [this]() {
+    connect(action, &AsyncOperation::completed, this, [this]() {
         qDebug() << "MultipleDvdIsoList: CD/DVD drive created successfully";
         // Refresh drives list after creation
         QTimer::singleShot(500, this, [this]() {
@@ -387,18 +387,18 @@ void MultipleDvdIsoList::onNewCdLabelClicked()
         });
     });
     
-    connect(action.data(), &AsyncOperation::failed, this, [this, vmName](const QString& error) {
+    connect(action, &AsyncOperation::failed, this, [this, vmName](const QString& error) {
         qWarning() << "MultipleDvdIsoList: Failed to create CD/DVD drive:" << error;
         QMessageBox::warning(this, tr("Create DVD Drive"), 
                            tr("Failed to create CD/DVD drive for VM '%1': %2").arg(vmName, error));
     });
     
     // Forward user instructions (e.g., "Please reboot the VM")
-    connect(action.data(), &CreateCdDriveAction::showUserInstruction, this, [this](const QString& instruction) {
+    connect(action, &CreateCdDriveAction::showUserInstruction, this, [this](const QString& instruction) {
         QMessageBox::information(this, tr("DVD Drive"), instruction);
     });
     
-    action->RunAsync();
+    action->RunAsync(true);
 }
 
 void MultipleDvdIsoList::onLinkLabelEjectClicked()
