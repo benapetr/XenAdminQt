@@ -26,11 +26,9 @@
  */
 
 #include <QComboBox>
-#include <QCheckBox>
 #include <QFormLayout>
 #include <QHeaderView>
 #include <QIcon>
-#include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QRadioButton>
@@ -57,6 +55,7 @@
 #include "xenlib/xen/network.h"
 #include "xenlib/xen/pif.h"
 #include "xenlib/xen/pool.h"
+#include "xenlib/xen/role.h"
 #include "xenlib/xen/sr.h"
 #include "xenlib/xen/vbd.h"
 #include "xenlib/xen/vdi.h"
@@ -229,7 +228,7 @@ CrossPoolMigrateWizard::~CrossPoolMigrateWizard()
 void CrossPoolMigrateWizard::setupWizardPages()
 {
     this->m_destinationPage = this->createDestinationPage();
-    this->m_rbacPage = this->createRbacWarningPage();
+    this->ui->pageRbac->setWizard(this);
     this->m_storagePage = this->createStoragePage();
     this->m_networkPage = this->createNetworkPage();
     this->m_transferPage = this->createTransferNetworkPage();
@@ -238,7 +237,7 @@ void CrossPoolMigrateWizard::setupWizardPages()
     this->m_intraPoolCopyPage = this->createIntraPoolCopyPage();
 
     this->setPage(Page_Destination, this->m_destinationPage);
-    this->setPage(Page_RbacWarning, this->m_rbacPage);
+    this->setPage(Page_RbacWarning, this->ui->pageRbac);
     this->setPage(Page_Storage, this->m_storagePage);
     this->setPage(Page_Network, this->m_networkPage);
     this->setPage(Page_TransferNetwork, this->m_transferPage);
@@ -246,7 +245,7 @@ void CrossPoolMigrateWizard::setupWizardPages()
     this->setPage(Page_CopyMode, this->m_copyModePage);
     this->setPage(Page_IntraPoolCopy, this->m_intraPoolCopyPage);
 
-    for (QWizardPage* page : {this->m_destinationPage, this->m_rbacPage, this->m_storagePage,
+    for (QWizardPage* page : std::initializer_list<QWizardPage*>{this->m_destinationPage, this->ui->pageRbac, this->m_storagePage,
                               this->m_networkPage, this->m_transferPage, this->m_finishPage,
                               this->m_copyModePage, this->m_intraPoolCopyPage})
     {
@@ -281,14 +280,14 @@ void CrossPoolMigrateWizard::updateNavigationPane()
         if (this->isIntraPoolCopySelected())
         {
             if (this->requiresRbacWarning())
-                addStep(Page_RbacWarning, tr("Permissions"));
+                addStep(Page_RbacWarning, tr("Permission Checks"));
             addStep(Page_IntraPoolCopy, tr("Copy Within Pool"));
         }
         else
         {
             addStep(Page_Destination, tr("Destination"));
             if (this->requiresRbacWarning())
-                addStep(Page_RbacWarning, tr("Permissions"));
+                addStep(Page_RbacWarning, tr("Permission Checks"));
             addStep(Page_Storage, tr("Storage"));
             if (this->shouldShowNetworkPage())
                 addStep(Page_Network, tr("Networking"));
@@ -301,7 +300,7 @@ void CrossPoolMigrateWizard::updateNavigationPane()
     {
         addStep(Page_Destination, tr("Destination"));
         if (this->requiresRbacWarning())
-            addStep(Page_RbacWarning, tr("Permissions"));
+            addStep(Page_RbacWarning, tr("Permission Checks"));
         addStep(Page_Storage, tr("Storage"));
         if (this->shouldShowNetworkPage())
             addStep(Page_Network, tr("Networking"));
@@ -372,7 +371,7 @@ void CrossPoolMigrateWizard::updateWizardPages()
         removePageIf(Page_IntraPoolCopy, true);
 
     if (needsRbac)
-        ensurePage(Page_RbacWarning, this->m_rbacPage);
+        ensurePage(Page_RbacWarning, this->ui->pageRbac);
     else
         removePageIf(Page_RbacWarning, true);
 
@@ -535,47 +534,6 @@ QWizardPage* CrossPoolMigrateWizard::createTransferNetworkPage()
     return page;
 }
 
-QWizardPage* CrossPoolMigrateWizard::createRbacWarningPage()
-{
-    QWizardPage* page = this->ui->pageRbac;
-    if (!page)
-        page = new RbacWizardPage(this);
-    page->setTitle(tr("Permissions"));
-
-    this->m_rbacInfoLabel = this->ui->rbacInfoLabel;
-    this->m_rbacConfirm = this->ui->rbacConfirmCheckBox;
-
-    if (!this->m_rbacInfoLabel)
-    {
-        this->m_rbacInfoLabel = new QLabel(tr("The target connection may require permissions "
-                                              "to perform cross-pool migration. If you do not "
-                                              "have the required role, the operation will fail."), page);
-        this->m_rbacInfoLabel->setWordWrap(true);
-    }
-
-    if (!this->m_rbacConfirm)
-    {
-        this->m_rbacConfirm = new QCheckBox(tr("I have the required permissions to continue."), page);
-        this->m_rbacConfirm->setChecked(false);
-    }
-
-    if (!this->ui->pageRbac)
-    {
-        QVBoxLayout* layout = new QVBoxLayout(page);
-        layout->addWidget(this->m_rbacInfoLabel);
-        layout->addWidget(this->m_rbacConfirm);
-    }
-
-    if (auto* rbacPage = qobject_cast<RbacWizardPage*>(page))
-    {
-        rbacPage->setWizard(this);
-        rbacPage->setConfirmation(this->m_rbacConfirm);
-    }
-
-    this->m_rbacPage = page;
-    return page;
-}
-
 QWizardPage* CrossPoolMigrateWizard::createFinishPage()
 {
     QWizardPage* page = this->ui->pageFinish;
@@ -628,9 +586,6 @@ void CrossPoolMigrateWizard::initializePage(int id)
     if (id == Page_Destination)
     {
         this->populateDestinationHosts();
-    } else if (id == Page_RbacWarning)
-    {
-        this->updateRbacRequirement();
     } else if (id == Page_Storage)
     {
         this->populateStorageMappings();
@@ -1487,88 +1442,37 @@ void CrossPoolMigrateWizard::updateSummary()
 
 void CrossPoolMigrateWizard::updateRbacRequirement()
 {
-    if (!this->m_sourceConnection)
+    // The destination matters only once it is chosen, and not at all for a copy within the pool
+    const bool intraPoolCopy = this->isIntraPoolCopySelected();
+    QList<XenConnection*> connections{this->m_sourceConnection};
+    if (!intraPoolCopy)
+        connections.append(this->m_targetConnection);
+
+    this->m_requiresRbacWarning = std::any_of(connections.cbegin(), connections.cend(), &Role::ConnectionRequiresRbac);
+    if (this->m_requiresRbacWarning)
     {
-        this->m_requiresRbacWarning = false;
-        return;
+        const bool templates = std::any_of(this->m_vms.cbegin(), this->m_vms.cend(), [](const QSharedPointer<VM>& vm) { return vm && vm->IsTemplate(); });
+        WizardRbacCheck check;
+        if (intraPoolCopy)
+        {
+            // C# also asks for SR.scan here, because its list of SRs starts with a scan. Ours scans on request
+            check.methods = QStringList{"vm.copy", "vm.clone", "vm.set_name_description"};
+            check.warningMessage = templates ? tr("A %1 user cannot copy templates. Log in as a different user with sufficient privileges and try again.")
+                                             : tr("A %1 user cannot copy VMs. Log in as a different user with sufficient privileges and try again.");
+        } else
+        {
+            check.methods = QStringList{"host.migrate_receive", "vm.migrate_send", "vm.assert_can_migrate"};
+            if (this->m_mode == WizardMode::Copy)
+                check.warningMessage = templates ? tr("A %1 user cannot copy templates across pools. Log in as a different user with sufficient privileges on both source and destination servers and try again.")
+                                                 : tr("A %1 user cannot copy VMs across pools. Log in as a different user with sufficient privileges on both source and destination servers and try again.");
+            else
+                check.warningMessage = templates ? tr("A %1 user cannot migrate templates across pools. Log in as a different user with sufficient privileges on both source and destination servers and try again.")
+                                                 : tr("A %1 user cannot migrate VMs across pools. Log in as a different user with sufficient privileges on both source and destination servers and try again.");
+        }
+        this->ui->pageRbac->SetPermissionChecks(connections, {check});
     }
-
-    QStringList required = this->requiredRbacMethods();
-    bool sourceRequires = this->m_sourceConnection && !this->hasRbacPermissions(this->m_sourceConnection, required);
-    bool targetRequires = this->m_targetConnection && !this->hasRbacPermissions(this->m_targetConnection, required);
-    this->m_requiresRbacWarning = sourceRequires || targetRequires;
-
-    if (this->m_rbacInfoLabel)
-    {
-        bool templatesOnly = true;
-        for (const QSharedPointer<VM>& vmItem : this->m_vms)
-        {
-            if (!vmItem || !vmItem->IsTemplate())
-            {
-                templatesOnly = false;
-                break;
-            }
-        }
-
-        QString message;
-        if (this->m_mode == WizardMode::Copy)
-        {
-            message = templatesOnly
-                ? tr("Copying a template requires appropriate permissions on the target server.")
-                : tr("Copying a VM requires appropriate permissions on the target server.");
-        }
-        else if (this->m_mode == WizardMode::Move)
-        {
-            message = tr("Moving a VM may require elevated permissions on the target server.");
-        }
-        else
-        {
-            message = tr("Migrating a VM may require elevated permissions on the target server.");
-        }
-
-        this->m_rbacInfoLabel->setText(message);
-    }
-
-    if (this->m_rbacConfirm)
-        this->m_rbacConfirm->setChecked(false);
 
     this->updateWizardPages();
-}
-
-QStringList CrossPoolMigrateWizard::requiredRbacMethods() const
-{
-    if (this->m_mode == WizardMode::Copy && this->isIntraPoolCopySelected())
-        return { "VM.copy", "VM.clone", "VM.set_name_description", "SR.scan" };
-
-    return { "Host.migrate_receive",
-             "VM.migrate_send",
-             "VM.async_migrate_send",
-             "VM.assert_can_migrate" };
-}
-
-bool CrossPoolMigrateWizard::hasRbacPermissions(XenConnection* connection, const QStringList& methods) const
-{
-    if (!connection)
-        return true;
-
-    XenAPI::Session* session = connection->GetSession();
-    if (!session)
-        return true;
-
-    if (session->IsLocalSuperuser())
-        return true;
-
-    QStringList permissions = session->GetPermissions();
-    if (permissions.isEmpty())
-        return true;
-
-    for (const QString& method : methods)
-    {
-        if (!permissions.contains(method))
-            return false;
-    }
-
-    return true;
 }
 
 bool CrossPoolMigrateWizard::allVMsAvailable() const

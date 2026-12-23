@@ -32,6 +32,7 @@
 #include "../xencache.h"
 #include <QDebug>
 #include <QSet>
+#include <algorithm>
 
 Role::Role(XenConnection* connection, const QString& opaqueRef, QObject* parent)  : XenObject(connection, opaqueRef, parent)
 {
@@ -205,6 +206,46 @@ QList<QSharedPointer<Role>> Role::SessionRoles(XenConnection* connection)
             roles.append(role);
     }
     return roles;
+}
+
+bool Role::ConnectionRequiresRbac(XenConnection* connection)
+{
+    const XenAPI::Session* session = connection ? connection->GetSession() : nullptr;
+    return session && session->IsLoggedIn() && !session->IsLocalSuperuser();
+}
+
+QString Role::SessionRoleDescription(XenConnection* connection)
+{
+    const XenAPI::Session* session = connection ? connection->GetSession() : nullptr;
+    if (session && session->IsLocalSuperuser())
+        return session->UserFriendlyName();
+
+    QList<QSharedPointer<Role>> roles = SessionRoles(connection);
+    std::sort(roles.begin(), roles.end(), [](const QSharedPointer<Role>& a, const QSharedPointer<Role>& b) { return a->Rank() > b->Rank(); });
+    return FriendlyList(roles);
+}
+
+QString Role::SessionHighestRole(XenConnection* connection)
+{
+    const XenAPI::Session* session = connection ? connection->GetSession() : nullptr;
+    if (session && session->IsLocalSuperuser())
+        return session->UserFriendlyName();
+
+    QSharedPointer<Role> highest;
+    for (const QSharedPointer<Role>& role : SessionRoles(connection))
+    {
+        if (!highest || role->Rank() > highest->Rank())
+            highest = role;
+    }
+    return highest ? highest->FriendlyName() : tr("<unknown role>");
+}
+
+bool Role::SessionIsReadOnly(XenConnection* connection)
+{
+    if (!ConnectionRequiresRbac(connection))
+        return false;
+    const QList<QSharedPointer<Role>> roles = SessionRoles(connection);
+    return !roles.isEmpty() && std::all_of(roles.begin(), roles.end(), [](const QSharedPointer<Role>& role) { return role->Rank() == 0; });
 }
 
 bool Role::SessionCanPerform(XenConnection* connection, const QString& method)

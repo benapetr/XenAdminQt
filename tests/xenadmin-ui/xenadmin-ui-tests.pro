@@ -28,6 +28,7 @@ SOURCES += \
     ../../src/xenadmin-ui/dialogs/actionprogressdialog.cpp \
     ../../src/xenadmin-ui/dialogs/adpasswordprompt.cpp \
     ../../src/xenadmin-ui/dialogs/roleselectiondialog.cpp \
+    ../../src/xenadmin-ui/dialogs/rbacwarningpage.cpp \
     ../../src/xenadmin-ui/dialogs/resolvingsubjectsdialog.cpp \
     ../../src/xenadmin-ui/settingspanels/vmgroupvmspage.cpp \
     ../../src/xenadmin-ui/settingspanels/policysnapshottypepage.cpp \
@@ -63,6 +64,7 @@ HEADERS += \
     ../../src/xenadmin-ui/dialogs/actionprogressdialog.h \
     ../../src/xenadmin-ui/dialogs/adpasswordprompt.h \
     ../../src/xenadmin-ui/dialogs/roleselectiondialog.h \
+    ../../src/xenadmin-ui/dialogs/rbacwarningpage.h \
     ../../src/xenadmin-ui/dialogs/resolvingsubjectsdialog.h \
     ../../src/xenadmin-ui/settingspanels/vmgroupvmspage.h \
     ../../src/xenadmin-ui/settingspanels/policysnapshottypepage.h \

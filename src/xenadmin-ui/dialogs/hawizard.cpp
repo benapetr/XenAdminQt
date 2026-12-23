@@ -38,6 +38,7 @@
 #include "xenlib/xencache.h"
 #include "xenlib/xen/network/connection.h"
 #include "xenlib/xen/session.h"
+#include "xenlib/xen/role.h"
 #include "xenlib/xen/xenapi/xenapi_VM.h"
 #include "xenlib/xen/xenapi/xenapi_Pool.h"
 #include "xenlib/xen/actions/pool/enablehaaction.h"
@@ -74,49 +75,20 @@ HAWizard::HAWizard(QSharedPointer<Pool> pool, QWidget* parent) : QWizard(parent)
     this->setPage(Page_Finish, this->ui->pageFinish);
     this->setStartId(Page_Intro);
     this->createIntroPage();
-    this->createRbacWarningPage();
     this->createChooseSRPage();
     this->createAssignPrioritiesPage();
     this->createFinishPage();
 
     XenConnection* conn = this->m_pool ? this->m_pool->GetConnection() : nullptr;
-    XenAPI::Session* session = conn ? conn->GetSession() : nullptr;
-    this->m_rbacRequired = session && session->IsLoggedIn() && !session->IsLocalSuperuser() &&
-                           session->ApiVersionMeets(APIVersion::API_1_7);
-
-    const QStringList requiredMethods = {"vm.set_ha_restart_priority",
-                                         "vm.set_order",
-                                         "vm.set_start_delay",
-                                         "pool.sync_database",
-                                         "pool.ha_compute_hypothetical_max_host_failures_to_tolerate",
-                                         "pool.set_ha_host_failures_to_tolerate",
-                                         "pool.enable_ha",
-                                         "sr.assert_can_host_ha_statefile"};
-    if (this->m_rbacRequired && session)
+    this->m_rbacRequired = Role::ConnectionRequiresRbac(conn);
+    if (this->m_rbacRequired)
     {
-        const QStringList permissions = session->GetPermissions();
-        if (!permissions.isEmpty())
-        {
-            QStringList missing;
-            for (const QString& method : requiredMethods)
-            {
-                if (!permissions.contains(method, Qt::CaseInsensitive))
-                    missing.append(method);
-            }
-
-            this->m_rbacBlockingFailure = !missing.isEmpty();
-            this->m_rbacWarningLabel->setText(
-                this->m_rbacBlockingFailure
-                    ? tr("You do not have sufficient permissions to enable HA.\n\nMissing methods:\n%1")
-                          .arg(missing.join("\n"))
-                    : tr("Permission checks passed."));
-        } else
-        {
-            this->m_rbacWarningLabel->setText(tr("Permission checks are unavailable for this session."));
-        }
+        this->ui->pageRbac->SetPermissionChecks({conn}, {{tr("A %1 user cannot configure HA settings. Log in as a different user with sufficient privileges and try again."),
+                                                          {"vm.set_ha_restart_priority", "vm.set_order", "vm.set_start_delay", "pool.sync_database",
+                                                           "pool.ha_compute_hypothetical_max_host_failures_to_tolerate",
+                                                           "pool.set_ha_host_failures_to_tolerate", "pool.enable_ha", "sr.assert_can_host_ha_statefile"}}});
     } else
     {
-        this->m_rbacWarningLabel->setText(tr("RBAC checks are not required for this connection."));
         this->removePage(Page_RbacWarning);
     }
 
@@ -126,7 +98,7 @@ HAWizard::HAWizard(QSharedPointer<Pool> pool, QWidget* parent) : QWizard(parent)
     this->m_navigationPane = new WizardNavigationPane(this);
     QVector<WizardNavigationPane::Step> steps = {{tr("Prerequisites"), QIcon()}};
     if (this->m_rbacRequired)
-        steps.append({tr("Permissions"), QIcon()});
+        steps.append({tr("Permission Checks"), QIcon()});
     steps.append({tr("Heartbeat SR"), QIcon()});
     steps.append({tr("HA Plan"), QIcon()});
     steps.append({tr("Finish"), QIcon()});
@@ -204,13 +176,6 @@ QWizardPage* HAWizard::createChooseSRPage()
     this->m_rescanButton = this->ui->rescanButton;
     connect(this->m_rescanButton, &QPushButton::clicked, this, &HAWizard::scanForHeartbeatSRs);
 
-    return page;
-}
-
-QWizardPage* HAWizard::createRbacWarningPage()
-{
-    QWizardPage* page = this->ui->pageRbac;
-    this->m_rbacWarningLabel = this->ui->rbacWarningLabel;
     return page;
 }
 
@@ -315,19 +280,11 @@ bool HAWizard::validateCurrentPage()
     switch (id)
     {
         case Page_Intro:
-            if (!this->m_rbacRequired)
-            {
-                if (!this->performHeartbeatSRScan())
-                    return false;
+            // The scan needs permissions, which are checked first
+            if (this->m_rbacRequired)
                 break;
-            }
             [[fallthrough]];
         case Page_RbacWarning:
-            if (this->m_rbacBlockingFailure)
-            {
-                QMessageBox::warning(this, tr("Insufficient permissions"), tr("You do not have the required permissions to configure HA on this pool."));
-                return false;
-            }
             if (!this->performHeartbeatSRScan())
                 return false;
             break;

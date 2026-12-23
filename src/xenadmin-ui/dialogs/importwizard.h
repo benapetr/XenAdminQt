@@ -38,6 +38,7 @@
 namespace Ui { class ImportWizard; }
 
 class QWizardPage;
+class RbacWarningPage;
 class XenConnection;
 class OvfPackage;
 class Host;
@@ -142,8 +143,7 @@ class ImportWizard : public QWizard
         bool downloadSourceUri(QString& filePath);
         bool downloadUrlToFile(const QUrl& url, const QString& destPath, bool optional = false);
         bool downloadRelatedOvfFiles(const QString& ovfPath, const QUrl& sourceUrl);
-        void updateRbacPage();
-        bool hasApiPermissions(const QStringList& methods, QStringList* missing = nullptr) const;
+        void configureRbacPage();
         bool targetHasDesktopFeatures() const;
 
         // MAC address helpers
@@ -170,9 +170,7 @@ class ImportWizard : public QWizard
         QSharedPointer<Network> m_selectedNetwork;
         bool m_verifyManifest;
         bool m_verifySignature;
-        bool m_ignoreAffinitySet;
-        QStringList m_blockingRbacMissing;
-        QStringList m_affinityRbacMissing;
+        RbacWarningPage* m_rbacPage = nullptr;
         bool m_startVMsAutomatically;
         bool m_runFixups;
         QString m_fixupIsoSrRef;

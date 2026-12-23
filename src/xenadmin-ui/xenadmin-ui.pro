@@ -48,6 +48,7 @@ SOURCES += \
     dialogs/newsrwizard.cpp \
     dialogs/newpooldialog.cpp \
     dialogs/hawizard.cpp \
+    dialogs/rbacwarningpage.cpp \
     dialogs/editvmhaprioritiesdialog.cpp \
     dialogs/vmpropertiesdialog.cpp \
     dialogs/hostpropertiesdialog.cpp \
@@ -388,6 +389,7 @@ HEADERS += \
     dialogs/newsrwizard.h \
     dialogs/newpooldialog.h \
     dialogs/hawizard.h \
+    dialogs/rbacwarningpage.h \
     dialogs/editvmhaprioritiesdialog.h \
     dialogs/vmpropertiesdialog.h \
     dialogs/hostpropertiesdialog.h \

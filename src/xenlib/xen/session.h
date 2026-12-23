@@ -68,6 +68,9 @@ namespace XenAPI
             QString GetSessionSubject() const;
             QString GetUserSid() const;
             QStringList GetPermissions() const;
+            //! Who is logged in, for messages: "Local root account", or the display or login name of a
+            //! directory user (C# Session.UserFriendlyName)
+            QString UserFriendlyName() const;
 
             // API version management
             APIVersion GetAPIVersion() const;

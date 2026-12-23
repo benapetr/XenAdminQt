@@ -65,14 +65,13 @@ RoleElevationDialog::RoleElevationDialog(XenConnection* connection, const QList<
     // A pool with a name; C# Helpers.IsPool
     const bool isPool = connection && connection->GetCache() && connection->GetCache()->GetPool();
     XenAPI::Session* session = connection ? connection->GetSession() : nullptr;
-    const QString userName = session ? session->GetUsername() : QString();
     this->ui->labelCurrentActionValue->setText(actionTitle);
     this->ui->labelCurrentAction->setVisible(!actionTitle.isEmpty());
     this->ui->labelCurrentActionValue->setVisible(!actionTitle.isEmpty());
     this->ui->labelServer->setText(isPool ? tr("Pool:") : tr("Server:"));
     this->ui->labelServerValue->setText(connection ? connection->GetName() : QString());
-    this->ui->labelCurrentUserValue->setText(userName.isEmpty() ? tr("<unknown AD user>") : userName);
-    this->ui->labelCurrentRoleValue->setText(Role::FriendlyList(Role::SessionRoles(connection)));
+    this->ui->labelCurrentUserValue->setText(session ? session->UserFriendlyName() : QString());
+    this->ui->labelCurrentRoleValue->setText(Role::SessionRoleDescription(connection));
     this->ui->labelRequiredRoleValue->setText(Role::FriendlyList(roles));
 
     this->ui->buttonBox->addButton(this->ui->buttonAuthorize, QDialogButtonBox::ActionRole);

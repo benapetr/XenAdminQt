@@ -164,30 +164,7 @@
     </item>
    </layout>
   </widget>
-  <widget class="RbacWizardPage" name="pageRbac">
-   <property name="title">
-    <string>Permissions</string>
-   </property>
-   <layout class="QVBoxLayout" name="rbacLayout">
-    <item>
-     <widget class="QLabel" name="rbacInfoLabel">
-      <property name="text">
-       <string>The target connection may require permissions to perform cross-pool migration. If you do not have the required role, the operation will fail.</string>
-      </property>
-      <property name="wordWrap">
-       <bool>true</bool>
-      </property>
-     </widget>
-    </item>
-    <item>
-     <widget class="QCheckBox" name="rbacConfirmCheckBox">
-      <property name="text">
-       <string>I have the required permissions to continue.</string>
-      </property>
-     </widget>
-    </item>
-   </layout>
-  </widget>
+  <widget class="RbacWizardPage" name="pageRbac"/>
   <widget class="QWizardPage" name="pageFinish">
    <property name="title">
     <string>Finish</string>

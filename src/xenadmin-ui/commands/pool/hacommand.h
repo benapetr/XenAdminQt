@@ -71,8 +71,6 @@ class HACommand : public PoolCommand
         bool hasActiveHAAction(const QSharedPointer<Pool>& pool) const;
         bool allStatefilesUnresolvable(const QSharedPointer<Pool>& pool) const;
         bool hasPendingPoolSecretRotationConflict(const QSharedPointer<Pool>& pool) const;
-        bool ConnectionRequiresRbac(const QSharedPointer<Pool>& pool) const;
-        bool HasRequiredPermissions(const QSharedPointer<Pool>& pool, const QStringList& requiredMethods, QStringList* missingMethods = nullptr) const;
         virtual bool CanRunOnPool(const QSharedPointer<Pool>& pool) const = 0;
 };
 

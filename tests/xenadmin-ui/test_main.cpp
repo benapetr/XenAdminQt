@@ -31,6 +31,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
+#include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
 #include <QPushButton>
@@ -47,7 +48,12 @@
 #include "xenlib/xen/vmss.h"
 #include "xenlib/xen/subject.h"
 #include "xenlib/xen/role.h"
+#include "xenlib/xen/session.h"
 #include "dialogs/roleselectiondialog.h"
+#include "dialogs/rbacwarningpage.h"
+#include "../xenlib/test_transportserver.h"
+#include <QScopeGuard>
+#include <QWizard>
 #include "dialogs/resolvingsubjectsdialog.h"
 #include "tabpages/adtabpage.h"
 #include <QStackedWidget>
@@ -1101,6 +1107,87 @@ private slots:
         cache->Update(XenObjectType::VMGuestMetrics, "OpaqueRef:metrics", QVariantMap());
         page.SetXenObject(cache->ResolveObject(XenObjectType::Network, "OpaqueRef:net"), networkData, networkData);
         QVERIFY(!mtu->isEnabled());
+    }
+
+    void permissionPageChecksTheRole()
+    {
+        if (!QSslSocket::supportsSsl())
+            QSKIP("TLS backend unavailable");
+        TransportTestServer server(QFINDTESTDATA("../xenlib/transport-testdata/server-cert.pem"),
+                                   QFINDTESTDATA("../xenlib/transport-testdata/server-key.pem"), {TransportTestServer::Login});
+        server.setPermissions({"vm-operator", "vm.start"});
+        server.setKeepAlive();
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+        const auto noSession = qScopeGuard([&connection]() { connection.SetSession(nullptr); });
+        QVERIFY(Role::ConnectionRequiresRbac(&connection));
+
+        XenCache* cache = connection.GetCache();
+        for (const QString& call : {"vm.start", "vm.set_affinity", "sr.create"})
+            cache->Update(XenObjectType::Role, "OpaqueRef:" + call, QVariantMap{{"name_label", call}, {"subroles", QVariantList()}});
+        cache->Update(XenObjectType::Role, "OpaqueRef:pool-admin",
+                      QVariantMap{{"name_label", "pool-admin"}, {"subroles", QVariantList{"OpaqueRef:vm.start", "OpaqueRef:vm.set_affinity", "OpaqueRef:sr.create"}}});
+        cache->Update(XenObjectType::Role, "OpaqueRef:vm-operator", QVariantMap{{"name_label", "vm-operator"}, {"subroles", QVariantList{"OpaqueRef:vm.start"}}});
+
+        int limited = 0;
+        const WizardRbacCheck allowed{"A %1 user cannot start", {"VM.start"}};
+        const WizardRbacCheck warning{"A %1 user cannot place", {"VM.set_affinity"}, false, [&limited]() { ++limited; }};
+        const WizardRbacCheck blocking{"A %1 user cannot create", {"VM.start", "SR.create"}};
+
+        QWizard wizard;
+        RbacWarningPage* page = new RbacWarningPage(&wizard);
+        wizard.addPage(page);
+        wizard.addPage(new QWizardPage(&wizard));
+        const auto texts = [&](const QList<WizardRbacCheck>& checks)
+        {
+            page->SetPermissionChecks({&connection, &connection}, checks); // the same pool twice counts once
+            wizard.restart();
+            QStringList texts;
+            for (const QLabel* label : page->findChildren<QLabel*>())
+            {
+                if (label->text().startsWith("A ") || label->text().startsWith("Check") || label->text().startsWith("Disconnected"))
+                    texts.append(label->text().section(" ... ", -1));
+            }
+            return texts;
+        };
+
+        QCOMPARE(texts({allowed}), QStringList({"OK", "Check complete, you have full access to the features in this wizard."}));
+        QVERIFY(page->isComplete());
+
+        // Something is off limits: the wizard turns it off and goes on
+        QCOMPARE(texts({allowed, warning}), QStringList({"Warning", "A VM Operator user cannot place"}));
+        QVERIFY(page->isComplete());
+        QCOMPARE(limited, 1);
+
+        // Nothing to go on for: only that matters
+        QCOMPARE(texts({allowed, warning, blocking}), QStringList({"Failed", "A VM Operator user cannot create"}));
+        QVERIFY(!page->isComplete());
+        QVERIFY(!wizard.button(QWizard::NextButton)->isEnabled());
+        wizard.next();
+        QVERIFY(wizard.currentPage() == page);
+        QCOMPARE(limited, 1);
+
+        // The user logs in as somebody else while the page is shown
+        QCOMPARE(texts({allowed}).first(), QString("OK"));
+        connection.SetSession(nullptr);
+        QCOMPARE(texts({allowed}).size(), 1);
+        QVERIFY(!page->isComplete());
+        connection.SetSession(&session);
+        cache->Update(XenObjectType::Role, "OpaqueRef:vm-operator",
+                      QVariantMap{{"name_label", "vm-operator"}, {"subroles", QVariantList{"OpaqueRef:vm.start", "OpaqueRef:sr.create"}}});
+        page->SetPermissionChecks({&connection}, {allowed, blocking});
+        wizard.show();
+        QVERIFY(page->isComplete());
+        cache->Update(XenObjectType::Role, "OpaqueRef:vm-operator", QVariantMap{{"name_label", "vm-operator"}, {"subroles", QVariantList{"OpaqueRef:vm.start"}}});
+        emit connection.CachePopulated();
+        QVERIFY(!page->isComplete());
     }
 };
 

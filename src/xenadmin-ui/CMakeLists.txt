@@ -244,6 +244,7 @@ set(XENADMIN_SOURCES
     dialogs/exportwizard.cpp
     dialogs/folderchangedialog.cpp
     dialogs/hawizard.cpp
+    dialogs/rbacwarningpage.cpp
     dialogs/hawizard.ui
     dialogs/hostpropertiesdialog.cpp
     dialogs/importwizard.cpp

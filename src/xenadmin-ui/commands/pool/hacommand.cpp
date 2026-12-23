@@ -33,7 +33,6 @@
 #include "xenlib/xen/vdi.h"
 #include "xenlib/xen/actions/pool/disablehaaction.h"
 #include "xenlib/xen/actions/pool/enablehaaction.h"
-#include "xenlib/xen/session.h"
 
 HACommand::HACommand(MainWindow* mainWindow, QObject* parent) : PoolCommand(mainWindow, parent)
 {
@@ -198,45 +197,4 @@ bool HACommand::hasPendingPoolSecretRotationConflict(const QSharedPointer<Pool>&
     }
 
     return true;
-}
-
-bool HACommand::ConnectionRequiresRbac(const QSharedPointer<Pool>& pool) const
-{
-    XenConnection* conn = pool ? pool->GetConnection() : nullptr;
-    if (!conn)
-        return false;
-    XenAPI::Session* session = conn->GetSession();
-    if (!session || !session->IsLoggedIn())
-        return false;
-    return !session->IsLocalSuperuser() && session->ApiVersionMeets(APIVersion::API_1_7);
-}
-
-bool HACommand::HasRequiredPermissions(const QSharedPointer<Pool>& pool, const QStringList& requiredMethods, QStringList* missingMethods) const
-{
-    if (missingMethods)
-        missingMethods->clear();
-
-    if (!this->ConnectionRequiresRbac(pool))
-        return true;
-
-    XenConnection* conn = pool ? pool->GetConnection() : nullptr;
-    XenAPI::Session* session = conn ? conn->GetSession() : nullptr;
-    if (!session)
-        return false;
-
-    const QStringList permissions = session->GetPermissions();
-    if (permissions.isEmpty())
-        return true;
-
-    QStringList missing;
-    for (const QString& method : requiredMethods)
-    {
-        if (!permissions.contains(method, Qt::CaseInsensitive))
-            missing.append(method);
-    }
-
-    if (missingMethods)
-        *missingMethods = missing;
-
-    return missing.isEmpty();
 }

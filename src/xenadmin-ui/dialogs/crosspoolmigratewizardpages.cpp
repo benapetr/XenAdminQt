@@ -27,7 +27,6 @@
 
 #include "crosspoolmigratewizardpages.h"
 #include "crosspoolmigratewizard.h"
-#include <QCheckBox>
 
 DestinationWizardPage::DestinationWizardPage(QWidget* parent)
     : QWizardPage(parent)
@@ -100,9 +99,8 @@ int TransferWizardPage::nextId() const
 }
 
 RbacWizardPage::RbacWizardPage(QWidget* parent)
-    : QWizardPage(parent)
+    : RbacWarningPage(parent)
 {
-    setFinalPage(false);
 }
 
 void RbacWizardPage::setWizard(CrossPoolMigrateWizard* wizard)
@@ -110,26 +108,9 @@ void RbacWizardPage::setWizard(CrossPoolMigrateWizard* wizard)
     wizard_ = wizard;
 }
 
-void RbacWizardPage::setConfirmation(QCheckBox* box)
-{
-    confirmBox_ = box;
-    if (confirmBox_)
-        connect(confirmBox_, &QCheckBox::toggled, this, &RbacWizardPage::onConfirmationToggled);
-}
-
 int RbacWizardPage::nextId() const
 {
     if (wizard_ && wizard_->isIntraPoolCopySelected())
         return CrossPoolMigrateWizard::Page_IntraPoolCopy;
     return CrossPoolMigrateWizard::Page_Storage;
-}
-
-bool RbacWizardPage::isComplete() const
-{
-    return confirmBox_ ? confirmBox_->isChecked() : true;
-}
-
-void RbacWizardPage::onConfirmationToggled(bool)
-{
-    emit completeChanged();
 }

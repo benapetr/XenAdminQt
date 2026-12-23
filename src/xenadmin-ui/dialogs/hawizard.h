@@ -134,7 +134,6 @@ class HAWizard : public QWizard
     private:
         XenCache* cache() const;
         QWizardPage* createIntroPage();
-        QWizardPage* createRbacWarningPage();
         QWizardPage* createChooseSRPage();
         QWizardPage* createAssignPrioritiesPage();
         QWizardPage* createFinishPage();
@@ -202,8 +201,6 @@ class HAWizard : public QWizard
         bool m_updatingSelectionEditors = false;
         int m_agilityRequestId = 0;
         bool m_rbacRequired = false;
-        bool m_rbacBlockingFailure = false;
-        QLabel* m_rbacWarningLabel = nullptr;
         WizardNavigationPane* m_navigationPane = nullptr;
         bool m_brokenSrWarningShown = false;
 

@@ -29,6 +29,7 @@
 #include "network/connection.h"
 #include "jsonrpcclient.h"
 #include "failure.h"
+#include "xenapi/xenapi_Auth.h"
 #include "xenapi/xenapi_Pool.h"
 #include "xenapi/xenapi_Host.h"
 #include "xenapi/xenapi_Session.h"
@@ -62,6 +63,8 @@ namespace XenAPI
             bool isLocalSuperuser = false;
             QString sessionSubject;
             QString userSid;
+            QString userDisplayName;
+            QString userLoginName;
             QStringList permissions;
 
             QString createLoginJsonRpc(const QString& username, const QString& password);
@@ -537,7 +540,32 @@ namespace XenAPI
 
         this->d->sessionSubject = XenAPI::SessionAPI::get_subject(this, this->d->sessionId);
         this->d->userSid = XenAPI::SessionAPI::get_auth_user_sid(this, this->d->sessionId);
-        // TODO: Mirror C# UserDetails.UpdateDetails(userSid, session) for AD user caching.
+        if (this->d->userSid.isEmpty())
+            return;
+
+        // C# UserDetails.UpdateDetails. The names are only shown, so the login doesn't fail without them
+        try
+        {
+            const QVariantMap details = XenAPI::Auth::get_subject_information_from_identifier(this, this->d->userSid);
+            this->d->userDisplayName = details.value("subject-displayname").toString();
+            this->d->userLoginName = details.value("subject-name").toString();
+        } catch (const std::exception& e)
+        {
+            qWarning() << "Session: Could not get the details of the user:" << e.what();
+        }
+    }
+
+    QString Session::UserFriendlyName() const
+    {
+        if (this->d->isLocalSuperuser)
+            return tr("Local root account");
+
+        for (const QString& name : {this->d->userDisplayName, this->d->userLoginName, this->d->username})
+        {
+            if (!name.isEmpty())
+                return name.size() > 50 ? name.left(47) + "..." : name;
+        }
+        return tr("<unknown AD user>");
     }
 
     void Session::SetRbacPermissions()

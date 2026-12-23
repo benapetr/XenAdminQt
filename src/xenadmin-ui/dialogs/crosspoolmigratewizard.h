@@ -49,8 +49,6 @@ class QPushButton;
 class QTableWidget;
 class QTextEdit;
 class QWizardPage;
-class QLabel;
-class QCheckBox;
 class WizardNavigationPane;
 namespace Ui { class CrossPoolMigrateWizard; }
 
@@ -134,9 +132,6 @@ class CrossPoolMigrateWizard : public QWizard
         QString m_targetPoolRef;
         QString m_transferNetworkRef;
 
-        QWizardPage* m_rbacPage = nullptr;
-        QLabel* m_rbacInfoLabel = nullptr;
-        QCheckBox* m_rbacConfirm = nullptr;
         QWizardPage* m_copyModePage = nullptr;
         QWizardPage* m_intraPoolCopyPage = nullptr;
         QWizardPage* m_destinationPage = nullptr;
@@ -167,7 +162,6 @@ class CrossPoolMigrateWizard : public QWizard
         QWizardPage* createStoragePage();
         QWizardPage* createNetworkPage();
         QWizardPage* createTransferNetworkPage();
-        QWizardPage* createRbacWarningPage();
         QWizardPage* createFinishPage();
         QWizardPage* createCopyModePage();
         QWizardPage* createIntraPoolCopyPage();
@@ -191,8 +185,6 @@ class CrossPoolMigrateWizard : public QWizard
         void populateTransferNetworks();
         void updateSummary();
         void updateRbacRequirement();
-        QStringList requiredRbacMethods() const;
-        bool hasRbacPermissions(XenConnection* connection, const QStringList& methods) const;
         bool allVMsAvailable() const;
         bool isIntraPoolMigration() const;
         bool isIntraPoolMove() const;

@@ -54,7 +54,7 @@ class ExportWizard : public QWizard
             Page_VMs = 1,
             Page_Options = 2,
             Page_Finish = 3,
-            Page_Rbac = 4,  // Shown after Page_Format when RBAC check is needed
+            Page_Rbac = 4,  // Shown after Page_Format if the user has a role
             Page_Eula = 5   // Shown between VM selection and options (OVF/OVA only)
         };
 
@@ -139,9 +139,7 @@ class ExportWizard : public QWizard
     private:
         void setupWizardPages();
         void updateSummary();
-        void updateRbacPage();
         void populateVmList();
-        bool hasApiPermissions(const QStringList& methods, QStringList* missing) const;
 
         Ui::ExportWizard* ui;
 
@@ -153,9 +151,6 @@ class ExportWizard : public QWizard
         QString m_exportDirectory;
         QString m_exportFileName;
         QString m_selectedObjectName;
-
-        // RBAC state (populated when leaving Page_Format)
-        QStringList m_blockingRbacMissing;
 
         // EULA page widget owned by the generated .ui page
         QListWidget* m_eulaListWidget;

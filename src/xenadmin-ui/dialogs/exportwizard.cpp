@@ -33,6 +33,7 @@
 #include "xenlib/xen/actions/vm/exportvmaction.h"
 #include "xenlib/xen/host.h"
 #include "xenlib/xen/network/connection.h"
+#include "xenlib/xen/role.h"
 #include "xenlib/xen/session.h"
 #include "xenlib/xencache.h"
 #include "xenlib/xen/vm.h"
@@ -516,8 +517,6 @@ void ExportWizard::initializePage(int id)
 {
     if (id == Page_VMs)
         this->populateVmList();
-    else if (id == Page_Rbac)
-        this->updateRbacPage();
     else if (id == Page_Finish)
         this->updateSummary();
 
@@ -713,26 +712,14 @@ bool ExportWizard::validateCurrentPage()
             return false;
         }
 
-        // RBAC check. XVA: task.create + http/get_export (ExportVmAction.StaticRBACDependencies).
-        QStringList required;
-        if (this->m_exportAsXVA)
+        if (Role::ConnectionRequiresRbac(this->m_connection))
         {
-            required << "task.create" << "http/get_export";
-        } else
-        {
-            // What ExportApplianceAction needs. C# exports through a helper VM and a plugin, which only
-            // pool admins may use.
-            required << "task.create" << "http/get_export_raw_vdi";
+            // C# exports appliances through a helper VM and a plugin, which only pool admins may use
+            this->ui->pageRbac->SetPermissionChecks({this->m_connection},
+                {{this->m_exportAsXVA ? tr("A %1 user cannot export VMs. Login as a different user with sufficient privileges and try again.")
+                                      : tr("A %1 user cannot export appliances. Login as a different user with sufficient privileges and try again."),
+                  this->m_exportAsXVA ? QStringList({"task.create", "http/get_export"}) : QStringList({"task.create", "http/get_export_raw_vdi"})}});
         }
-        this->hasApiPermissions(required, &this->m_blockingRbacMissing);
-        // Only show RBAC page when permissions are actually missing (saves a click for superusers).
-    }
-
-    // RBAC page: block if any required permission is missing.
-    if (this->currentId() == Page_Rbac)
-    {
-        if (!this->m_blockingRbacMissing.isEmpty())
-            return false;
     }
 
     // Options page: validate certificate and encryption when enabled.
@@ -766,14 +753,12 @@ int ExportWizard::nextId() const
     switch (this->currentId())
     {
         case Page_Format:
-            // If any required permissions are missing, show the RBAC warning page.
-            // Matches C# AddRbacPage() inserted after ExportAppliancePage.
-            if (!this->m_blockingRbacMissing.isEmpty())
+            // C# AddRbacPage()
+            if (Role::ConnectionRequiresRbac(this->m_connection))
                 return Page_Rbac;
             // XVA exports a single preselected VM — skip VM selection page
             return this->m_exportAsXVA ? Page_Options : Page_VMs;
         case Page_Rbac:
-            // Continue after RBAC page (only reachable if permissions are present)
             return this->m_exportAsXVA ? Page_Options : Page_VMs;
         case Page_VMs:
             // OVF/OVA: after VM selection show the EULA page (C# ExportEulaPage)
@@ -890,60 +875,4 @@ void ExportWizard::updateSummary()
     summary += tr("  \u2022 Verify export: %1\n").arg(this->ui->verifyExportCheckBox->isChecked() ? tr("Yes") : tr("No"));
 
     this->ui->summaryTextEdit->setPlainText(summary);
-}
-
-bool ExportWizard::hasApiPermissions(const QStringList& methods, QStringList* missing) const
-{
-    if (missing)
-        missing->clear();
-    if (!this->m_connection || !this->m_connection->GetSession())
-        return true;   // No session — can't check; let the action fail naturally
-
-    XenAPI::Session* session = this->m_connection->GetSession();
-    if (session->IsLocalSuperuser())
-        return true;
-
-    const QStringList permissions = session->GetPermissions();
-    if (permissions.isEmpty())
-        return true;   // Empty list means we couldn't fetch permissions; assume OK
-
-    QSet<QString> permSet;
-    for (const QString& p : permissions)
-        permSet.insert(p.toLower());
-
-    QStringList missingMethods;
-    for (const QString& method : methods)
-    {
-        if (!permSet.contains(method.toLower()))
-            missingMethods << method;
-    }
-
-    if (missing)
-        *missing = missingMethods;
-    return missingMethods.isEmpty();
-}
-
-void ExportWizard::updateRbacPage()
-{
-    if (!this->ui->rbacWarningLabel)
-        return;
-
-    QStringList lines;
-    if (!this->m_blockingRbacMissing.isEmpty())
-    {
-        lines << tr("Your current role is missing permissions required to export:");
-        for (const QString& method : this->m_blockingRbacMissing)
-            lines << tr("  \u2022 %1").arg(method);
-        lines << QString();
-        lines << tr("The export cannot continue with the current role.");
-    } else
-    {
-        // All permissions present — show confirmation
-        const QStringList methods = { "task.create", "http/get_export" };
-        lines << tr("The following permissions are required for this export:");
-        for (const QString& method : methods)
-            lines << tr("  \u2713 %1").arg(method);
-    }
-
-    this->ui->rbacWarningLabel->setText(lines.join("\n"));
 }

@@ -27,6 +27,7 @@
 
 #include "importwizard.h"
 #include "ui_importwizard.h"
+#include "rbacwarningpage.h"
 #include "../settingsmanager.h"
 #include "ovfvalidationdialog.h"
 #include "xenlib/xen/network/connection.h"
@@ -38,6 +39,7 @@
 #include "xenlib/xen/network.h"
 #include "xenlib/xen/vm.h"
 #include "xenlib/xen/vif.h"
+#include "xenlib/xen/role.h"
 #include "xenlib/xen/session.h"
 #include "xenlib/utils/decompressgzaction.h"
 #include "xenlib/utils/downloadfileaction.h"
@@ -69,7 +71,6 @@ ImportWizard::ImportWizard(XenConnection* connection, const QString& initialFile
     , m_importType(ImportType_XVA)
     , m_verifyManifest(true)
     , m_verifySignature(false)
-    , m_ignoreAffinitySet(false)
     , m_startVMsAutomatically(false)
     , m_runFixups(false)
     , m_ovfOnlyMode(false)
@@ -100,22 +101,13 @@ ImportWizard::ImportWizard(XenConnection* connection, const QString& initialFile
 
 void ImportWizard::setupWizardPages()
 {
-    QWizardPage* rbacPage = new QWizardPage(this);
-    rbacPage->setTitle(tr("Security Permissions"));
-    rbacPage->setSubTitle(tr("Review permissions required for this import."));
-    QVBoxLayout* rbacLayout = new QVBoxLayout;
-    QLabel* rbacLabel = new QLabel(rbacPage);
-    rbacLabel->setObjectName("rbacWarningLabel");
-    rbacLabel->setWordWrap(true);
-    rbacLayout->addWidget(rbacLabel);
-    rbacLayout->addStretch();
-    rbacPage->setLayout(rbacLayout);
+    this->m_rbacPage = new RbacWarningPage(this);
 
     this->setPage(Page_Source,      this->ui->pageSource);
     this->setPage(Page_VmConfig,    this->ui->pageVmConfig);
     this->setPage(Page_Eula,        this->ui->pageEula);
     this->setPage(Page_Host,        this->ui->pageHost);
-    this->setPage(Page_Rbac,        rbacPage);
+    this->setPage(Page_Rbac,        this->m_rbacPage);
     this->setPage(Page_Storage,     this->ui->pageStorage);
     this->setPage(Page_Network,     this->ui->pageNetwork);
     this->setPage(Page_Security,    this->ui->pageSecurity);
@@ -151,7 +143,7 @@ int ImportWizard::nextId() const
         case Page_VmConfig:
             return Page_Host;
         case Page_Host:
-            if (!this->m_blockingRbacMissing.isEmpty() || !this->m_affinityRbacMissing.isEmpty())
+            if (Role::ConnectionRequiresRbac(this->m_connection))
                 return Page_Rbac;
             return Page_Storage;
         case Page_Rbac:
@@ -202,8 +194,6 @@ void ImportWizard::initializePage(int id)
                                         "Imported VMs may require additional configuration before use with those features."));
         }
     }
-    else if (id == Page_Rbac)
-        this->updateRbacPage();
     else if (id == Page_VmConfig)
     {
         // Pre-fill VM name from the source file's base name
@@ -834,35 +824,36 @@ bool ImportWizard::downloadRelatedOvfFiles(const QString& ovfPath, const QUrl& s
     return true;
 }
 
-bool ImportWizard::hasApiPermissions(const QStringList& methods, QStringList* missing) const
+void ImportWizard::configureRbacPage()
 {
-    if (missing)
-        missing->clear();
-    if (!this->m_connection || !this->m_connection->GetSession())
-        return true;
+    // C# ConfigureRbacPage. What is listed are the calls that our actions make.
+    if (!Role::ConnectionRequiresRbac(this->m_connection))
+        return;
 
-    XenAPI::Session* session = this->m_connection->GetSession();
-    if (session->IsLocalSuperuser())
-        return true;
-
-    const QStringList permissions = session->GetPermissions();
-    if (permissions.isEmpty())
-        return true;
-
-    QSet<QString> permissionSet;
-    for (const QString& permission : permissions)
-        permissionSet.insert(permission.toLower());
-
-    QStringList missingMethods;
-    for (const QString& method : methods)
+    QList<WizardRbacCheck> checks;
+    if (this->m_importType == ImportType_XVA)
     {
-        if (!permissionSet.contains(method.toLower()))
-            missingMethods << method;
+        checks.append({tr("A %1 user cannot import VMs. Log in as a different user with sufficient privileges and try again."),
+                       {"vm.set_name_label", "http/put_import", "network.destroy", "vif.create", "vif.destroy"}});
+        if (this->m_selectedHost && this->m_selectedHost->IsValid())
+        {
+            checks.append({tr("A %1 user cannot alter the Home Server setting. The value will be taken from the template, and if it relates to "
+                              "a server outside the resource pool then it will be ignored."),
+                           {"vm.set_affinity"}, false, [this]()
+                           {
+                               this->m_selectedHost.clear();
+                               this->ui->hostCombo->setCurrentIndex(0); // No home server
+                           }});
+        }
+    } else
+    {
+        checks.append({this->m_importType == ImportType_OVF
+                           ? tr("A %1 user cannot import appliances. Login as a different user with sufficient privileges and try again.")
+                           : tr("A %1 user cannot import virtual disk images. Login as a different user with sufficient privileges and try again."),
+                       {"vm.create", "vm.destroy", "vm.hard_shutdown", "vm.add_to_other_config", "vm.remove_from_other_config", "vm.set_HVM_boot_params",
+                        "vdi.create", "vdi.destroy", "vbd.create", "vif.create", "http/import_raw_vdi"}});
     }
-
-    if (missing)
-        *missing = missingMethods;
-    return missingMethods.isEmpty();
+    this->m_rbacPage->SetPermissionChecks({this->m_connection}, checks);
 }
 
 bool ImportWizard::targetHasDesktopFeatures() const
@@ -881,30 +872,6 @@ bool ImportWizard::targetHasDesktopFeatures() const
     }
 
     return false;
-}
-
-void ImportWizard::updateRbacPage()
-{
-    QLabel* label = this->page(Page_Rbac)->findChild<QLabel*>("rbacWarningLabel");
-    if (!label)
-        return;
-
-    QStringList lines;
-    if (!this->m_blockingRbacMissing.isEmpty())
-    {
-        lines << tr("Your current role is missing permissions required to import this package:");
-        for (const QString& method : this->m_blockingRbacMissing)
-            lines << tr("- %1").arg(method);
-        lines << QString();
-        lines << tr("The import cannot continue with the current role.");
-    }
-    else if (!this->m_affinityRbacMissing.isEmpty())
-    {
-        lines << tr("Your current role cannot set VM home-server affinity.");
-        lines << tr("The VM will be imported without host affinity.");
-    }
-
-    label->setText(lines.join("\n"));
 }
 
 void ImportWizard::populateNetworkCombo()
@@ -1656,50 +1623,7 @@ bool ImportWizard::validateCurrentPage()
             ? this->m_connection->GetCache()->ResolveObject<Host>(hostCombo->currentData().toString())
             : nullptr;
 
-        this->m_blockingRbacMissing.clear();
-        this->m_affinityRbacMissing.clear();
-        this->m_ignoreAffinitySet = false;
-
-        QStringList required;
-        if (this->m_importType == ImportType_XVA)
-        {
-            required << "vm.set_name_label"
-                     << "http/put_import";
-            this->hasApiPermissions(required, &this->m_blockingRbacMissing);
-
-            if (this->m_selectedHost && this->m_selectedHost->IsValid())
-            {
-                this->hasApiPermissions(QStringList() << "vm.set_affinity", &this->m_affinityRbacMissing);
-                if (!this->m_affinityRbacMissing.isEmpty())
-                {
-                    this->m_ignoreAffinitySet = true;
-                    this->m_selectedHost.clear();
-                    if (hostCombo)
-                        hostCombo->setCurrentIndex(0);
-                }
-            }
-        }
-        else
-        {
-            required << "VM.create"
-                     << "VM.destroy"
-                     << "VM.start"
-                     << "VM.set_affinity"
-                     << "VM.set_HVM_boot_params"
-                     << "VM_appliance.create"
-                     << "VM_appliance.start"
-                     << "VDI.create"
-                     << "VDI.destroy"
-                     << "VBD.create"
-                     << "VIF.create"
-                     << "http/import_raw_vdi";
-            this->hasApiPermissions(required, &this->m_blockingRbacMissing);
-        }
-    }
-    else if (currentId == Page_Rbac)
-    {
-        if (!this->m_blockingRbacMissing.isEmpty())
-            return false;
+        this->configureRbacPage();
     }
     else if (currentId == Page_Storage)
     {

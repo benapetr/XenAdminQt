@@ -70,6 +70,11 @@ are omitted.
   server; objects used to return to the old folder. Folders are renamed and
   deleted on every connected server that has them, and deleting a folder also
   deletes empty folders inside it
+- The wizards for migrating and copying VMs, HA, import and export now show the
+  same permission check as XenCenter for users who log in with a role. It says
+  what the role does not allow in plain words, checks both pools of a migration,
+  and stops there or turns off only the part that is not allowed. The migration
+  wizard used to let you go on by ticking a box
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

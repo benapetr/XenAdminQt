@@ -346,33 +346,7 @@
 	  </widget>
 
 	  <!-- Page 4: RBAC Warning -->
-	  <widget class="QWizardPage" name="pageRbac">
-	   <property name="title">
-	    <string>Security Permissions</string>
-	   </property>
-	   <property name="subTitle">
-	    <string>Review permissions required for export.</string>
-	   </property>
-	   <layout class="QVBoxLayout" name="rbacPageLayout">
-	    <item>
-	     <widget class="QLabel" name="rbacWarningLabel">
-	      <property name="wordWrap">
-	       <bool>true</bool>
-	      </property>
-	      <property name="text">
-	       <string/>
-	      </property>
-	     </widget>
-	    </item>
-	    <item>
-	     <spacer name="rbacPageSpacer">
-	      <property name="orientation">
-	       <enum>Qt::Vertical</enum>
-	      </property>
-	     </spacer>
-	    </item>
-	   </layout>
-	  </widget>
+	  <widget class="RbacWarningPage" name="pageRbac"/>
 
 	  <!-- Page 5: EULAs -->
 	  <widget class="QWizardPage" name="pageEula">
@@ -426,6 +400,13 @@
 	  </widget>
 
 	 </widget>
+	 <customwidgets>
+	  <customwidget>
+	   <class>RbacWarningPage</class>
+	   <extends>QWizardPage</extends>
+	   <header>dialogs/rbacwarningpage.h</header>
+	  </customwidget>
+	 </customwidgets>
 	 <resources/>
 	 <connections/>
 </ui>

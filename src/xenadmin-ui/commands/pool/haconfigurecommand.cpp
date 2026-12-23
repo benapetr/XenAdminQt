@@ -30,6 +30,7 @@
 #include "../../dialogs/hawizard.h"
 #include "../../dialogs/editvmhaprioritiesdialog.h"
 #include "xenlib/xen/pool.h"
+#include "xenlib/xen/role.h"
 #include <QMessageBox>
 
 HAConfigureCommand::HAConfigureCommand(MainWindow* mainWindow, QObject* parent) : HACommand(mainWindow, parent)
@@ -74,13 +75,12 @@ void HAConfigureCommand::Run()
                                              "pool.sync_database",
                                              "vm.set_ha_restart_priority",
                                              "pool.ha_compute_hypothetical_max_host_failures_to_tolerate"};
-        QStringList missingMethods;
-        if (!this->HasRequiredPermissions(pool, requiredMethods, &missingMethods))
+        QList<QSharedPointer<Role>> allowedRoles;
+        if (!Role::SessionCanPerform(pool->GetConnection(), requiredMethods, &allowedRoles))
         {
-            QMessageBox::warning(MainWindow::instance(),
-                                 tr("Configure High Availability"),
-                                 tr("Your current role is not authorized to edit HA priorities.\nMissing permissions:\n%1")
-                                     .arg(missingMethods.join("\n")));
+            QMessageBox::critical(MainWindow::instance(), tr("Configure High Availability"),
+                                  tr("Your current role is '%1'.\n\nTo configure HA settings, switch to an account with one of the following roles:\n\n%2")
+                                      .arg(Role::SessionRoleDescription(pool->GetConnection()), Role::FriendlyList(allowedRoles)));
             return;
         }
 

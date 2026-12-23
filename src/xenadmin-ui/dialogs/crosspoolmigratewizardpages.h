@@ -29,9 +29,9 @@
 #define CROSSPOOLMIGRATEWIZARDPAGES_H
 
 #include <QWizardPage>
+#include "rbacwarningpage.h"
 
 class CrossPoolMigrateWizard;
-class QCheckBox;
 
 class DestinationWizardPage : public QWizardPage
 {
@@ -85,21 +85,16 @@ class TransferWizardPage : public QWizardPage
         CrossPoolMigrateWizard* wizard_ = nullptr;
 };
 
-class RbacWizardPage : public QWizardPage
+class RbacWizardPage : public RbacWarningPage
 {
     Q_OBJECT
 
     public:
         explicit RbacWizardPage(QWidget* parent = nullptr);
         void setWizard(CrossPoolMigrateWizard* wizard);
-        void setConfirmation(QCheckBox* box);
         int nextId() const override;
-        bool isComplete() const override;
 
     private:
-        void onConfirmationToggled(bool);
-
-        QCheckBox* confirmBox_ = nullptr;
         CrossPoolMigrateWizard* wizard_ = nullptr;
 };
 

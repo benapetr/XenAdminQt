@@ -78,6 +78,15 @@ class XENLIB_EXPORT Role : public XenObject
         //! C# Session.Roles: the parent roles the session holds (its permissions include
         //! their names)
         static QList<QSharedPointer<Role>> SessionRoles(XenConnection* connection);
+        //! What a user has to be told about their role before they start something: false for the local
+        //! superuser, who may do everything (C# Helpers.ConnectionRequiresRbac)
+        static bool ConnectionRequiresRbac(XenConnection* connection);
+        //! All roles of the session, e.g. "Pool Admin, VM Operator" (C# Session.FriendlyRoleDescription)
+        static QString SessionRoleDescription(XenConnection* connection);
+        //! The most powerful role of the session (C# Session.FriendlySingleRoleDescription)
+        static QString SessionHighestRole(XenConnection* connection);
+        //! The session has no more than read-only access (C# CrossConnectionCommand.IsReadOnly)
+        static bool SessionIsReadOnly(XenConnection* connection);
         //! The session may perform the call: it is the local superuser, holds one of the
         //! roles that can, or no role on the server is known to grant it (roles not loaded)
         static bool SessionCanPerform(XenConnection* connection, const QString& method);

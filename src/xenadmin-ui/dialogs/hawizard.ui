@@ -56,39 +56,7 @@
     </item>
    </layout>
   </widget>
-  <widget class="QWizardPage" name="pageRbac">
-   <property name="title">
-    <string>Permissions</string>
-   </property>
-   <property name="subTitle">
-    <string>Verify permissions required to configure HA</string>
-   </property>
-   <layout class="QVBoxLayout" name="verticalLayoutRbac">
-    <item>
-     <widget class="QLabel" name="rbacWarningLabel">
-      <property name="wordWrap">
-       <bool>true</bool>
-      </property>
-      <property name="text">
-       <string/>
-      </property>
-     </widget>
-    </item>
-    <item>
-     <spacer name="verticalSpacerRbac">
-      <property name="orientation">
-       <enum>Qt::Vertical</enum>
-      </property>
-      <property name="sizeHint" stdset="0">
-       <size>
-        <width>20</width>
-        <height>40</height>
-       </size>
-      </property>
-     </spacer>
-    </item>
-   </layout>
-  </widget>
+  <widget class="RbacWarningPage" name="pageRbac"/>
   <widget class="QWizardPage" name="pageChooseSr">
    <property name="title">
     <string>Choose a heartbeat SR</string>
@@ -492,6 +460,13 @@
    </layout>
   </widget>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>RbacWarningPage</class>
+   <extends>QWizardPage</extends>
+   <header>dialogs/rbacwarningpage.h</header>
+  </customwidget>
+ </customwidgets>
  <resources/>
  <connections/>
 </ui>
