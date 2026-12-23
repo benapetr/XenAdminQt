@@ -58,6 +58,9 @@ class OperationManager : public QObject
             AsyncOperation::OperationState state = AsyncOperation::NotStarted;
             QDateTime started;
             QDateTime finished;
+
+            //! Succeeded, failed or cancelled (C# ActionBase.IsCompleted), or never going to run anymore
+            bool IsFinished() const;
         };
 
         static OperationManager* instance();

@@ -48,6 +48,9 @@ are omitted.
 - Expanded tasks on the events page stay expanded when other tasks are added or
   removed, and with the list sorted by status or message, a running task no
   longer shows its text on another task's row.
+- Failed and cancelled tasks can now be dismissed from the events page, as in
+  XenCenter; only successful ones could, so the red error count never went away.
+  Tasks that finish while the page is open can be dismissed right away.
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

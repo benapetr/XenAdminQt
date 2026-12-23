@@ -2097,6 +2097,33 @@ private slots:
         QCOMPARE(int(manager->GetRecords().size()), int(OperationManager::MaxRecords));
     }
 
+    void historyKnowsWhichRecordsAreFinished()
+    {
+        OperationManager* manager = OperationManager::instance();
+        const auto finished = [manager]() { return manager->GetRecords().last()->IsFinished(); };
+
+        DelegatedAsyncOperation succeeded(nullptr, "Succeeded", "", [&finished](DelegatedAsyncOperation*) { QVERIFY(!finished()); });
+        QVERIFY(!finished());
+        XenConnection connection;
+        XenAPI::Session session(&connection);
+        succeeded.RunSync(&session);
+        QCOMPARE(manager->GetRecords().last()->state, AsyncOperation::Completed);
+        QVERIFY(finished());
+
+        DelegatedAsyncOperation failed(nullptr, "Failed", "", [](DelegatedAsyncOperation*) { throw std::runtime_error("failed"); });
+        failed.RunSync(&session);
+        QCOMPARE(manager->GetRecords().last()->state, AsyncOperation::Failed);
+        QVERIFY(finished());
+
+        DelegatedAsyncOperation cancelled(nullptr, "Cancelled", "", [](DelegatedAsyncOperation* self) { self->SetCanCancel(true); self->Cancel(); });
+        cancelled.RunSync(&session);
+        QCOMPARE(manager->GetRecords().last()->state, AsyncOperation::Cancelled);
+        QVERIFY(finished());
+
+        delete new DelegatedAsyncOperation(nullptr, "Never run", "", [](DelegatedAsyncOperation*) {});
+        QVERIFY(finished());
+    }
+
     void historyRecordsActionsOfWorkerThreads()
     {
         OperationManager* manager = OperationManager::instance();

@@ -305,7 +305,12 @@ void EventsPage::fillRecordRow(int row, OperationManager::OperationRecord* recor
     QMenu* actionMenu = new QMenu(actionBtn);
     QAction* copyAction = actionMenu->addAction(tr("Copy"));
     QAction* dismissAction = actionMenu->addAction(tr("Dismiss"));
-    dismissAction->setEnabled(record->state == AsyncOperation::Completed);
+    // The row is mostly created before the operation runs
+    connect(actionMenu, &QMenu::aboutToShow, dismissAction, [dismissAction, recordId = record->id]()
+    {
+        const OperationManager::OperationRecord* current = OperationManager::instance()->FindRecord(recordId);
+        dismissAction->setEnabled(current && current->IsFinished());
+    });
 
     connect(copyAction, &QAction::triggered, this, [this, record]()
     {
@@ -318,7 +323,7 @@ void EventsPage::fillRecordRow(int row, OperationManager::OperationRecord* recor
     connect(dismissAction, &QAction::triggered, this, [this, recordId = record->id]()
     {
         const OperationManager::OperationRecord* current = OperationManager::instance()->FindRecord(recordId);
-        if (!current || current->state != AsyncOperation::Completed)
+        if (!current || !current->IsFinished())
             return;
         this->dismissRecords(QList<quint64>() << recordId,
                              true,
@@ -507,7 +512,7 @@ void EventsPage::updateButtons()
         if (item)
         {
             auto* record = item->data(Qt::UserRole).value<OperationManager::OperationRecord*>();
-            if (record && record->state == AsyncOperation::Completed)
+            if (record && record->IsFinished())
             {
                 hasCompletedRecords = true;
                 
@@ -904,7 +909,7 @@ void EventsPage::onDismissAll()
             // Dismiss all completed operations
             for (auto* record : allRecords)
             {
-                if (record && record->state == AsyncOperation::Completed)
+                if (record && record->IsFinished())
                     recordsToDismiss.append(record);
             }
         } else if (clicked == dismissFilteredBtn)
@@ -916,7 +921,7 @@ void EventsPage::onDismissAll()
                 if (item)
                 {
                     auto* record = item->data(Qt::UserRole).value<OperationManager::OperationRecord*>();
-                    if (record && record->state == AsyncOperation::Completed)
+                    if (record && record->IsFinished())
                         recordsToDismiss.append(record);
                 }
             }
@@ -943,7 +948,7 @@ void EventsPage::onDismissAll()
         // Dismiss all completed operations
         for (auto* record : allRecords)
         {
-            if (record && record->state == AsyncOperation::Completed)
+            if (record && record->IsFinished())
                 recordsToDismiss.append(record);
         }
     }
@@ -1117,6 +1122,8 @@ void EventsPage::onOperationUpdated(OperationManager::OperationRecord* record)
         return;
 
     this->updateRecordRow(record);
+    if (record->IsFinished())
+        this->updateButtons();
 }
 
 void EventsPage::onOperationRemoved(OperationManager::OperationRecord* record)
@@ -1153,7 +1160,7 @@ QList<quint64> EventsPage::selectedCompletedRecords(int fallbackRow) const
             return;
 
         auto* record = item->data(Qt::UserRole).value<OperationManager::OperationRecord*>();
-        if (!record || record->state != AsyncOperation::Completed)
+        if (!record || !record->IsFinished())
             return;
 
         if (seen.contains(record->id))

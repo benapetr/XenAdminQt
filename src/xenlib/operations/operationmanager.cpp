@@ -37,6 +37,11 @@
 
 OperationManager* OperationManager::s_instance = nullptr;
 
+bool OperationManager::OperationRecord::IsFinished() const
+{
+    return this->operation.isNull() || (this->state != AsyncOperation::NotStarted && this->state != AsyncOperation::Running);
+}
+
 OperationManager::OperationManager(QObject* parent) : QObject(parent), m_rehydrationManager(new MeddlingActionManager(this))
 {
     // Required for queued cross-thread delivery of AsyncOperation::stateChanged on Qt5.
@@ -148,8 +153,7 @@ void OperationManager::removeOldestRecord()
     // and the HA and AD tabs find running operations here.
     for (OperationRecord* record : std::as_const(this->m_records))
     {
-        const bool unfinished = record->state == AsyncOperation::NotStarted || record->state == AsyncOperation::Running;
-        if (!record->operation || !unfinished)
+        if (record->IsFinished())
         {
             this->RemoveRecord(record);
             return;
