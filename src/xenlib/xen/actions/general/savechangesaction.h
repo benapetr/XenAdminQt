@@ -57,6 +57,7 @@ class XENLIB_EXPORT SaveChangesAction : public AsyncOperation
 
     private:
         void throwIfJsonError(const QString& context) const;
+        void addChangesToRoleCheck();
 
         QSharedPointer<XenObject> m_object;
         QVariantMap m_objectDataBefore;

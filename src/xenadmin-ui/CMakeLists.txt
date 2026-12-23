@@ -295,6 +295,8 @@ set(XENADMIN_SOURCES
     dialogs/poolpropertiesdialog.cpp
     dialogs/reconnectasdialog.cpp
     dialogs/reconnectasdialog.ui
+    dialogs/roleelevationdialog.cpp
+    dialogs/roleelevationdialog.ui
     dialogs/repairsrdialog.cpp
     dialogs/repairsrdialog.ui
     dialogs/restoresession/changemainpassworddialog.cpp

@@ -54,6 +54,10 @@ namespace XenAPI
             // runs on: deleting the session closes it. Delete it on the thread that created it.
             static Session* DuplicateSession(Session* originalSession, QObject* parent = nullptr);
 
+            //! Use a login that another session made, instead of our own. With ownsToken, this session
+            //! logs it out in the end.
+            void AdoptLogin(const QString& sessionId, const QString& username, const QString& password, bool ownsToken);
+
             QString GetSessionID() const;
             QString GetUsername() const;
             QString GetPassword() const;

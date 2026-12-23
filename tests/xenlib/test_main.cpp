@@ -69,6 +69,7 @@
 #include <QScopeGuard>
 #include <QSemaphore>
 #include <QTextStream>
+#include <atomic>
 #include <memory>
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -133,6 +134,23 @@ protected:
 private:
     std::shared_ptr<State> m_state;
 };
+
+//! A pool admin, who may do everything, and a VM operator
+static void fillRoles(XenCache* cache)
+{
+    const QStringList operatorCalls{"vm.start", "vm.add_to_other_config/key:folder", "vm.add_to_other_config/key:xencenter.customfields.*"};
+    QVariantList operatorRefs, adminRefs;
+    for (const QString& call : operatorCalls + QStringList{"sr.create", "vm.add_to_other_config"})
+    {
+        const QString ref = "OpaqueRef:" + call;
+        cache->Update(XenObjectType::Role, ref, QVariantMap{{"name_label", call}, {"subroles", QVariantList()}});
+        adminRefs.append(ref);
+        if (operatorCalls.contains(call))
+            operatorRefs.append(ref);
+    }
+    cache->Update(XenObjectType::Role, "OpaqueRef:pool-admin", QVariantMap{{"name_label", "pool-admin"}, {"subroles", adminRefs}});
+    cache->Update(XenObjectType::Role, "OpaqueRef:vm-operator", QVariantMap{{"name_label", "vm-operator"}, {"subroles", operatorRefs}});
+}
 
 class XenLibTests : public QObject
 {
@@ -546,6 +564,201 @@ private slots:
 
         // Without a session (e.g. disconnected) nothing is refused
         QVERIFY(Role::SessionCanPerform(&connection, "Message.destroy"));
+    }
+
+    void rolesAreFoundForSeveralCalls()
+    {
+        XenConnection connection;
+        fillRoles(connection.GetCache());
+        const auto names = [&connection](const QStringList& methods)
+        {
+            QStringList names;
+            for (const QSharedPointer<Role>& role : Role::ValidRoles(&connection, methods))
+                names.append(role->GetName());
+            names.sort();
+            return names;
+        };
+
+        // Only a role that may do everything will do
+        QCOMPARE(names({"VM.start"}), QStringList({"pool-admin", "vm-operator"}));
+        QCOMPARE(names({"VM.start", "SR.create"}), QStringList({"pool-admin"}));
+        QCOMPARE(names({"SR.create", "VM.start"}), QStringList({"pool-admin"}));
+        // The asynchronous variants need the same role
+        QCOMPARE(names({"Async.VM.start"}), QStringList({"pool-admin", "vm-operator"}));
+        QCOMPARE(names({"VM.async_start"}), QStringList({"pool-admin", "vm-operator"}));
+        // Calls that no role knows are ignored; the server decides
+        QCOMPARE(names({"VM.start", "VM.unheard_of"}), QStringList({"pool-admin", "vm-operator"}));
+        QCOMPARE(names({"VM.unheard_of"}), QStringList());
+
+        // Some keys of a map have a permission of their own, others need the one of the call
+        const QString call = "VM.add_to_other_config";
+        QCOMPARE(names({call}), QStringList({"pool-admin"}));
+        QCOMPARE(names({Role::MethodWithKey(call, "folder")}), QStringList({"pool-admin", "vm-operator"}));
+        QCOMPARE(names({Role::MethodWithKey(call, "XenCenter.CustomFields.owner")}), QStringList({"pool-admin", "vm-operator"}));
+        QCOMPARE(names({Role::MethodWithKey(call, "folders")}), QStringList({"pool-admin"}));
+    }
+
+    void refusedOperationsAskForAnotherLogin()
+    {
+        if (!QSslSocket::supportsSsl())
+            QSKIP("TLS backend unavailable");
+        TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"),
+                                   QFINDTESTDATA("transport-testdata/server-key.pem"), {TransportTestServer::Login});
+        server.setPermissions({"vm-operator", "vm.start"});
+        server.setKeepAlive();
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        QVERIFY(!session.IsLocalSuperuser());
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+        fillRoles(connection.GetCache());
+
+        std::atomic_int asked{0}, ran{0};
+        std::atomic_bool accept{false};
+        QMutex mutex;
+        QStringList allowed;
+        QString askedTitle, sessionId;
+        AsyncOperation::SetElevatedLoginHandler([&](const QList<QSharedPointer<Role>>& roles, XenConnection* on, const QString& title, AsyncOperation::ElevatedLogin& login)
+        {
+            QMutexLocker locker(&mutex);
+            ++asked;
+            allowed.clear();
+            for (const QSharedPointer<Role>& role : roles)
+                allowed.append(role->GetName());
+            askedTitle = on == &connection ? title : "wrong connection";
+            login = {"admin", "secret", "OpaqueRef:elevated-session"};
+            return accept.load();
+        });
+        const auto noHandler = qScopeGuard([]() { AsyncOperation::SetElevatedLoginHandler({}); });
+
+        const auto make = [&](const QString& title, const QString& method)
+        {
+            auto* action = new DelegatedAsyncOperation(&connection, title, "", true, [&](DelegatedAsyncOperation* self)
+            {
+                ++ran;
+                QMutexLocker locker(&mutex);
+                sessionId = self->GetSession()->GetSessionID();
+            });
+            action->AddApiMethodToRoleCheck(method);
+            return action;
+        };
+        const auto run = [](AsyncOperation* action)
+        {
+            action->RunAsync();
+            // Its thread has to be done with it before it is deleted
+            return QTest::qWaitFor([action]() { return action->GetState() > AsyncOperation::Running; }, 10000)
+                && QThreadPool::globalInstance()->waitForDone(5000);
+        };
+        const auto elevatedCalls = [&server](const QString& method)
+        {
+            int count = 0;
+            for (const QJsonObject& request : server.recordedRequests())
+            {
+                if (request.value("method").toString() == method && request.value("params").toArray().first().toString() == "OpaqueRef:elevated-session")
+                    ++count;
+            }
+            return count;
+        };
+
+        // The role is enough
+        const std::unique_ptr<AsyncOperation> own(make("Start", "VM.start"));
+        QVERIFY(run(own.get()));
+        QCOMPARE(own->GetState(), AsyncOperation::Completed);
+        QCOMPARE(asked.load(), 0);
+        QVERIFY(!own->IsElevated());
+        QCOMPARE(sessionId, session.GetSessionID());
+
+        // It is not, and the user doesn't have another login
+        ran = 0;
+        const std::unique_ptr<AsyncOperation> refused(make("Create", "SR.create"));
+        QSignalSpy cancelled(refused.get(), &AsyncOperation::cancelled);
+        QVERIFY(run(refused.get()));
+        QCOMPARE(refused->GetState(), AsyncOperation::Cancelled);
+        QTRY_COMPARE(cancelled.count(), 1);
+        QCOMPARE(asked.load(), 1);
+        QCOMPARE(ran.load(), 0);
+        QCOMPARE(allowed, QStringList("pool-admin"));
+        QCOMPARE(askedTitle, QString("Create"));
+
+        // The other login is used for this operation only, and logged out after it
+        accept = true;
+        const std::unique_ptr<AsyncOperation> elevated(make("Create", "SR.create"));
+        QVERIFY(run(elevated.get()));
+        QCOMPARE(elevated->GetState(), AsyncOperation::Completed);
+        QCOMPARE(asked.load(), 2);
+        QCOMPARE(ran.load(), 1);
+        QVERIFY(elevated->IsElevated());
+        QCOMPARE(sessionId, QString("OpaqueRef:elevated-session"));
+        QTRY_COMPARE_WITH_TIMEOUT(elevatedCalls("session.logout"), 1, 5000);
+        QCOMPARE(session.GetSessionID(), QString("OpaqueRef:test-session"));
+
+        // Whoever passes a session has checked it
+        const std::unique_ptr<AsyncOperation> member(make("Create", "SR.create"));
+        member->RunSync(&session);
+        QCOMPARE(member->GetState(), AsyncOperation::Completed);
+        QCOMPARE(asked.load(), 2);
+
+        // Groups ask once, for all their members
+        for (bool parallel : {false, true})
+        {
+            for (bool accepted : {false, true})
+            {
+                accept = accepted;
+                asked = 0;
+                ran = 0;
+                const QList<AsyncOperation*> members{make("a", "VM.start"), make("b", "SR.create"), make("c", "SR.create")};
+                const std::unique_ptr<MultipleAction> group(parallel
+                    ? new ParallelAction("Group", "", "Done", members, &connection, true)
+                    : new MultipleAction(&connection, "Group", "", "Done", members, true));
+                QVERIFY(run(group.get()));
+                QCOMPARE(group->GetState(), accepted ? AsyncOperation::Completed : AsyncOperation::Cancelled);
+                QCOMPARE(asked.load(), 1);
+                QCOMPARE(ran.load(), accepted ? 3 : 0);
+                QCOMPARE(askedTitle, QString("Group"));
+                if (accepted)
+                    QCOMPARE(sessionId, QString("OpaqueRef:elevated-session"));
+                // Members hear about it although they are never started
+                for (const AsyncOperation* operation : members)
+                    QCOMPARE(operation->GetState(), accepted ? AsyncOperation::Completed : AsyncOperation::Cancelled);
+            }
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(elevatedCalls("session.logout"), 3, 5000);
+
+        // The other user's task is cancelled with their login
+        accept = true;
+        QSemaphore started, mayFinish;
+        auto* task = new DelegatedAsyncOperation(&connection, "Task", "", true, [&](DelegatedAsyncOperation* self)
+        {
+            self->SetRelatedTaskRef("OpaqueRef:task");
+            self->SetCanCancel(true);
+            started.release();
+            mayFinish.tryAcquire(1, 10000);
+        });
+        const std::unique_ptr<AsyncOperation> taskOwner(task);
+        task->AddApiMethodToRoleCheck("SR.create");
+        task->RunAsync();
+        QVERIFY(QTest::qWaitFor([&started]() { return started.tryAcquire(); }, 10000));
+        task->Cancel();
+        mayFinish.release();
+        QCOMPARE(task->GetState(), AsyncOperation::Cancelled);
+        QCOMPARE(elevatedCalls("task.cancel"), 1);
+        QVERIFY(QThreadPool::globalInstance()->waitForDone(5000));
+        QTRY_COMPARE_WITH_TIMEOUT(elevatedCalls("session.logout"), 4, 5000);
+
+        // Without anyone to ask, the server decides
+        AsyncOperation::SetElevatedLoginHandler({});
+        const std::unique_ptr<AsyncOperation> unattended(make("Create", "SR.create"));
+        QVERIFY(run(unattended.get()));
+        QCOMPARE(unattended->GetState(), AsyncOperation::Completed);
+        QVERIFY(!unattended->IsElevated());
+
+        connection.SetSession(nullptr);
+        connection.EndConnect();
     }
 
     void wlbReasonsAreReadable()
@@ -2066,6 +2279,8 @@ private slots:
             const bool ended = QTest::qWaitFor([&group]() { return group.GetState() > AsyncOperation::Running; }, 5000);
             if (!ended)
                 qFatal("The group did not end");
+            // Its thread has to be done with it before it is deleted
+            QThreadPool::globalInstance()->waitForDone(5000);
         };
 
         for (bool parallel : {false, true})

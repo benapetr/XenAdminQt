@@ -28,6 +28,7 @@ SOURCES += \
     dialogs/vncpassworddialog.cpp \
     dialogs/controldomainmemorydialog.cpp \
     dialogs/reconnectasdialog.cpp \
+    dialogs/roleelevationdialog.cpp \
     dialogs/debugwindow.cpp \
     dialogs/installcertificatedialog.cpp \
     dialogs/certificatewarningdialog.cpp \
@@ -367,6 +368,7 @@ HEADERS += \
     dialogs/vncpassworddialog.h \
     dialogs/controldomainmemorydialog.h \
     dialogs/reconnectasdialog.h \
+    dialogs/roleelevationdialog.h \
     dialogs/debugwindow.h \
     dialogs/installcertificatedialog.h \
     dialogs/certificatewarningdialog.h \
@@ -703,6 +705,7 @@ FORMS += \
     dialogs/vncpassworddialog.ui \
     dialogs/controldomainmemorydialog.ui \
     dialogs/reconnectasdialog.ui \
+    dialogs/roleelevationdialog.ui \
     dialogs/debugwindow.ui \
     dialogs/installcertificatedialog.ui \
     dialogs/certificatewarningdialog.ui \

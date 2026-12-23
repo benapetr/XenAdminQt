@@ -36,6 +36,8 @@ SetPoolNameAndDescriptionAction::SetPoolNameAndDescriptionAction(QSharedPointer<
     if (!this->m_pool || !this->m_pool->IsValid())
         throw std::invalid_argument("Invalid pool object");
     this->m_connection = pool->GetConnection();
+    this->AddApiMethodToRoleCheck("pool.set_name_label");
+    this->AddApiMethodToRoleCheck("pool.set_name_description");
 }
 
 void SetPoolNameAndDescriptionAction::run()

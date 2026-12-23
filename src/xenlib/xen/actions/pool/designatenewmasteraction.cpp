@@ -44,6 +44,7 @@ DesignateNewMasterAction::DesignateNewMasterAction(XenConnection* connection,
     {
         throw std::invalid_argument("New master reference cannot be empty");
     }
+    this->AddApiMethodToRoleCheck("pool.designate_new_master");
 }
 
 void DesignateNewMasterAction::run()

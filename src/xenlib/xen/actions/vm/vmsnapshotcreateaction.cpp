@@ -49,6 +49,11 @@ VMSnapshotCreateAction::VMSnapshotCreateAction(QSharedPointer<VM> vm,
 {
     if (!m_vm || !m_vm->IsValid())
         qWarning() << "VMSnapshotCreateAction: Invalid VM object";
+
+    // RBAC dependencies (matches C# VMSnapshotCreateAction)
+    this->AddApiMethodToRoleCheck(type == DISK_AND_MEMORY ? "VM.checkpoint" : "VM.snapshot");
+    this->AddApiMethodToRoleCheck("VM.set_name_description");
+    this->AddApiMethodToRoleCheck("VM.create_new_blob");
 }
 
 void VMSnapshotCreateAction::SetMakeExportable(bool makeExportable)

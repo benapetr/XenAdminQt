@@ -83,6 +83,7 @@ GetHeartbeatSRsAction::GetHeartbeatSRsAction(QSharedPointer<Pool> pool, QObject*
                      parent),
       m_pool(pool)
 {
+    this->AddApiMethodToRoleCheck("SR.assert_can_host_ha_statefile");
 }
 
 void GetHeartbeatSRsAction::run()

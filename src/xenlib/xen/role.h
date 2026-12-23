@@ -67,12 +67,22 @@ class XENLIB_EXPORT Role : public XenObject
 
         //! C# Role.ValidRoleList: the parent roles that can perform this call
         static QList<QSharedPointer<Role>> ValidRoles(XenConnection* connection, const QString& method);
+        //! The parent roles that can perform all of these calls. Calls no role is known to grant are ignored.
+        //! A call may be "vm.start", "VM.async_start", "http/get_export", or MethodWithKey().
+        static QList<QSharedPointer<Role>> ValidRoles(XenConnection* connection, const QStringList& methods);
+        //! C# RbacMethod with a key: a call that changes this key of a map. Some keys need another role than
+        //! the rest of the map, e.g. a VM operator may set a folder, but nothing else in a host's other_config.
+        static QString MethodWithKey(const QString& method, const QString& key);
+        //! C# Role.FriendlyCsvRoleList
+        static QString FriendlyList(const QList<QSharedPointer<Role>>& roles);
         //! C# Session.Roles: the parent roles the session holds (its permissions include
         //! their names)
         static QList<QSharedPointer<Role>> SessionRoles(XenConnection* connection);
         //! The session may perform the call: it is the local superuser, holds one of the
         //! roles that can, or no role on the server is known to grant it (roles not loaded)
         static bool SessionCanPerform(XenConnection* connection, const QString& method);
+        //! As above for all of these calls; allowedRoles receives the roles that can perform them
+        static bool SessionCanPerform(XenConnection* connection, const QStringList& methods, QList<QSharedPointer<Role>>* allowedRoles = nullptr);
 };
 
 #endif // ROLE_H

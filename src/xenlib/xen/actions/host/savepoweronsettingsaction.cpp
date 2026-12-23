@@ -92,7 +92,7 @@ SavePowerOnSettingsAction::SavePowerOnSettingsAction(XenConnection* connection,
 void SavePowerOnSettingsAction::run()
 {
     XenConnection* conn = this->GetConnection();
-    if (!conn || !conn->GetSession()) {
+    if (!conn || !this->GetSession()) {
         this->setError(tr("Not connected to server"));
         return;
     }
@@ -127,7 +127,7 @@ void SavePowerOnSettingsAction::run()
 void SavePowerOnSettingsAction::saveHostConfig(const QString& hostRef, const PowerOnMode& mode)
 {
     XenConnection* conn = this->GetConnection();
-    Session* session = conn->GetSession();
+    Session* session = this->GetSession();
     XenRpcAPI api(session);
 
     QString modeString = mode.toString();
@@ -238,7 +238,7 @@ void SavePowerOnSettingsAction::saveHostConfig(const QString& hostRef, const Pow
 QString SavePowerOnSettingsAction::createSecret(const QString& value)
 {
     XenConnection* conn = this->GetConnection();
-    Session* session = conn->GetSession();
+    Session* session = this->GetSession();
     XenRpcAPI api(session);
     
     // Create a secret to store the password
@@ -285,7 +285,7 @@ QString SavePowerOnSettingsAction::createSecret(const QString& value)
 void SavePowerOnSettingsAction::destroySecret(const QString& secretRef)
 {
     XenConnection* conn = this->GetConnection();
-    Session* session = conn->GetSession();
+    Session* session = this->GetSession();
     XenRpcAPI api(session);
     
     QVariantList params;

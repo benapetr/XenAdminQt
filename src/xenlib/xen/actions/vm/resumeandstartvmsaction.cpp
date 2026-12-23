@@ -57,7 +57,6 @@ ResumeAndStartVMsAction::ResumeAndStartVMsAction(XenConnection* connection,
 {
     
     // RBAC dependencies (matches C#)
-    // Note: AddApiMethodToRoleCheck not implemented yet, but structure preserved
     if (vmsToResume.count() > 0)
     {
         AddApiMethodToRoleCheck("vm.resume_on");

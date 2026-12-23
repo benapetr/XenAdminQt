@@ -714,27 +714,15 @@ bool ExportWizard::validateCurrentPage()
         }
 
         // RBAC check. XVA: task.create + http/get_export (ExportVmAction.StaticRBACDependencies).
-        // OVF/OVA: ApplianceAction.StaticRBACDependencies (C# uses this for appliance export).
         QStringList required;
         if (this->m_exportAsXVA)
         {
             required << "task.create" << "http/get_export";
         } else
         {
-            // Matches ApplianceAction.StaticRBACDependencies from C#.
-            required << "VM.add_to_other_config"
-                     << "VM.create"
-                     << "VM.destroy"
-                     << "VM.hard_shutdown"
-                     << "VM.remove_from_other_config"
-                     << "VM.set_HVM_boot_params"
-                     << "VM.start"
-                     << "VDI.create"
-                     << "VDI.destroy"
-                     << "VBD.create"
-                     << "VBD.eject"
-                     << "VIF.create"
-                     << "Host.call_plugin";
+            // What ExportApplianceAction needs. C# exports through a helper VM and a plugin, which only
+            // pool admins may use.
+            required << "task.create" << "http/get_export_raw_vdi";
         }
         this->hasApiPermissions(required, &this->m_blockingRbacMissing);
         // Only show RBAC page when permissions are actually missing (saves a click for superusers).

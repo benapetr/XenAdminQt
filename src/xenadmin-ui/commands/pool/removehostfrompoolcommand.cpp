@@ -175,14 +175,16 @@ void RemoveHostFromPoolCommand::Run()
             action->deleteLater();
         });
 
-        connect(action, &AsyncOperation::failed, this, [newConnection]()
+        const auto dropNewConnection = [newConnection]()
         {
             if (newConnection)
             {
                 Xen::ConnectionsManager::instance()->RemoveConnection(newConnection);
                 newConnection->deleteLater();
             }
-        });
+        };
+        connect(action, &AsyncOperation::failed, this, dropNewConnection);
+        connect(action, &AsyncOperation::cancelled, this, dropNewConnection);
 
         actions.append(action);
     }

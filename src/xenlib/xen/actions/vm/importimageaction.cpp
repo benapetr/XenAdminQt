@@ -66,6 +66,20 @@ ImportImageAction::ImportImageAction(XenConnection* connection,
 {
     this->m_sourcePath = filePath;
     this->setDescriptionSafe(QString("Importing disk image '%1'...").arg(vmName));
+
+    // RBAC checks matching C# ApplianceAction
+    this->AddApiMethodToRoleCheck("VM.create");
+    this->AddApiMethodToRoleCheck("VM.destroy");
+    this->AddApiMethodToRoleCheck("VM.remove_from_other_config");
+    this->AddApiMethodToRoleCheck("VM.set_HVM_boot_params");
+    this->AddApiMethodToRoleCheck("VDI.create");
+    this->AddApiMethodToRoleCheck("VDI.destroy");
+    this->AddApiMethodToRoleCheck("VBD.create");
+    this->AddApiMethodToRoleCheck("VIF.create");
+    if (this->m_assignVtpm)
+        this->AddApiMethodToRoleCheck("VTPM.create");
+    if (this->m_startAutomatically)
+        this->AddApiMethodToRoleCheck("VM.start");
 }
 
 // ─── run ─────────────────────────────────────────────────────────────────────

@@ -366,6 +366,7 @@ void NICsTabPage::onCreateBondClicked()
             QMessageBox::critical(this, "Error", QString("Failed to create bond: %1").arg(error));
             action->deleteLater();
         }, Qt::QueuedConnection);
+        connect(action, &AsyncOperation::cancelled, action, &QObject::deleteLater);
 
         action->RunAsync();
     }
@@ -440,6 +441,7 @@ void NICsTabPage::onDeleteBondClicked()
                 QMessageBox::critical(this, "Error", QString("Failed to delete bond: %1").arg(error));
                 action->deleteLater();
             }, Qt::QueuedConnection);
+            connect(action, &AsyncOperation::cancelled, action, &QObject::deleteLater);
 
             action->RunAsync();
         } catch (const std::exception& e)

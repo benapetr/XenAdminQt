@@ -598,6 +598,14 @@ void VMStorageTabPage::onIsoComboBoxChanged(int index)
         action->deleteLater();
     });
 
+    connect(action, &AsyncOperation::cancelled, this, [this, action]()
+    {
+        this->ui->isoComboBox->setEnabled(true);
+        this->ui->ejectButton->setEnabled(true);
+        this->refreshISOList();
+        action->deleteLater();
+    });
+
     // Start the operation (runs on QThreadPool)
     action->RunAsync();
 }
@@ -1022,6 +1030,7 @@ void VMStorageTabPage::runVbdPlugOperations(const QStringList& vbdRefs, bool plu
                 operation->SetPercentComplete(100);
             },
             this);
+        op->AddApiMethodToRoleCheck(plug ? "VBD.plug" : "VBD.unplug");
 
         operations.append(op);
     }

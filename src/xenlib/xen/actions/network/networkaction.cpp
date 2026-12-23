@@ -70,6 +70,10 @@ NetworkAction::NetworkAction(QSharedPointer<Network> network,
         throw std::invalid_argument("Network cannot be null");
     if (!basePif)
         throw std::invalid_argument("Base PIF cannot be null for VLAN network");
+
+    // RBAC dependencies (matches C# NetworkAction)
+    this->AddApiMethodToRoleCheck("network.create");
+    this->AddApiMethodToRoleCheck("pool.create_VLAN_from_PIF");
 }
 
 // Constructor: Create or destroy internal network
@@ -102,6 +106,9 @@ NetworkAction::NetworkAction(QSharedPointer<Network> network,
                 this->m_pifs.append(pif);
         }
     }
+
+    this->AddApiMethodToRoleCheck(create ? "network.create" : "network.destroy");
+    this->addPifMethodsToRoleCheck();
 }
 
 // Constructor: Update network
@@ -138,6 +145,21 @@ NetworkAction::NetworkAction(QSharedPointer<Network> network,
             if (pif && pif->IsValid())
                 this->m_pifs.append(pif);
         }
+    }
+
+    this->addPifMethodsToRoleCheck();
+    if (changePIFs && external)
+        this->AddApiMethodToRoleCheck("pool.create_VLAN_from_PIF");
+}
+
+void NetworkAction::addPifMethodsToRoleCheck()
+{
+    for (const QSharedPointer<PIF>& pif : std::as_const(this->m_pifs))
+    {
+        if (pif->IsTunnelAccessPIF())
+            this->AddApiMethodToRoleCheck("tunnel.destroy");
+        else
+            this->AddApiMethodToRoleCheck(pif->IsPhysical() ? "PIF.forget" : "VLAN.destroy");
     }
 }
 

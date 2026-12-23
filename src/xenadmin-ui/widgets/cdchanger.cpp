@@ -162,6 +162,17 @@ void CDChanger::ChangeCD(const QString& vdiRef)
         });
         action->deleteLater();
     });
+
+    connect(action, &AsyncOperation::cancelled, this, [this, action]()
+    {
+        QTimer::singleShot(0, this, [this]()
+        {
+            this->changing_ = false;
+            this->updateSelectedCd();
+            this->setEnabled(true);
+        });
+        action->deleteLater();
+    });
     
     action->RunAsync();
 }

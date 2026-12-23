@@ -27,8 +27,10 @@
 
 #include "parallelaction.h"
 #include "../xen/network/connection.h"
+#include "../xen/session.h"
 #include <QDebug>
 #include <algorithm>
+#include <memory>
 
 ParallelAction::ParallelAction(const QString& title,
                                      const QString& startDescription,
@@ -151,7 +153,12 @@ void ParallelAction::enqueueOperation(AsyncOperation* operation,
         QString error;
         if (!IsCancelled()) // Don't start any more operations
         {
-            operation->RunSync(operation->GetSession());
+            // The user has been asked for another login for the whole group, so don't ask for each member. The
+            // members run at the same time, so each one gets a connection of its own.
+            std::unique_ptr<XenAPI::Session> elevated;
+            if (this->IsElevated() && !operation->GetSession())
+                elevated.reset(XenAPI::Session::DuplicateSession(this->GetSession()));
+            operation->RunSync(elevated ? elevated.get() : operation->GetSession());
             if (operation->HasError())
                 error = operation->GetErrorMessage();
         }

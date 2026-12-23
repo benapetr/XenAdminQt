@@ -61,6 +61,18 @@ MultipleAction::~MultipleAction()
     // deregisterEvents();
 }
 
+QStringList MultipleAction::GetApiMethodsToRoleCheck() const
+{
+    QStringList methods = AsyncOperation::GetApiMethodsToRoleCheck();
+    for (const AsyncOperation* subOp : this->m_subOperations)
+    {
+        if (subOp)
+            methods.append(subOp->GetApiMethodsToRoleCheck());
+    }
+    methods.removeDuplicates();
+    return methods;
+}
+
 void MultipleAction::registerEvents()
 {
     for (AsyncOperation* subOp : m_subOperations)
@@ -223,6 +235,15 @@ void MultipleAction::onCancel()
         {
             subOp->Cancel();
         }
+    }
+}
+
+void MultipleAction::onRefused()
+{
+    for (AsyncOperation* subOp : m_subOperations)
+    {
+        if (subOp)
+            subOp->Skip();
     }
 }
 

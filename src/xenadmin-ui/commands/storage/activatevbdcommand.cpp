@@ -184,6 +184,7 @@ void ActivateVBDCommand::Run()
                                                    },
                                                    this->mainWindow());
         action->SetVM(vm);
+        action->AddApiMethodToRoleCheck("VBD.plug");
         actions.append(action);
     }
 

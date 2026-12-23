@@ -126,6 +126,15 @@ CreateVMAction::CreateVMAction(XenConnection* connection,
       m_startDiagnosisForm(std::move(startDiagnosisForm))
 {
     // RBAC dependencies (matches C# CreateVMAction)
+    for (const char* method : {"VM.clone", "VM.provision", "VM.set_other_config", "VM.set_name_label", "VM.set_name_description",
+                               "VM.set_VCPUs_max", "VM.set_VCPUs_at_startup", "VM.set_HVM_boot_params", "VM.set_PV_args", "VM.set_platform",
+                               "VBD.create", "VBD.destroy", "VBD.eject", "VBD.insert", "VDI.create", "VDI.copy", "VDI.destroy",
+                               "VDI.set_sm_config", "VIF.create"})
+    {
+        this->AddApiMethodToRoleCheck(method);
+    }
+    if (this->m_assignVtpm)
+        this->AddApiMethodToRoleCheck("VTPM.create");
     if (this->m_startAfter)
         this->AddApiMethodToRoleCheck("vm.start");
 

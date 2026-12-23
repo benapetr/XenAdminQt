@@ -60,6 +60,13 @@ SrCreateAction::SrCreateAction(XenConnection* connection,
     // Set applies-to context
     if (host)
         this->setAppliesToFromObject(host);
+
+    // RBAC dependencies (matches C# SrCreateAction)
+    this->AddApiMethodToRoleCheck("SR.create");
+    this->AddApiMethodToRoleCheck("SR.set_other_config");
+    this->AddApiMethodToRoleCheck("SR.forget");
+    this->AddApiMethodToRoleCheck("PBD.plug");
+    this->AddApiMethodToRoleCheck("PBD.unplug");
 }
 
 void SrCreateAction::run()

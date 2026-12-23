@@ -45,10 +45,17 @@ GeneralEditPageAction::GeneralEditPageAction(QSharedPointer<XenObject> object, c
     this->m_oldTags.sort();
     this->m_newTags.sort();
 
-    // RBAC permission checks (matching C# implementation)
-    // C# checks: folder operations + tag operations
-    // For simplicity, we add the main object modification permission
-    // Real RBAC would need more granular checks based on operation type
+    const QString objectType = object->GetObjectTypeName();
+    if (this->m_oldFolder != this->m_newFolder)
+    {
+        this->AddApiMethodToRoleCheck(objectType + ".remove_from_other_config", "folder");
+        this->AddApiMethodToRoleCheck(objectType + ".add_to_other_config", "folder");
+    }
+    if (this->m_oldTags != this->m_newTags)
+    {
+        this->AddApiMethodToRoleCheck(objectType + ".remove_tags");
+        this->AddApiMethodToRoleCheck(objectType + ".add_tags");
+    }
 }
 
 void GeneralEditPageAction::run()

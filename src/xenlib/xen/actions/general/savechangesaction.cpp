@@ -60,6 +60,33 @@ SaveChangesAction::SaveChangesAction(QSharedPointer<XenObject> object,
 
     this->m_objectRef = this->m_object->OpaqueRef();
     this->m_objectType = this->m_object->GetObjectType();
+    this->addChangesToRoleCheck();
+}
+
+void SaveChangesAction::addChangesToRoleCheck()
+{
+    // C# asks for another login when a change is refused, which can be halfway. We know the changes beforehand.
+    const QString objectType = this->m_object->GetObjectTypeName();
+    const auto changed = [this](const QString& field)
+    {
+        return this->m_objectDataCopy.contains(field) && this->m_objectDataBefore.value(field) != this->m_objectDataCopy.value(field);
+    };
+
+    QStringList fields = {"name_label", "name_description"};
+    if (this->m_objectType == XenObjectType::VM)
+        fields << "other_config" << "VCPUs_params" << "platform" << "HVM_shadow_multiplier";
+    else if (this->m_objectType == XenObjectType::Network)
+        fields << "other_config" << "MTU";
+    else if (this->m_objectType == XenObjectType::VMSS)
+        fields << "type" << "retained_snapshots" << "frequency" << "schedule";
+    else if (this->m_objectType == XenObjectType::Host)
+        fields << "other_config" << "logging";
+
+    for (const QString& field : std::as_const(fields))
+    {
+        if (changed(field))
+            this->AddApiMethodToRoleCheck(QString("%1.set_%2").arg(objectType, field));
+    }
 }
 
 void SaveChangesAction::throwIfJsonError(const QString& context) const

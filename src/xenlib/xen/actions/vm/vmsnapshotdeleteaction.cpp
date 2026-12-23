@@ -62,6 +62,16 @@ VMSnapshotDeleteAction::VMSnapshotDeleteAction(QSharedPointer<VM> snapshot,
         if (vbd && vbd->IsOwner())
             this->m_vbdsToDestroy_.append(vbd->OpaqueRef());
     }
+
+    // RBAC dependencies (matches C# VMSnapshotDeleteAction)
+    this->AddApiMethodToRoleCheck("VM.destroy");
+    if (!this->m_vbdsToDestroy_.isEmpty())
+    {
+        this->AddApiMethodToRoleCheck("VBD.destroy");
+        this->AddApiMethodToRoleCheck("VDI.destroy");
+    }
+    if (this->m_snapshot->GetPowerState() == "Suspended")
+        this->AddApiMethodToRoleCheck("VM.hard_shutdown");
 }
 
 void VMSnapshotDeleteAction::run()

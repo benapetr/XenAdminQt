@@ -69,6 +69,13 @@
 
 namespace
 {
+    //! Why a probe has no result. It can also be cancelled, by refusing to log in as another user.
+    static QString probeFailureText(const AsyncOperation* action)
+    {
+        const QString error = action->GetErrorMessage();
+        return error.isEmpty() ? QObject::tr("Operation cancelled by user") : error;
+    }
+
     static bool extractProbeXmlFromFailure(const QString& error, QString& xmlOut)
     {
         if (!(error.contains("SR_BACKEND_FAILURE_90") || error.contains("SR_BACKEND_FAILURE_107")))
@@ -993,12 +1000,11 @@ void NewSRWizard::onTestConnection()
             progressDialog.setWindowTitle(tr("Testing Storage Connection"));
             progressDialog.exec();
 
-            if (action->HasError())
-                probeError = action->GetErrorMessage();
-            else
+            probeOk = action->IsCompleted();
+            if (probeOk)
                 probeResult = action->discoveredSRs();
-
-            probeOk = !action->HasError();
+            else
+                probeError = probeFailureText(action);
         }
     } else
     {
@@ -1130,14 +1136,15 @@ bool NewSRWizard::runProbeExtWithProgress(const QString& title,
             }
         },
         this);
+    action->AddApiMethodToRoleCheck("SR.probe_ext");
 
     ActionProgressDialog progressDialog(action, this);
     progressDialog.setWindowTitle(title);
     progressDialog.exec();
 
-    if (action->HasError())
+    if (!action->IsCompleted())
     {
-        errorMessage = probeError->isEmpty() ? action->GetErrorMessage() : *probeError;
+        errorMessage = probeError->isEmpty() ? probeFailureText(action) : *probeError;
         return false;
     }
 
@@ -1173,9 +1180,9 @@ bool NewSRWizard::runSrProbeWithProgress(const QString& title,
     progressDialog.setWindowTitle(title);
     progressDialog.exec();
 
-    if (action->HasError())
+    if (!action->IsCompleted())
     {
-        errorMessage = action->GetErrorMessage();
+        errorMessage = probeFailureText(action);
         return false;
     }
 
@@ -1495,14 +1502,15 @@ void NewSRWizard::onScanFibreDevices()
             }
         },
         this);
+    action->AddApiMethodToRoleCheck(useProbeExt ? "SR.probe_ext" : "SR.probe");
 
     ActionProgressDialog progressDialog(action, this);
     progressDialog.setWindowTitle(tr("Scanning for Devices"));
     progressDialog.exec();
 
-    if (action->HasError())
+    if (!action->IsCompleted())
     {
-        const QString err = probeError->isEmpty() ? action->GetErrorMessage() : *probeError;
+        const QString err = probeError->isEmpty() ? probeFailureText(action) : *probeError;
         this->ui->fibreStatusLabel->setText(tr("Scan failed: %1").arg(err));
         this->ui->fibreStatusLabel->setStyleSheet("QLabel { color: red; }");
         this->ui->fibreStatusLabel->setVisible(true);

@@ -41,6 +41,7 @@ SrRefreshAction::SrRefreshAction(XenConnection* connection, const QString& srRef
     QString srName = this->getSRName();
     this->SetTitle(QString("Refreshing storage repository '%1'").arg(srName));
     this->SetDescription(QString("Scanning '%1' for changes...").arg(srName));
+    this->AddApiMethodToRoleCheck("SR.scan");
 }
 
 QString SrRefreshAction::getSRName() const

@@ -101,7 +101,7 @@ AsyncOperation* VdiSizeLocationPage::SaveSettings()
     const QString vdiRef = this->m_vdi->OpaqueRef();
     const bool canResizeOffline = this->m_vdi->AllowedOperations().contains("resize");
 
-    return new DelegatedAsyncOperation(
+    auto* action = new DelegatedAsyncOperation(
         this->connection(),
         tr("Change disk size"),
         tr("Changing disk size"),
@@ -118,6 +118,8 @@ AsyncOperation* VdiSizeLocationPage::SaveSettings()
                 XenAPI::VDI::resize_online(session, vdiRef, newSize);
         },
         this);
+    action->AddApiMethodToRoleCheck(canResizeOffline ? "VDI.resize" : "VDI.resize_online");
+    return action;
 }
 
 bool VdiSizeLocationPage::IsValidToSave() const

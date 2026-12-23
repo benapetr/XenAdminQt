@@ -331,6 +331,7 @@ void RepairSRDialog::onRepairButtonClicked()
         connect(this->repairAction, &AsyncOperation::progressChanged, this, &RepairSRDialog::onActionChanged);
         connect(this->repairAction, &AsyncOperation::completed, this, &RepairSRDialog::onActionCompleted);
         connect(this->repairAction, &AsyncOperation::failed, this, &RepairSRDialog::onActionCompleted);
+        connect(this->repairAction, &AsyncOperation::cancelled, this, &RepairSRDialog::onActionCompleted);
         
         this->grow();
         this->repairAction->RunAsync(true);
@@ -488,6 +489,9 @@ void RepairSRDialog::finalizeProgressControls(AsyncOperation* action)
     this->ui->progressBar->setValue(100);
     this->ui->statusLabel->setText(description);
     
+    if (action->IsCancelled())
+        return;
+
     if (!success)
     {
         QString error = action->GetErrorMessage();

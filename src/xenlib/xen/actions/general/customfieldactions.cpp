@@ -113,8 +113,8 @@ AddCustomFieldAction::AddCustomFieldAction(XenConnection* connection, const Cust
                      tr("Adding custom field '%1'").arg(definition.GetName()), parent),
       m_definition(definition)
 {
-    this->AddApiMethodToRoleCheck("pool.add_to_gui_config");
-    this->AddApiMethodToRoleCheck("pool.remove_from_gui_config");
+    this->AddApiMethodToRoleCheck("pool.add_to_gui_config", CustomFieldsManager::CUSTOM_FIELD_BASE_KEY);
+    this->AddApiMethodToRoleCheck("pool.remove_from_gui_config", CustomFieldsManager::CUSTOM_FIELD_BASE_KEY);
 }
 
 void AddCustomFieldAction::run()
@@ -139,10 +139,10 @@ RemoveCustomFieldAction::RemoveCustomFieldAction(XenConnection* connection, cons
                      tr("Deleting custom field '%1'").arg(definition.GetName()), parent),
       m_definition(definition)
 {
-    this->AddApiMethodToRoleCheck("pool.add_to_gui_config");
-    this->AddApiMethodToRoleCheck("pool.remove_from_gui_config");
+    this->AddApiMethodToRoleCheck("pool.add_to_gui_config", CustomFieldsManager::CUSTOM_FIELD_BASE_KEY);
+    this->AddApiMethodToRoleCheck("pool.remove_from_gui_config", CustomFieldsManager::CUSTOM_FIELD_BASE_KEY);
     for (const char* apiClass : {"pool", "host", "VM", "SR", "VDI", "network"})
-        this->AddApiMethodToRoleCheck(QString("%1.remove_from_other_config").arg(apiClass));
+        this->AddApiMethodToRoleCheck(QString("%1.remove_from_other_config").arg(apiClass), CustomFieldsManager::getCustomFieldKey(definition));
 }
 
 void RemoveCustomFieldAction::run()
@@ -180,8 +180,12 @@ SaveCustomFieldsAction::SaveCustomFieldsAction(QSharedPointer<XenObject> object,
     if (object)
     {
         const QString apiClass = object->GetObjectTypeName();
-        this->AddApiMethodToRoleCheck(apiClass + ".remove_from_other_config");
-        this->AddApiMethodToRoleCheck(apiClass + ".add_to_other_config");
+        for (const FieldValue& field : values)
+        {
+            const QString key = CustomFieldsManager::getCustomFieldKey(field.first);
+            this->AddApiMethodToRoleCheck(apiClass + ".remove_from_other_config", key);
+            this->AddApiMethodToRoleCheck(apiClass + ".add_to_other_config", key);
+        }
     }
 }
 

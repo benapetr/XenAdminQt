@@ -81,13 +81,10 @@ ExportApplianceAction::ExportApplianceAction(const QList<QSharedPointer<VM>>& vm
         : tr("Export %1 VMs as OVF appliance").arg(vms.size());
     this->SetTitle(label);
 
-    // RBAC dependencies matching C# ApplianceAction.StaticRBACDependencies
+    // Not the list of C# ApplianceAction: disks are downloaded directly here, so this needs neither
+    // Host.call_plugin, which only pool admins may use, nor a helper VM
     this->AddApiMethodToRoleCheck(QStringLiteral("task.create"));
-    this->AddApiMethodToRoleCheck(QStringLiteral("VM.add_to_other_config"));
-    this->AddApiMethodToRoleCheck(QStringLiteral("VDI.create"));
-    this->AddApiMethodToRoleCheck(QStringLiteral("VBD.create"));
-    this->AddApiMethodToRoleCheck(QStringLiteral("VIF.create"));
-    this->AddApiMethodToRoleCheck(QStringLiteral("Host.call_plugin"));
+    this->AddApiMethodToRoleCheck(QStringLiteral("http/get_export_raw_vdi"));
 }
 
 // ── run() ─────────────────────────────────────────────────────────────────────

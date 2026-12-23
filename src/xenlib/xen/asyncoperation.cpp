@@ -30,6 +30,7 @@
 #include "network/connection.h"
 #include "api.h"
 #include "pool.h"
+#include "role.h"
 #include "host.h"
 #include "vm.h"
 #include "sr.h"
@@ -71,6 +72,9 @@ namespace
     //! Sent by the running thread when it is done with an operation that has to be deleted.
     //! Not another deleteLater(), because Qt 6 ignores all but the first one.
     const QEvent::Type DeleteOperationEvent = static_cast<QEvent::Type>(QEvent::registerEventType());
+
+    QMutex elevatedLoginHandlerMutex;
+    AsyncOperation::ElevatedLoginHandler elevatedLoginHandler;
 }
 
 // AsyncOperation Implementation
@@ -289,6 +293,23 @@ QStringList AsyncOperation::GetApiMethodsToRoleCheck() const
 {
     QMutexLocker locker(&this->m_mutex);
     return this->m_apiMethodsToRoleCheck;
+}
+
+void AsyncOperation::AddApiMethodToRoleCheck(const QString& method, const QString& key)
+{
+    this->AddApiMethodToRoleCheck(Role::MethodWithKey(method, key));
+}
+
+bool AsyncOperation::IsElevated() const
+{
+    QMutexLocker locker(&this->m_mutex);
+    return this->m_elevated;
+}
+
+void AsyncOperation::SetElevatedLoginHandler(const ElevatedLoginHandler& handler)
+{
+    QMutexLocker locker(&elevatedLoginHandlerMutex);
+    elevatedLoginHandler = handler;
 }
 
 void AsyncOperation::AddApiMethodToRoleCheck(const QString& method)
@@ -572,19 +593,11 @@ void AsyncOperation::runOnWorkerThread()
 
     try
     {
-        if (!this->m_session && this->needsSession())
+        if (!this->acquireSession())
         {
-            qDebug() << "[AsyncOperation] No session, creating new session...";
-            this->m_session = this->createSession();
-            if (!this->m_session)
-            {
-                qCritical() << "[AsyncOperation] Failed to create session!";
-                this->setError("Unable to acquire XenAPI session");
-                this->setState(Failed);
-                this->auditLogFailure(this->m_errorMessage);
-                return;
-            }
-            qDebug() << "[AsyncOperation] Session created successfully";
+            QMutexLocker locker(&this->m_mutex);
+            this->m_endTime = QDateTime::currentDateTime();
+            return;
         }
 
         qDebug() << "[AsyncOperation] Calling run() for:" << this->m_title;
@@ -700,16 +713,11 @@ void AsyncOperation::RunSync(XenAPI::Session* session)
 
     try
     {
-        if (!this->m_session && this->needsSession())
+        if (!this->acquireSession())
         {
-            this->m_session = this->createSession();
-            if (!this->m_session)
-            {
-                this->setError("Unable to acquire XenAPI session");
-                this->setState(Failed);
-                this->auditLogFailure(this->m_errorMessage);
-                return;
-            }
+            locker.relock();
+            this->m_endTime = QDateTime::currentDateTime();
+            return;
         }
 
         this->run();
@@ -763,6 +771,12 @@ void AsyncOperation::Cancel()
     this->onCancel();
     this->setState(Cancelled);
     this->auditLogCancelled();
+}
+
+void AsyncOperation::Skip()
+{
+    if (this->GetState() == NotStarted)
+        this->setState(Cancelled);
 }
 
 // Protected helper methods
@@ -839,6 +853,70 @@ void AsyncOperation::clearError()
 }
 
 // Session management
+bool AsyncOperation::acquireSession()
+{
+    // C# AsyncAction.SetSessionByRole
+    if (!this->m_session && this->needsSession())
+    {
+        ElevatedLogin login;
+        QList<QSharedPointer<Role>> allowedRoles;
+        if (!Role::SessionCanPerform(this->m_connection, this->GetApiMethodsToRoleCheck(), &allowedRoles))
+        {
+            ElevatedLoginHandler handler;
+            {
+                QMutexLocker locker(&elevatedLoginHandlerMutex);
+                handler = elevatedLoginHandler;
+            }
+            qInfo() << "AsyncOperation: The current role does not allow" << this->GetTitle() << "- allowed roles:" << Role::FriendlyList(allowedRoles);
+            // Without a handler the server decides
+            if (handler && !handler(allowedRoles, this->m_connection, this->GetTitle(), login))
+            {
+                this->onRefused();
+                this->setState(Cancelled);
+                this->auditLogCancelled();
+                return false;
+            }
+        }
+
+        this->m_session = this->createSession();
+        if (!login.sessionId.isEmpty())
+        {
+            if (!this->m_session)
+            {
+                XenAPI::Session unused(this->m_connection);
+                unused.AdoptLogin(login.sessionId, login.username, login.password, true);
+                unused.Logout();
+            } else
+            {
+                this->m_session->AdoptLogin(login.sessionId, login.username, login.password, true);
+                QMutexLocker locker(&this->m_mutex);
+                this->m_elevated = true;
+            }
+        }
+        if (!this->m_session)
+        {
+            qCritical() << "[AsyncOperation] Failed to create session!";
+            this->setError("Unable to acquire XenAPI session");
+            this->setState(Failed);
+            this->auditLogFailure(this->m_errorMessage);
+            return false;
+        }
+        if (!login.sessionId.isEmpty() && this->GetState() != Running)
+        {
+            // Cancelled while the user was asked
+            this->destroySession();
+            return false;
+        }
+    }
+
+    if (this->m_session)
+    {
+        QMutexLocker locker(&this->m_mutex);
+        this->m_runningSessionId = this->m_session->GetSessionID();
+    }
+    return true;
+}
+
 XenAPI::Session* AsyncOperation::createSession()
 {
     if (!this->m_connection)
@@ -1150,6 +1228,17 @@ void AsyncOperation::cancelRelatedTask()
     {
         qDebug() << "AsyncOperation::cancelRelatedTask: No session available";
         return;
+    }
+
+    // Another user's task can only be cancelled with their login
+    XenAPI::Session elevated(conn);
+    {
+        QMutexLocker locker(&this->m_mutex);
+        if (!this->m_runningSessionId.isEmpty() && this->m_runningSessionId != sess->GetSessionID())
+        {
+            elevated.AdoptLogin(this->m_runningSessionId, QString(), QString(), false);
+            sess = &elevated;
+        }
     }
 
     try

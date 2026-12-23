@@ -1214,6 +1214,7 @@ void NetworkTabPage::onAddNetwork()
                 QMessageBox::critical(this, tr("Create VIF Failed"), tr("Failed to create network interface.\n\nError: %1").arg(error));
                 action->deleteLater();
             });
+            connect(action, &CreateVIFAction::cancelled, action, &QObject::deleteLater);
 
             // Show progress dialog
             ActionProgressDialog* progressDialog = new ActionProgressDialog(action, this);
@@ -1287,6 +1288,7 @@ void NetworkTabPage::onEditNetwork()
                 QMessageBox::critical(this, tr("Update VIF Failed"), tr("Failed to update network interface.\n\nError: %1").arg(error));
                 action->deleteLater();
             });
+            connect(action, &UpdateVIFAction::cancelled, action, &QObject::deleteLater);
 
             // Show progress dialog
             ActionProgressDialog* progressDialog = new ActionProgressDialog(action, this);
@@ -1366,6 +1368,7 @@ void NetworkTabPage::onRemoveNetwork()
                 QMessageBox::critical(this, tr("Delete VIF Failed"), tr("Failed to delete network interface. Error: %1").arg(error));
                 action->deleteLater();
             });
+            connect(action, &DeleteVIFAction::cancelled, action, &QObject::deleteLater);
 
             // Show progress dialog
             ActionProgressDialog* progressDialog = new ActionProgressDialog(action, this);
@@ -1413,6 +1416,7 @@ void NetworkTabPage::onRemoveNetwork()
                 QMessageBox::critical(this, tr("Remove Network"), tr("Failed to remove network. Error: %1").arg(error));
                 action->deleteLater();
             });
+            connect(action, &NetworkAction::cancelled, action, &QObject::deleteLater);
 
             ActionProgressDialog* progressDialog = new ActionProgressDialog(action, this);
             progressDialog->setAttribute(Qt::WA_DeleteOnClose);
@@ -1460,6 +1464,7 @@ void NetworkTabPage::onActivateToggle()
             QMessageBox::critical(this, tr("Unplug VIF Failed"), tr("Failed to deactivate network interface.\n\nError: %1").arg(error));
             action->deleteLater();
         });
+        connect(action, &UnplugVIFAction::cancelled, action, &QObject::deleteLater);
 
         // Show progress dialog
         ActionProgressDialog* progressDialog = new ActionProgressDialog(action, this);
@@ -1488,6 +1493,7 @@ void NetworkTabPage::onActivateToggle()
             QMessageBox::critical(this, tr("Plug VIF Failed"), tr("Failed to activate network interface.\n\nError: %1").arg(error));
             action->deleteLater();
         });
+        connect(action, &PlugVIFAction::cancelled, action, &QObject::deleteLater);
 
         // Show progress dialog
         ActionProgressDialog* progressDialog = new ActionProgressDialog(action, this);

@@ -162,6 +162,7 @@ void DeactivateVBDCommand::Run()
                                                    },
                                                    this->mainWindow());
         action->SetVM(vm);
+        action->AddApiMethodToRoleCheck("VBD.unplug");
         actions.append(action);
     }
 

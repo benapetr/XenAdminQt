@@ -155,6 +155,8 @@ void NewTemplateFromSnapshotCommand::Run()
                         XenAPI::VM::add_to_other_config(operation->GetSession(), templateRef, "instant", "true");
                     },
                     MainWindow::instance());
+                markInstant->AddApiMethodToRoleCheck("VM.remove_from_other_config", "instant");
+                markInstant->AddApiMethodToRoleCheck("VM.add_to_other_config", "instant");
                 markInstant->RunAsync(true);
             }
 

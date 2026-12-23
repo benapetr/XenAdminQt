@@ -1664,8 +1664,7 @@ bool ImportWizard::validateCurrentPage()
         if (this->m_importType == ImportType_XVA)
         {
             required << "vm.set_name_label"
-                     << "http/put_import"
-                     << "sr.scan";
+                     << "http/put_import";
             this->hasApiPermissions(required, &this->m_blockingRbacMissing);
 
             if (this->m_selectedHost && this->m_selectedHost->IsValid())

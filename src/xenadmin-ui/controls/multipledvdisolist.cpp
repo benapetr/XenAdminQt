@@ -440,6 +440,7 @@ void MultipleDvdIsoList::onLinkLabelEjectClicked()
         qWarning() << "MultipleDvdIsoList: Failed to eject CD/DVD:" << error;
         action->deleteLater();
     });
+    connect(action, &AsyncOperation::cancelled, action, &QObject::deleteLater);
     
     action->RunAsync();
 }

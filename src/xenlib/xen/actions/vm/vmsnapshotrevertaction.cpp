@@ -68,6 +68,10 @@ VMSnapshotRevertAction::VMSnapshotRevertAction(QSharedPointer<VM> snapshot, QObj
             }
         }
     }
+
+    // RBAC dependencies (matches C# VMSnapshotRevertAction). Restoring the power state is not checked: VM.revert
+    // needs a role that allows it anyway, and it is optional.
+    this->AddApiMethodToRoleCheck("VM.revert");
 }
 
 void VMSnapshotRevertAction::run()

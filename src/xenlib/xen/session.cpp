@@ -148,7 +148,8 @@ namespace XenAPI
         if (this->d->loggedIn && this->d->ownsSessionToken && !this->d->sessionId.isEmpty())
         {
             QByteArray requestData = this->buildLogoutRequest().toUtf8();
-            this->d->connection->SendRequest(requestData);
+            if (this->d->connection)
+                this->d->connection->SendRequest(requestData);
         }
 
         bool wasLoggedIn = this->d->loggedIn;
@@ -284,6 +285,15 @@ namespace XenAPI
                  << newSession->d->sessionId.left(16) << "...";
 
         return newSession;
+    }
+
+    void Session::AdoptLogin(const QString& sessionId, const QString& username, const QString& password, bool ownsToken)
+    {
+        this->d->sessionId = sessionId;
+        this->d->username = username;
+        this->d->password = password;
+        this->d->loggedIn = !sessionId.isEmpty();
+        this->d->ownsSessionToken = ownsToken;
     }
 
     QByteArray Session::SendApiRequest(const QString& jsonRequest)

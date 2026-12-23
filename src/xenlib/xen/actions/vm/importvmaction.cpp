@@ -67,7 +67,9 @@ ImportVmAction::ImportVmAction(XenConnection* connection, const QString& hostRef
     // RBAC dependencies (matches C# ImportVmAction)
     this->AddApiMethodToRoleCheck("vm.set_name_label");
     this->AddApiMethodToRoleCheck("http/put_import");
-    this->AddApiMethodToRoleCheck("sr.scan");
+    this->AddApiMethodToRoleCheck("network.destroy");
+    this->AddApiMethodToRoleCheck("VIF.create");
+    this->AddApiMethodToRoleCheck("VIF.destroy");
     if (!this->hostRef_.isEmpty())
         this->AddApiMethodToRoleCheck("vm.set_affinity");
 }

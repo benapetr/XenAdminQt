@@ -58,6 +58,10 @@ are omitted.
   hangs forever when one of them fails, and now reports the error. Reclaiming
   space on several SRs, repairing several SRs, and deleting folders failed at once
   and work now.
+- Tasks that your role does not allow no longer start and fail halfway. You are
+  told which roles may run them, and can log in as another user for that one task
+- Exporting to OVF/OVA and importing an XVA file no longer require a more
+  powerful role than the server does
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

@@ -49,6 +49,8 @@ SrScanAction::SrScanAction(XenConnection* connection,
       m_username(username),
       m_password(password)
 {
+    this->AddApiMethodToRoleCheck("SR.probe");
+    this->AddApiMethodToRoleCheck("SR.create");
 }
 
 void SrScanAction::run()

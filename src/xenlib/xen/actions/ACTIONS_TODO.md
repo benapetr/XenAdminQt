@@ -16,12 +16,11 @@ Some actions have no file of their own. Small related ones share a file (for exa
 
 ## Framework gaps
 
-- [ ] **Role checks before running.** Actions list the calls they need through
-  `AddApiMethodToRoleCheck()`, but nothing reads the list. `AsyncOperation` should check it
-  before `run()`, as C# `AsyncAction` does. `Role::SessionCanPerform()` already does the
-  check for a single call and is used by consoles and alerts.
-- [ ] **Role elevation.** There is no equivalent of C#'s prompt for another user's
-  credentials, or of running an action with an elevated session.
+- [ ] **Folders skip the role check.** Folder commands go through `FoldersManager` with the
+  connection's own session. All other actions list the calls they need through
+  `AddApiMethodToRoleCheck()`; `AsyncOperation` checks the list before `run()` and lets
+  the user log in as someone else (`RoleElevationDialog`), as C# `AsyncAction` does. List
+  only calls that the action makes, or users who are allowed to run it are asked too.
 - [ ] **Audit logging.** `auditLogSuccess()`, `auditLogCancelled()` and `auditLogFailure()`
   write plain `qDebug()`/`qWarning()` lines with the action title only.
 

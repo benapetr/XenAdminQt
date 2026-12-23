@@ -38,6 +38,7 @@
 #include <QtCore/QWaitCondition>
 #include <QtCore/QPointer>
 #include <QtCore/QTimer>
+#include <functional>
 #include <memory>
 
 namespace XenAPI
@@ -48,6 +49,7 @@ namespace XenAPI
 class XenObject;
 class XenConnection;
 class Pool;
+class Role;
 class Host;
 class VM;
 class SR;
@@ -68,6 +70,20 @@ class XENLIB_EXPORT AsyncOperation : public QObject
             Failed
         };
         Q_ENUM(OperationState)
+
+        //! The login of a user whose role allows what the connection's user may not do (C# SudoElevationResult)
+        struct ElevatedLogin
+        {
+            QString username;
+            QString password;
+            QString sessionId;
+        };
+
+        //! C# IXenAdminConfigProvider.ElevatedSessionDelegate: asks for a user with one of these roles. It runs on
+        //! the thread that runs the operation, and returns false if the user declined, which cancels the operation.
+        using ElevatedLoginHandler = std::function<bool(const QList<QSharedPointer<Role>>& allowedRoles, XenConnection* connection,
+                                                        const QString& title, ElevatedLogin& login)>;
+        static void SetElevatedLoginHandler(const ElevatedLoginHandler& handler);
 
         static int GetTotalActionsCount() { return AsyncOperation::totalActions; }
 
@@ -121,8 +137,15 @@ class XENLIB_EXPORT AsyncOperation : public QObject
         qint64 GetElapsedTime() const; // in milliseconds
 
         // RBAC (Role-Based Access Control) support
-        QStringList GetApiMethodsToRoleCheck() const;
+        //! The calls the operation makes, "Object.method". Before it runs, the roles of the connection's user are
+        //! checked against them, and if those are not enough, the user is asked for another login. An operation that
+        //! gets its session from the caller is not checked.
+        virtual QStringList GetApiMethodsToRoleCheck() const;
+        //! The operation runs with another login than the connection
+        bool IsElevated() const;
         void AddApiMethodToRoleCheck(const QString& method);
+        //! A call that only changes this key of a map (C# RbacMethodList.AddWithKey)
+        void AddApiMethodToRoleCheck(const QString& method, const QString& key);
 
         // Task management (for XenAPI tasks)
         QString GetRelatedTaskRef() const;
@@ -170,6 +193,9 @@ class XENLIB_EXPORT AsyncOperation : public QObject
         virtual void RunSync(XenAPI::Session* session = nullptr);
         virtual void Cancel();
 
+        //! Marks an operation that is never going to be started as cancelled, so that whoever waits for it hears about it
+        void Skip();
+
     signals:
         // State change signals
         void started();
@@ -190,6 +216,11 @@ class XENLIB_EXPORT AsyncOperation : public QObject
         //! False if run() can do without a session, because the operation was made without a connection
         virtual bool needsSession() const { return true; }
         virtual void onCancel()
+        {
+        }
+
+        //! The user did not log in as someone who may do this; run() is not called
+        virtual void onRefused()
         {
         }
 
@@ -250,6 +281,10 @@ class XENLIB_EXPORT AsyncOperation : public QObject
         // Worker thread management
         void runOnWorkerThread();
 
+        //! Sets the session to run with, unless there is one already. If that is not possible, or the user
+        //! is not allowed to run the operation, this ends it and returns false.
+        bool acquireSession();
+
         //! Shared with the thread that runs the operation, which may outlive the operation by a moment
         struct RunGuard
         {
@@ -296,6 +331,8 @@ class XENLIB_EXPORT AsyncOperation : public QObject
 
         // Session ownership
         bool m_ownsSession = false;
+        bool m_elevated = false;
+        QString m_runningSessionId; //!< Kept for Cancel(), which can't use the session itself
 
         const std::shared_ptr<RunGuard> m_runGuard = std::make_shared<RunGuard>();
 };

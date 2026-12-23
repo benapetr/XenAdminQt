@@ -110,6 +110,9 @@ class MultipleAction : public AsyncOperation
             return m_subOperationDescription;
         }
 
+        //! The calls of all members, as they run with the group's session
+        QStringList GetApiMethodsToRoleCheck() const override;
+
     signals:
         /**
          * @brief Emitted when sub-operation details change
@@ -140,6 +143,7 @@ class MultipleAction : public AsyncOperation
          * @brief Cancel operation implementation
          */
         void onCancel() override;
+        void onRefused() override;
 
         /**
          * @brief Called when operation completes

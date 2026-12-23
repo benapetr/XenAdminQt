@@ -43,6 +43,7 @@ RotatePoolSecretAction::RotatePoolSecretAction(QSharedPointer<Pool> pool, QObjec
     {
         throw std::invalid_argument("Invalid pool object");
     }
+    this->AddApiMethodToRoleCheck("pool.rotate_secret");
 }
 
 void RotatePoolSecretAction::run()

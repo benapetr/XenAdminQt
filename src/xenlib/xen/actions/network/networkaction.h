@@ -108,6 +108,8 @@ class XENLIB_EXPORT NetworkAction : public AsyncOperation
         };
 
         void destroyPIFs();
+        //! What destroyPIFs() calls
+        void addPifMethodsToRoleCheck();
         void createVLAN(const QString& networkRef);
 
         QSharedPointer<Network> m_network;

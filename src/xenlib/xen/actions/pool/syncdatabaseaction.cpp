@@ -37,6 +37,7 @@ SyncDatabaseAction::SyncDatabaseAction(QSharedPointer<Pool> pool, QObject* paren
     if (!this->m_pool || !this->m_pool->IsValid())
         qWarning() << "SyncDatabaseAction: Invalid pool object";
     this->m_connection = this->m_pool->GetConnection();
+    this->AddApiMethodToRoleCheck("pool.sync_database");
 }
 
 void SyncDatabaseAction::run()

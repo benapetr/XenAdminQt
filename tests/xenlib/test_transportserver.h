@@ -15,6 +15,7 @@
 #include <QTcpServer>
 #include <QThread>
 #include <QVector>
+#include <functional>
 
 // Local TLS peer for transport tests. It counts received requests, so an
 // accidental replay of a mutation is observable without a real XAPI server.
@@ -43,9 +44,15 @@ public:
 
     ~TransportTestServer() override
     {
-        this->requestInterruption();
+        this->m_stop.storeRelease(1);
         this->wait();
     }
+
+    //! Who logs in is not a superuser, but has these permissions. To be called before startListening().
+    void setPermissions(const QStringList& permissions) { this->m_permissions = QJsonArray::fromStringList(permissions); }
+
+    //! Leave connections open after an answer, like a real server. To be called before startListening().
+    void setKeepAlive() { this->m_keepAlive = true; }
 
     int startListening()
     {
@@ -66,151 +73,169 @@ public:
 protected:
     void run() override
     {
+        // Each connection has a thread of its own: some operations open several at once, and the
+        // ones that are idle must not keep the others from being answered
         class Listener : public QTcpServer
         {
         public:
-            QSslCertificate certificate;
-            QSslKey key;
+            std::function<void(qintptr)> serve;
+            QList<QThread*> threads;
         protected:
             void incomingConnection(qintptr descriptor) override
             {
-                auto* socket = new QSslSocket(this);
-                socket->setLocalCertificate(this->certificate);
-                socket->setPrivateKey(this->key);
-                socket->setPeerVerifyMode(QSslSocket::VerifyNone);
-                if (!socket->setSocketDescriptor(descriptor))
-                {
-                    delete socket;
-                    return;
-                }
-                socket->startServerEncryption();
-                this->addPendingConnection(socket);
+                const std::function<void(qintptr)> work = this->serve;
+                this->threads.append(QThread::create([work, descriptor]() { work(descriptor); }));
+                this->threads.last()->start();
             }
         } server;
-        server.certificate = this->m_certificate;
-        server.key = this->m_key;
+        server.serve = [this](qintptr descriptor) { this->serve(descriptor); };
         if (server.listen(QHostAddress::LocalHost, 0))
             this->m_port.storeRelease(server.serverPort());
         this->m_ready.release();
 
-        while (server.isListening() && !this->isInterruptionRequested())
-        {
-            if (!server.hasPendingConnections() && !server.waitForNewConnection(100))
-                continue;
-            auto* socket = qobject_cast<QSslSocket*>(server.nextPendingConnection());
-            if (!socket)
-                continue;
-            this->m_connections.fetchAndAddOrdered(1);
-            if (!socket->isEncrypted() && !socket->waitForEncrypted(2000))
-            {
-                delete socket;
-                continue;
-            }
-            QByteArray input;
-            while (!this->isInterruptionRequested() && socket->state() == QAbstractSocket::ConnectedState)
-            {
-                if (socket->bytesAvailable() == 0 && !socket->waitForReadyRead(100))
-                    continue;
-                input += socket->readAll();
-                const int end = input.indexOf("\r\n\r\n");
-                if (end < 0)
-                    continue;
-                int length = 0;
-                for (const QByteArray& line : input.left(end).split('\n'))
-                {
-                    if (line.toLower().startsWith("content-length:"))
-                        length = line.mid(line.indexOf(':') + 1).trimmed().toInt();
-                }
-                if (input.size() < end + 4 + length)
-                    continue;
-                const QJsonObject request = QJsonDocument::fromJson(input.mid(end + 4, length)).object();
-                input.remove(0, end + 4 + length);
-                {
-                    QMutexLocker locker(&this->m_recordsMutex);
-                    this->m_records.append(request);
-                }
-                static const QStringList loginDetails{"pool.get_all_records", "session.get_is_local_superuser",
-                    "session.get_subject", "session.get_auth_user_sid", "session.get_rbac_permissions"};
-                Reply reply = Close;
-                if (!loginDetails.contains(request.value("method").toString()))
-                    reply = this->m_replies.value(this->m_requests.fetchAndAddOrdered(1), Close);
-                QByteArray body = QJsonDocument(QJsonObject{{"jsonrpc", "2.0"}, {"id", request.value("id")},
-                                                           {"result", QJsonValue(QJsonValue::Null)}}).toJson(QJsonDocument::Compact);
-                if (reply == Malformed)
-                    body = "not JSON";
-                if (reply == Login)
-                    body = QJsonDocument(QJsonObject{{"jsonrpc", "2.0"}, {"id", request.value("id")},
-                        {"result", "OpaqueRef:test-session"}}).toJson(QJsonDocument::Compact);
-                if (reply == DiskDevices || reply == EmptyDevices || reply == BootDevice ||
-                    reply == CreatedVDI || reply == CreatedVBD || reply == RunningVM || reply == PlugAllowed)
-                {
-                    QJsonValue result;
-                    if (reply == DiskDevices)
-                        result = QJsonArray{"1", "2", "4"};
-                    else if (reply == EmptyDevices)
-                        result = QJsonArray();
-                    else if (reply == BootDevice)
-                        result = QJsonArray{"0", "1", "4"};
-                    else if (reply == CreatedVDI)
-                        result = QString("OpaqueRef:new-vdi");
-                    else if (reply == CreatedVBD)
-                        result = QString("OpaqueRef:new-vbd");
-                    else if (reply == PlugAllowed)
-                        result = QJsonArray{"plug"};
-                    else
-                        result = QJsonObject{{"power_state", "Running"}};
-                    body = QJsonDocument(QJsonObject{{"jsonrpc", "2.0"}, {"id", request.value("id")},
-                        {"result", result}}).toJson(QJsonDocument::Compact);
-                }
-                if (reply == AgilityFailure)
-                    body = QJsonDocument(QJsonObject{{"jsonrpc", "2.0"}, {"id", request.value("id")},
-                        {"error", QJsonObject{{"code", 1}, {"message", "HA_CONSTRAINT_VIOLATION_SR_NOT_SHARED"},
-                                             {"data", QJsonArray{"OpaqueRef:test-sr"}}}}}).toJson(QJsonDocument::Compact);
-                if (reply == PermissionFailure)
-                    body = QJsonDocument(QJsonObject{{"jsonrpc", "2.0"}, {"id", request.value("id")},
-                        {"error", QJsonObject{{"code", 1}, {"message", "RBAC_PERMISSION_DENIED"},
-                                             {"data", QJsonArray{"VM.assert_agile", "Permission denied"}}}}}).toJson(QJsonDocument::Compact);
-                if (reply == ApiFailure)
-                    body = QJsonDocument(QJsonObject{{"jsonrpc", "2.0"}, {"id", request.value("id")},
-                        {"error", QJsonObject{{"code", 1}, {"message", "HOST_NOT_ENOUGH_FREE_MEMORY"},
-                                             {"data", QJsonArray{"1024", "512"}}}}}).toJson(QJsonDocument::Compact);
+        while (server.isListening() && !this->m_stop.loadAcquire())
+            server.waitForNewConnection(100);
 
-                QByteArray response = reply == HttpError ? "HTTP/1.1 503 Unavailable\r\n" : "HTTP/1.1 200 OK\r\n";
-                response += (reply == PeerClose || reply == ApiFailure) ? "Connection: keep-alive\r\n" : "Connection: close\r\n";
-                if (reply == Chunked)
-                {
-                    response += "Transfer-Encoding: chunked\r\n\r\n";
-                    response += QByteArray::number(body.size(), 16) + "\r\n" + body + "\r\n0\r\n\r\n";
-                } else
-                {
-                    response += "Content-Length: " + QByteArray::number(body.size() + (reply == Truncated ? 20 : 0));
-                    response += "\r\n\r\n" + body;
-                }
-                socket->write(response);
-                while (socket->bytesToWrite() > 0 || socket->encryptedBytesToWrite() > 0)
-                {
-                    if (!socket->waitForBytesWritten(2000))
-                        break;
-                }
-                if (reply != ApiFailure)
-                {
-                    socket->disconnectFromHost();
-                    if (socket->state() != QAbstractSocket::UnconnectedState)
-                        socket->waitForDisconnected(2000);
-                    break;
-                }
-            }
-            delete socket;
+        this->m_stop.storeRelease(1);
+        for (QThread* thread : std::as_const(server.threads))
+        {
+            thread->wait();
+            delete thread;
         }
     }
 
 private:
+    void serve(qintptr descriptor)
+    {
+        QSslSocket socket;
+        socket.setLocalCertificate(this->m_certificate);
+        socket.setPrivateKey(this->m_key);
+        socket.setPeerVerifyMode(QSslSocket::VerifyNone);
+        if (!socket.setSocketDescriptor(descriptor))
+            return;
+        this->m_connections.fetchAndAddOrdered(1);
+        socket.startServerEncryption();
+        if (!socket.isEncrypted() && !socket.waitForEncrypted(2000))
+            return;
+
+        QByteArray input;
+        while (!this->m_stop.loadAcquire() && socket.state() == QAbstractSocket::ConnectedState)
+        {
+            if (socket.bytesAvailable() == 0 && !socket.waitForReadyRead(100))
+                continue;
+            input += socket.readAll();
+            const int end = input.indexOf("\r\n\r\n");
+            if (end < 0)
+                continue;
+            int length = 0;
+            for (const QByteArray& line : input.left(end).split('\n'))
+            {
+                if (line.toLower().startsWith("content-length:"))
+                    length = line.mid(line.indexOf(':') + 1).trimmed().toInt();
+            }
+            if (input.size() < end + 4 + length)
+                continue;
+            const QJsonObject request = QJsonDocument::fromJson(input.mid(end + 4, length)).object();
+            input.remove(0, end + 4 + length);
+            {
+                QMutexLocker locker(&this->m_recordsMutex);
+                this->m_records.append(request);
+            }
+            static const QStringList loginDetails{"pool.get_all_records", "session.get_is_local_superuser",
+                "session.get_subject", "session.get_auth_user_sid", "session.get_rbac_permissions"};
+            Reply reply = Close;
+            if (!loginDetails.contains(request.value("method").toString()))
+                reply = this->m_replies.value(this->m_requests.fetchAndAddOrdered(1), Close);
+            QByteArray body = QJsonDocument(QJsonObject{{"jsonrpc", "2.0"}, {"id", request.value("id")},
+                                                       {"result", QJsonValue(QJsonValue::Null)}}).toJson(QJsonDocument::Compact);
+            if (!this->m_permissions.isEmpty() && loginDetails.contains(request.value("method").toString()))
+            {
+                const QString method = request.value("method").toString();
+                QJsonValue result = QString("OpaqueRef:NULL");
+                if (method == "session.get_is_local_superuser")
+                    result = false;
+                else if (method == "session.get_rbac_permissions")
+                    result = this->m_permissions;
+                else if (method == "pool.get_all_records")
+                    result = QJsonObject();
+                body = QJsonDocument(QJsonObject{{"jsonrpc", "2.0"}, {"id", request.value("id")},
+                    {"result", result}}).toJson(QJsonDocument::Compact);
+            }
+            if (reply == Malformed)
+                body = "not JSON";
+            if (reply == Login)
+                body = QJsonDocument(QJsonObject{{"jsonrpc", "2.0"}, {"id", request.value("id")},
+                    {"result", "OpaqueRef:test-session"}}).toJson(QJsonDocument::Compact);
+            if (reply == DiskDevices || reply == EmptyDevices || reply == BootDevice ||
+                reply == CreatedVDI || reply == CreatedVBD || reply == RunningVM || reply == PlugAllowed)
+            {
+                QJsonValue result;
+                if (reply == DiskDevices)
+                    result = QJsonArray{"1", "2", "4"};
+                else if (reply == EmptyDevices)
+                    result = QJsonArray();
+                else if (reply == BootDevice)
+                    result = QJsonArray{"0", "1", "4"};
+                else if (reply == CreatedVDI)
+                    result = QString("OpaqueRef:new-vdi");
+                else if (reply == CreatedVBD)
+                    result = QString("OpaqueRef:new-vbd");
+                else if (reply == PlugAllowed)
+                    result = QJsonArray{"plug"};
+                else
+                    result = QJsonObject{{"power_state", "Running"}};
+                body = QJsonDocument(QJsonObject{{"jsonrpc", "2.0"}, {"id", request.value("id")},
+                    {"result", result}}).toJson(QJsonDocument::Compact);
+            }
+            if (reply == AgilityFailure)
+                body = QJsonDocument(QJsonObject{{"jsonrpc", "2.0"}, {"id", request.value("id")},
+                    {"error", QJsonObject{{"code", 1}, {"message", "HA_CONSTRAINT_VIOLATION_SR_NOT_SHARED"},
+                                         {"data", QJsonArray{"OpaqueRef:test-sr"}}}}}).toJson(QJsonDocument::Compact);
+            if (reply == PermissionFailure)
+                body = QJsonDocument(QJsonObject{{"jsonrpc", "2.0"}, {"id", request.value("id")},
+                    {"error", QJsonObject{{"code", 1}, {"message", "RBAC_PERMISSION_DENIED"},
+                                         {"data", QJsonArray{"VM.assert_agile", "Permission denied"}}}}}).toJson(QJsonDocument::Compact);
+            if (reply == ApiFailure)
+                body = QJsonDocument(QJsonObject{{"jsonrpc", "2.0"}, {"id", request.value("id")},
+                    {"error", QJsonObject{{"code", 1}, {"message", "HOST_NOT_ENOUGH_FREE_MEMORY"},
+                                         {"data", QJsonArray{"1024", "512"}}}}}).toJson(QJsonDocument::Compact);
+
+            QByteArray response = reply == HttpError ? "HTTP/1.1 503 Unavailable\r\n" : "HTTP/1.1 200 OK\r\n";
+            response += (reply == PeerClose || reply == ApiFailure || this->m_keepAlive) ? "Connection: keep-alive\r\n" : "Connection: close\r\n";
+            if (reply == Chunked)
+            {
+                response += "Transfer-Encoding: chunked\r\n\r\n";
+                response += QByteArray::number(body.size(), 16) + "\r\n" + body + "\r\n0\r\n\r\n";
+            } else
+            {
+                response += "Content-Length: " + QByteArray::number(body.size() + (reply == Truncated ? 20 : 0));
+                response += "\r\n\r\n" + body;
+            }
+            socket.write(response);
+            while (socket.bytesToWrite() > 0 || socket.encryptedBytesToWrite() > 0)
+            {
+                if (!socket.waitForBytesWritten(2000))
+                    break;
+            }
+            if (reply != ApiFailure && !this->m_keepAlive)
+            {
+                socket.disconnectFromHost();
+                if (socket.state() != QAbstractSocket::UnconnectedState)
+                    socket.waitForDisconnected(2000);
+                break;
+            }
+        }
+    }
+
     QVector<Reply> m_replies;
+    QJsonArray m_permissions;
+    bool m_keepAlive = false;
     QSslCertificate m_certificate;
     QSslKey m_key;
     QSemaphore m_ready;
     mutable QMutex m_recordsMutex;
     QList<QJsonObject> m_records;
+    QAtomicInt m_stop = 0;
     QAtomicInt m_port = 0;
     QAtomicInt m_requests = 0;
     QAtomicInt m_connections = 0;

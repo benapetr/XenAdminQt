@@ -71,7 +71,7 @@ SrProbeAction::SrProbeAction(XenConnection* connection,
     }
 
     this->SetDescription(QString("Scanning %1 storage on %2").arg(srType).arg(target));
-
+    this->AddApiMethodToRoleCheck(srType == "gfs2" ? "SR.probe_ext" : "SR.probe");
 }
 
 void SrProbeAction::run()

@@ -237,6 +237,7 @@ void ResetCertificateCommand::Run()
             self->SetDescription(QObject::tr("Server certificate reset."));
         });
     operation->SetHost(host);
+    operation->AddApiMethodToRoleCheck("host.reset_server_certificate");
 
     ActionProgressDialog progress(operation, MainWindow::instance());
     progress.setShowCancel(false);

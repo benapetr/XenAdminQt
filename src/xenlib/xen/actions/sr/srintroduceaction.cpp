@@ -56,6 +56,10 @@ SrIntroduceAction::SrIntroduceAction(XenConnection* connection,
       ,
       m_deviceConfig(deviceConfig)
 {
+    this->AddApiMethodToRoleCheck("SR.introduce");
+    this->AddApiMethodToRoleCheck("SR.forget");
+    this->AddApiMethodToRoleCheck("PBD.create");
+    this->AddApiMethodToRoleCheck("PBD.plug");
 }
 
 void SrIntroduceAction::run()

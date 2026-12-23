@@ -42,6 +42,7 @@ CreateCdDriveAction::CreateCdDriveAction(QSharedPointer<VM> vm, QObject* parent)
                      parent)
     , vm_(vm)
 {
+    this->AddApiMethodToRoleCheck("VBD.create");
 }
 
 void CreateCdDriveAction::run()

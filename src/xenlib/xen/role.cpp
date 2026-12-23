@@ -30,6 +30,8 @@
 #include "session.h"
 #include "friendlynames.h"
 #include "../xencache.h"
+#include <QDebug>
+#include <QSet>
 
 Role::Role(XenConnection* connection, const QString& opaqueRef, QObject* parent)  : XenObject(connection, opaqueRef, parent)
 {
@@ -71,30 +73,120 @@ bool Role::IsAssignable() const
     return !this->IsInternal() && !this->SubroleRefs().isEmpty();
 }
 
+namespace
+{
+    const QString KeySplitter = QStringLiteral("/key:");
+
+    //! C# RbacMethod: the server's names are in lower case and have no asynchronous variants
+    QString normalizedMethod(const QString& method)
+    {
+        QString name = method.toLower();
+        if (name.startsWith(QLatin1String("async.")))
+            name.remove(0, 6);
+        const int key = name.indexOf(KeySplitter);
+        return name.left(key).remove(QStringLiteral("async_")) + (key < 0 ? QString() : name.mid(key));
+    }
+
+    bool matchesKey(const QString& permission, const QString& methodWithKey)
+    {
+        if (permission.endsWith('*')) // e.g. vm.add_to_other_config/key:xencenter.customfields.*
+            return methodWithKey.startsWith(permission.left(permission.size() - 1));
+        return permission == methodWithKey;
+    }
+}
+
+QString Role::MethodWithKey(const QString& method, const QString& key)
+{
+    return method + KeySplitter + key;
+}
+
+QString Role::FriendlyList(const QList<QSharedPointer<Role>>& roles)
+{
+    QStringList names;
+    for (const QSharedPointer<Role>& role : roles)
+    {
+        if (!role->IsInternal())
+            names.append(role->FriendlyName());
+    }
+    return names.join(QStringLiteral(", "));
+}
+
 QList<QSharedPointer<Role>> Role::ValidRoles(XenConnection* connection, const QString& method)
 {
-    QList<QSharedPointer<Role>> roles;
-    XenCache* cache = connection ? connection->GetCache() : nullptr;
-    if (!cache)
-        return roles;
+    return ValidRoles(connection, QStringList(method));
+}
 
+QList<QSharedPointer<Role>> Role::ValidRoles(XenConnection* connection, const QStringList& methods)
+{
+    QList<QSharedPointer<Role>> validRoles;
+    XenCache* cache = connection ? connection->GetCache() : nullptr;
+    if (!cache || methods.isEmpty())
+        return validRoles;
+
+    QStringList normalized;
+    QSet<QString> wanted;
+    for (const QString& method : methods)
+    {
+        const QString name = normalizedMethod(method);
+        normalized.append(name);
+        wanted.insert(name.section(KeySplitter, 0, 0));
+    }
+
+    // The permissions of each parent role, only those about the wanted calls
+    QList<QSharedPointer<Role>> roles;
+    QList<QSet<QString>> granted;
+    QSet<QString> known;
     for (const QSharedPointer<XenObject>& object : cache->GetAll(XenObjectType::Role))
     {
         QSharedPointer<Role> role = qSharedPointerDynamicCast<Role>(object);
-        if (!role)
+        const QStringList subroles = role ? role->SubroleRefs() : QStringList();
+        if (subroles.isEmpty())
             continue;
-        for (const QString& subroleRef : role->SubroleRefs())
+        QSet<QString> permissions;
+        for (const QString& subroleRef : subroles)
         {
             // C# Role.CanPerform: the subrole's name is the call
-            const QString subrole = cache->ResolveObjectData(XenObjectType::Role, subroleRef).value("name_label").toString();
-            if (subrole.compare(method, Qt::CaseInsensitive) == 0)
+            const QString name = cache->ResolveObjectData(XenObjectType::Role, subroleRef).value("name_label").toString().toLower();
+            if (wanted.contains(name.section(KeySplitter, 0, 0)))
+                permissions.insert(name);
+        }
+        roles.append(role);
+        granted.append(permissions);
+        known.unite(permissions);
+    }
+
+    bool first = true;
+    for (const QString& method : normalized)
+    {
+        // As the server does (rbac.ml): a key that has a permission of its own needs that one, other keys the call's
+        QString permission = method.section(KeySplitter, 0, 0);
+        if (method.contains(KeySplitter))
+        {
+            for (const QString& name : known)
             {
-                roles.append(role);
-                break;
+                if (name.contains(KeySplitter) && matchesKey(name, method))
+                {
+                    permission = name;
+                    break;
+                }
             }
         }
+        if (!known.contains(permission))
+        {
+            qDebug() << "Role: no role is known to allow" << method;
+            continue;
+        }
+
+        QList<QSharedPointer<Role>> able;
+        for (int i = 0; i < roles.size(); ++i)
+        {
+            if (granted.at(i).contains(permission) && (first || validRoles.contains(roles.at(i))))
+                able.append(roles.at(i));
+        }
+        validRoles = able;
+        first = false;
     }
-    return roles;
+    return validRoles;
 }
 
 QList<QSharedPointer<Role>> Role::SessionRoles(XenConnection* connection)
@@ -117,21 +209,26 @@ QList<QSharedPointer<Role>> Role::SessionRoles(XenConnection* connection)
 
 bool Role::SessionCanPerform(XenConnection* connection, const QString& method)
 {
+    return SessionCanPerform(connection, QStringList(method));
+}
+
+bool Role::SessionCanPerform(XenConnection* connection, const QStringList& methods, QList<QSharedPointer<Role>>* allowedRoles)
+{
     XenAPI::Session* session = connection ? connection->GetSession() : nullptr;
-    if (!session || session->IsLocalSuperuser())
+    if (!session || session->IsLocalSuperuser() || methods.isEmpty())
         return true;
 
-    const QList<QSharedPointer<Role>> valid = ValidRoles(connection, method);
+    const QList<QSharedPointer<Role>> valid = ValidRoles(connection, methods);
+    if (allowedRoles)
+        *allowedRoles = valid;
     if (valid.isEmpty())
         return true;
 
-    for (const QSharedPointer<Role>& role : SessionRoles(connection))
+    const QStringList permissions = session->GetPermissions();
+    for (const QSharedPointer<Role>& role : valid)
     {
-        for (const QSharedPointer<Role>& allowed : valid)
-        {
-            if (allowed->OpaqueRef() == role->OpaqueRef())
-                return true;
-        }
+        if (permissions.contains(role->GetName(), Qt::CaseInsensitive))
+            return true;
     }
     return false;
 }

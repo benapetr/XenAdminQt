@@ -45,6 +45,7 @@ SrTrimAction::SrTrimAction(XenConnection* connection,
       m_sr(sr)
 {
     this->setAppliesToFromObject(sr);
+    this->AddApiMethodToRoleCheck("Host.call_plugin");
 }
 
 void SrTrimAction::run()

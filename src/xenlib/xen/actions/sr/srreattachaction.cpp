@@ -51,6 +51,12 @@ SrReattachAction::SrReattachAction(QSharedPointer<SR> sr,
     {
         this->setAppliesToFromObject(sr);
     }
+
+    // RBAC dependencies (matches C# SrReattachAction)
+    this->AddApiMethodToRoleCheck("SR.set_name_label");
+    this->AddApiMethodToRoleCheck("SR.set_name_description");
+    this->AddApiMethodToRoleCheck("PBD.create");
+    this->AddApiMethodToRoleCheck("PBD.plug");
 }
 
 void SrReattachAction::run()
