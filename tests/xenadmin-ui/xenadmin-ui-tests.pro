@@ -7,6 +7,7 @@ TARGET = xenadmin-ui-tests
 SOURCES += \
     test_main.cpp \
     ../../src/xenadmin-ui/iconmanager.cpp \
+    ../../src/xenadmin-ui/titlebar.cpp \
     ../../src/xenadmin-ui/controls/dropdownbutton.cpp \
     ../../src/xenadmin-ui/controls/xensearch/queryelement.cpp \
     ../../src/xenadmin-ui/controls/xensearch/querytype.cpp \
@@ -43,6 +44,7 @@ SOURCES += \
 # Search editor widgets (moc)
 HEADERS += \
     ../../src/xenadmin-ui/iconmanager.h \
+    ../../src/xenadmin-ui/titlebar.h \
     ../../src/xenadmin-ui/controls/dropdownbutton.h \
     ../../src/xenadmin-ui/controls/xensearch/queryelement.h \
     ../../src/xenadmin-ui/controls/xensearch/querytype.h \

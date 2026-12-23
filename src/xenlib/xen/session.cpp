@@ -35,6 +35,7 @@
 #include "xenapi/xenapi_Session.h"
 #include "xenapi/xenapi_Role.h"
 #include "xenapi/xenapi_Helper.h"
+#include <QPointer>
 #include <QtNetwork/QNetworkReply>
 #include <QtCore/QByteArray>
 #include <QtCore/QDebug>
@@ -50,6 +51,7 @@ namespace XenAPI
     {
         public:
             XenConnection* connection = nullptr;
+            QPointer<XenConnection> originalConnection; // Of a duplicate; its own has no cache to look roles up in
             bool loggedIn = false;
             QString sessionId;
             QString username;
@@ -283,6 +285,14 @@ namespace XenAPI
         newSession->d->username = originalSession->d->username;
         newSession->d->password = originalSession->d->password;
         newSession->d->apiVersion = originalSession->d->apiVersion;
+        // The same user, with the same roles
+        newSession->d->originalConnection = originalSession->d->originalConnection ? originalSession->d->originalConnection : QPointer<XenConnection>(originalConn);
+        newSession->d->isLocalSuperuser = originalSession->d->isLocalSuperuser;
+        newSession->d->sessionSubject = originalSession->d->sessionSubject;
+        newSession->d->userSid = originalSession->d->userSid;
+        newSession->d->userDisplayName = originalSession->d->userDisplayName;
+        newSession->d->userLoginName = originalSession->d->userLoginName;
+        newSession->d->permissions = originalSession->d->permissions;
 
         qDebug() << "XenSession::duplicateSession: Duplicate session created with ID"
                  << newSession->d->sessionId.left(16) << "...";
@@ -297,6 +307,13 @@ namespace XenAPI
         this->d->password = password;
         this->d->loggedIn = !sessionId.isEmpty();
         this->d->ownsSessionToken = ownsToken;
+        // What is known is about somebody else
+        this->d->isLocalSuperuser = false;
+        this->d->sessionSubject.clear();
+        this->d->userSid.clear();
+        this->d->userDisplayName.clear();
+        this->d->userLoginName.clear();
+        this->d->permissions.clear();
     }
 
     QByteArray Session::SendApiRequest(const QString& jsonRequest)
@@ -309,7 +326,14 @@ namespace XenAPI
             throw std::runtime_error("API transport returned no response");
         // Validate before returning to bindings, including those for void methods.
         // Previously an empty/invalid reply could silently count as success.
-        Xen::JsonRpcClient::parseJsonRpcResponseOrThrow(response);
+        try
+        {
+            Xen::JsonRpcClient::parseJsonRpcResponseOrThrow(response);
+        } catch (Failure& failure)
+        {
+            Failure::ParseRBACFailure(failure, this->d->originalConnection ? this->d->originalConnection.data() : this->d->connection, this);
+            throw;
+        }
         return response;
     }
 

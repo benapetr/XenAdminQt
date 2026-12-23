@@ -51,6 +51,7 @@
 #include "xenlib/xen/session.h"
 #include "dialogs/roleselectiondialog.h"
 #include "dialogs/rbacwarningpage.h"
+#include "titlebar.h"
 #include "../xenlib/test_transportserver.h"
 #include <QScopeGuard>
 #include <QWizard>
@@ -1188,6 +1189,26 @@ private slots:
         cache->Update(XenObjectType::Role, "OpaqueRef:vm-operator", QVariantMap{{"name_label", "vm-operator"}, {"subroles", QVariantList{"OpaqueRef:vm.start"}}});
         emit connection.CachePopulated();
         QVERIFY(!page->isComplete());
+
+        // The title bar tells who is logged in to the server it is about
+        QTRY_VERIFY(connection.IsConnected());
+        TitleBar title;
+        const QLabel* loggedIn = title.findChild<QLabel*>("loggedInLabel");
+        QVERIFY(loggedIn && loggedIn->isHidden());
+        title.SetTitle("vm", QIcon(), &connection);
+        QCOMPARE(loggedIn->text(), QString("Logged in as: test (VM Operator)"));
+        QVERIFY(!loggedIn->isHidden());
+        connection.SetSession(nullptr);
+        emit connection.ConnectionStateChanged();
+        QVERIFY(loggedIn->isHidden());
+        connection.SetSession(&session);
+        emit connection.ConnectionStateChanged();
+        QVERIFY(!loggedIn->isHidden());
+        title.SetTitle("Alerts");
+        QVERIFY(loggedIn->isHidden());
+        title.SetTitle("vm", QIcon(), &connection);
+        title.Clear();
+        QVERIFY(loggedIn->isHidden());
     }
 };
 

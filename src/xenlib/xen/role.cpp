@@ -190,11 +190,12 @@ QList<QSharedPointer<Role>> Role::ValidRoles(XenConnection* connection, const QS
     return validRoles;
 }
 
-QList<QSharedPointer<Role>> Role::SessionRoles(XenConnection* connection)
+QList<QSharedPointer<Role>> Role::SessionRoles(XenConnection* connection, const XenAPI::Session* session)
 {
     QList<QSharedPointer<Role>> roles;
     XenCache* cache = connection ? connection->GetCache() : nullptr;
-    XenAPI::Session* session = connection ? connection->GetSession() : nullptr;
+    if (!session && connection)
+        session = connection->GetSession();
     if (!cache || !session)
         return roles;
 
@@ -214,13 +215,14 @@ bool Role::ConnectionRequiresRbac(XenConnection* connection)
     return session && session->IsLoggedIn() && !session->IsLocalSuperuser();
 }
 
-QString Role::SessionRoleDescription(XenConnection* connection)
+QString Role::SessionRoleDescription(XenConnection* connection, const XenAPI::Session* session)
 {
-    const XenAPI::Session* session = connection ? connection->GetSession() : nullptr;
+    if (!session && connection)
+        session = connection->GetSession();
     if (session && session->IsLocalSuperuser())
         return session->UserFriendlyName();
 
-    QList<QSharedPointer<Role>> roles = SessionRoles(connection);
+    QList<QSharedPointer<Role>> roles = SessionRoles(connection, session);
     std::sort(roles.begin(), roles.end(), [](const QSharedPointer<Role>& a, const QSharedPointer<Role>& b) { return a->Rank() > b->Rank(); });
     return FriendlyList(roles);
 }

@@ -26,6 +26,9 @@
  */
 
 #include "titlebar.h"
+#include "xenlib/xen/network/connection.h"
+#include "xenlib/xen/role.h"
+#include "xenlib/xen/session.h"
 #include <QLabel>
 #include <QHBoxLayout>
 #include <QPainter>
@@ -67,11 +70,53 @@ TitleBar::TitleBar(QWidget* parent) : QWidget(parent)
     this->m_filtersLabel->hide();
     this->m_layout->addWidget(this->m_filtersLabel);
 
+    // C# LoggedInLabel
+    this->m_loggedInLabel = new QLabel(this);
+    this->m_loggedInLabel->setObjectName("loggedInLabel");
+    this->m_loggedInLabel->setTextFormat(Qt::PlainText);
+    this->m_loggedInLabel->setStyleSheet("color: white;");
+    this->m_loggedInLabel->hide();
+    this->m_layout->addWidget(this->m_loggedInLabel);
+
     this->setLayout(this->m_layout);
 }
 
-void TitleBar::SetTitle(const QString& text, const QIcon& icon)
+void TitleBar::setConnection(XenConnection* connection)
 {
+    if (connection != this->m_connection)
+    {
+        if (this->m_connection)
+            disconnect(this->m_connection, nullptr, this, nullptr);
+        this->m_connection = connection;
+        if (connection)
+        {
+            // Who is logged in is known when it connects, their role when the cache is there
+            connect(connection, &XenConnection::ConnectionStateChanged, this, &TitleBar::updateLoggedInLabel);
+            connect(connection, &XenConnection::CachePopulated, this, &TitleBar::updateLoggedInLabel);
+        }
+    }
+    this->updateLoggedInLabel();
+}
+
+void TitleBar::updateLoggedInLabel()
+{
+    XenConnection* connection = this->m_connection;
+    const XenAPI::Session* session = connection && connection->IsConnected() ? connection->GetSession() : nullptr;
+    QString text;
+    if (session && session->IsLoggedIn())
+    {
+        // Without the role until the cache has it
+        text = Role::ConnectionRequiresRbac(connection) && !Role::SessionRoles(connection).isEmpty()
+            ? tr("Logged in as: %1 (%2)").arg(session->UserFriendlyName(), Role::SessionHighestRole(connection))
+            : tr("Logged in as: %1").arg(session->UserFriendlyName());
+    }
+    this->m_loggedInLabel->setText(text);
+    this->m_loggedInLabel->setVisible(!text.isEmpty());
+}
+
+void TitleBar::SetTitle(const QString& text, const QIcon& icon, XenConnection* connection)
+{
+    this->setConnection(connection);
     this->m_text = text;
     this->m_icon = icon;
 
@@ -117,6 +162,7 @@ void TitleBar::SetFiltersText(const QString& text)
 
 void TitleBar::Clear()
 {
+    this->setConnection(nullptr);
     this->m_text.clear();
     this->m_icon = QIcon();
     this->m_textLabel->clear();

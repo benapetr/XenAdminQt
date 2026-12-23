@@ -31,11 +31,14 @@
 #include <QWidget>
 #include <QString>
 #include <QIcon>
+#include <QPointer>
 
 QT_BEGIN_NAMESPACE
 class QLabel;
 class QHBoxLayout;
 QT_END_NAMESPACE
+
+class XenConnection;
 
 /**
  * @brief TitleBar widget that displays object icon and name/location
@@ -51,8 +54,9 @@ class TitleBar : public QWidget
     public:
         explicit TitleBar(QWidget* parent = nullptr);
 
-        // Set the title information
-        void SetTitle(const QString& text, const QIcon& icon = QIcon());
+        //! Set the title information
+        //! \param connection Shows who is logged in to this server, if it is clear which one the title is about
+        void SetTitle(const QString& text, const QIcon& icon = QIcon(), XenConnection* connection = nullptr);
         void SetIcon(const QIcon& icon);
         void SetText(const QString& text);
 
@@ -70,6 +74,11 @@ class TitleBar : public QWidget
         void paintEvent(QPaintEvent* event) override;
 
     private:
+        void setConnection(XenConnection* connection);
+        void updateLoggedInLabel();
+
+        QPointer<XenConnection> m_connection;
+        QLabel* m_loggedInLabel;
         QLabel* m_iconLabel;
         QLabel* m_textLabel;
         QLabel* m_filtersLabel;

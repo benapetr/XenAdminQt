@@ -87,6 +87,7 @@ class AlertSummaryPage : public NotificationsBasePage
         bool filterAlert(XenLib::Alert* alert) const;
         QIcon getExpanderIcon(const QString& alertUuid) const;
         QList<XenLib::Alert*> selectedAlerts(int fallbackRow = -1) const;
+        void updateActionEnablement();
         void dismissAlerts(const QList<XenLib::Alert*>& alerts, bool confirm, const QString& title, const QString& text);
         void copyRowsToClipboard(const QList<int>& rows) const;
         int rowForAlert(const QString& alertUuid) const;

@@ -18,6 +18,7 @@
 #include "xenlib/xen/network/connectionworker.h"
 #include "xenlib/xen/jsonrpcclient.h"
 #include "xenlib/xen/failure.h"
+#include "xenlib/xen/xenapi/xenapi_VM.h"
 #include "xenlib/xen/session.h"
 #include "xenlib/xen/actions/vm/vmstartabstractaction.h"
 #include "xenlib/xen/network/connection.h"
@@ -711,6 +712,62 @@ private slots:
         calls = run(deleteTag);
         calls.sort();
         QCOMPARE(calls, QStringList({"vm.remove_tags one x", "vm.remove_tags three x"}));
+    }
+
+    void refusedCallsNameTheRoles()
+    {
+        if (!QSslSocket::supportsSsl())
+            QSKIP("TLS backend unavailable");
+        TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"),
+                                   QFINDTESTDATA("transport-testdata/server-key.pem"),
+                                   QVector<TransportTestServer::Reply>{TransportTestServer::Login} + QVector<TransportTestServer::Reply>(8, TransportTestServer::PermissionFailure));
+        server.setPermissions({"vm-operator", "vm.start"});
+        server.setKeepAlive();
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected() && connection.IsConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+        const auto noSession = qScopeGuard([&connection]() { connection.SetSession(nullptr); });
+        QCOMPARE(session.UserFriendlyName(), QString("test"));
+
+        const auto refused = [&connection]()
+        {
+            DelegatedAsyncOperation operation(&connection, "Check", "", true, [](DelegatedAsyncOperation* self)
+            {
+                XenAPI::VM::assert_agile(self->GetSession(), "OpaqueRef:vm");
+            });
+            operation.RunAsync();
+            if (!QTest::qWaitFor([&operation]() { return operation.GetState() > AsyncOperation::Running; }, 10000))
+                return QString("not finished");
+            QThreadPool::globalInstance()->waitForDone(5000);
+            return operation.GetState() == AsyncOperation::Failed ? operation.GetErrorMessage() : QString("not refused");
+        };
+
+        // The roles aren't loaded yet: at least say what was refused
+        QCOMPARE(refused(), QString("Your current role is not authorized to perform this action.\nAction: VM.assert_agile"));
+
+        fillRoles(connection.GetCache());
+        connection.GetCache()->Update(XenObjectType::Role, "OpaqueRef:vm.assert_agile", QVariantMap{{"name_label", "vm.assert_agile"}, {"subroles", QVariantList()}});
+        connection.GetCache()->Update(XenObjectType::Role, "OpaqueRef:pool-operator",
+                                      QVariantMap{{"name_label", "pool-operator"}, {"subroles", QVariantList{"OpaqueRef:vm.assert_agile"}}});
+        const QString expected = "Your current role is not authorized to perform this action.\nCurrent Role: VM Operator\nAuthorized Roles: Pool Operator";
+        QCOMPARE(refused(), expected);
+
+        // The code is still there for those that look for it, and other failures stay as they are
+        Failure failure(QStringList{Failure::RBAC_PERMISSION_DENIED, "VM.assert_agile", "Permission denied"});
+        Failure::ParseRBACFailure(failure, &connection, &session);
+        QCOMPARE(failure.message(), expected);
+        QCOMPARE(QString::fromUtf8(failure.what()), expected);
+        QCOMPARE(failure.errorCode(), QString("RBAC_PERMISSION_DENIED"));
+        Failure other(QStringList{Failure::HOST_OFFLINE, "VM.assert_agile"});
+        const QString before = other.message();
+        Failure::ParseRBACFailure(other, &connection, &session);
+        QCOMPARE(other.message(), before);
     }
 
     void refusedOperationsAskForAnotherLogin()

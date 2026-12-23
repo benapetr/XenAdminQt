@@ -27,6 +27,7 @@
 
 #include "failure.h"
 #include "friendlyerrornames.h"
+#include "role.h"
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
@@ -123,6 +124,23 @@ Failure::Failure(const QString& errorCode, const QString& param1, const QString&
 QString Failure::errorCode() const
 {
     return this->m_errorDescription.isEmpty() ? QString() : this->m_errorDescription.first();
+}
+
+void Failure::ParseRBACFailure(Failure& failure, XenConnection* connection, const XenAPI::Session* session)
+{
+    if (failure.errorCode() != RBAC_PERMISSION_DENIED || failure.m_errorDescription.size() < 2)
+        return;
+
+    const QString authorizedRoles = Role::FriendlyList(Role::ValidRoles(connection, failure.m_errorDescription.at(1)));
+    const QString currentRoles = Role::SessionRoleDescription(connection, session);
+    if (authorizedRoles.isEmpty() || currentRoles.isEmpty())
+        return;
+
+    qWarning() << "Failure: the role" << currentRoles << "doesn't allow" << failure.m_errorDescription.at(1);
+    // The code stays the same for those that look for it
+    failure.m_errorText = Failure(QStringList{RBAC_PERMISSION_DENIED_FRIENDLY, currentRoles, authorizedRoles}).m_errorText;
+    failure.m_shortError = failure.m_errorText;
+    failure.m_errorUtf8 = failure.m_errorText.toUtf8();
 }
 
 // Parse error description and generate friendly error message

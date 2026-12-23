@@ -943,7 +943,14 @@ void MainWindow::onTreeItemSelected()
         if (!nameWithLocation.isEmpty())
             titleText = nameWithLocation;
     }
-    this->m_titleBar->SetTitle(titleText, itemIcon);
+    // C#: in the folder and tag views, only if it is clear which server the object belongs to
+    bool belongsToServer = false;
+    for (QTreeWidgetItem* ancestor = item; ancestor && !belongsToServer; ancestor = ancestor->parent())
+    {
+        const QSharedPointer<XenObject> object = ancestor->data(0, Qt::UserRole).value<QSharedPointer<XenObject>>();
+        belongsToServer = object && (object->GetObjectType() == XenObjectType::Pool || object->GetObjectType() == XenObjectType::Host);
+    }
+    this->m_titleBar->SetTitle(titleText, itemIcon, belongsToServer ? connection : nullptr);
 
     if (this->m_currentObject && connection)
     {

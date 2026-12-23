@@ -369,6 +369,7 @@ void AlertSummaryPage::buildAlertList()
         if (!this->filterAlert(alert))
             filteredAlerts.append(alert);
     }
+    this->updateActionEnablement();
     
     for (Alert* alert : filteredAlerts)
     {
@@ -555,7 +556,12 @@ void AlertSummaryPage::onAlertsContextMenuRequested(const QPoint& pos)
     QAction* copyAction = menu.addAction(tr("Copy"));
     QAction* dismissAction = menu.addAction(tr("Dismiss"));
     copyAction->setEnabled(!selectedRows.isEmpty());
-    dismissAction->setEnabled(!alerts.isEmpty());
+    dismissAction->setEnabled(std::any_of(alerts.cbegin(), alerts.cend(), [](const Alert* alert) { return alert->IsAllowedToDismiss(); }));
+    if (!alerts.isEmpty() && !dismissAction->isEnabled())
+    {
+        menu.setToolTipsVisible(true);
+        dismissAction->setToolTip(tr("You have no permission to dismiss the selected alerts."));
+    }
 
     QAction* chosen = menu.exec(this->ui->alertsTable->viewport()->mapToGlobal(pos));
     if (!chosen)
@@ -806,6 +812,18 @@ void AlertSummaryPage::onFilterByDate()
         
         this->buildAlertList();
     }
+}
+
+void AlertSummaryPage::updateActionEnablement()
+{
+    // C# UpdateActionEnablement
+    const QList<Alert*> alerts = AlertManager::instance()->GetNonDismissingAlerts();
+    const bool canDismiss = std::any_of(alerts.cbegin(), alerts.cend(), [](const Alert* alert) { return alert->IsAllowedToDismiss(); });
+    this->ui->actionDismiss->setEnabled(canDismiss);
+    this->ui->actionDismiss->setToolTip(canDismiss ? this->ui->actionDismiss->text()
+        : alerts.isEmpty() ? tr("There are no system alerts available to dismiss.")
+                           : tr("For every server that currently has system alerts your current role is not privileged enough to dismiss them."));
+    this->ui->actionExportAll->setEnabled(!alerts.isEmpty());
 }
 
 void AlertSummaryPage::onDismissAll()

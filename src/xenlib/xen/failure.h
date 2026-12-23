@@ -34,6 +34,12 @@
 #include <QByteArray>
 #include <stdexcept>
 
+class XenConnection;
+namespace XenAPI
+{
+    class Session;
+}
+
 /*!
  * \brief XenAPI Failure exception class
  *
@@ -119,6 +125,14 @@ class XENLIB_EXPORT Failure : public std::runtime_error
 
         // std::exception interface
         const char* what() const noexcept override { return this->m_errorUtf8.constData(); }
+
+        /**
+         * @brief Tells which roles may do what the server refused (C# Failure.ParseRBACFailure)
+         * @param session What the call was made with; can be another login than the connection's
+         *
+         * Changes the message only. Nothing happens to other failures, or if the roles aren't known (yet).
+         */
+        static void ParseRBACFailure(Failure& failure, XenConnection* connection, const XenAPI::Session* session);
 
         // Error code (first element of errorDescription)
         QString errorCode() const;

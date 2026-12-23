@@ -818,6 +818,7 @@ void AsyncOperation::setError(const QString& message, const QStringList& details
     if (!details.isEmpty())
     {
         Failure failure(details);
+        Failure::ParseRBACFailure(failure, this->m_connection, this->m_session);
         QString friendly = failure.message();
         if (!friendly.isEmpty())
             resolvedMessage = friendly;

@@ -83,6 +83,12 @@ are omitted.
   server certificate, and changing HA settings tell you at once if your role does
   not allow it, before you fill in a dialog. Deleting folders and tags is refused
   if you only have read-only access to a server they are on, as in XenCenter
+- When the server refuses something because of your role, the error names your
+  role and the roles that may do it, as in XenCenter, not the internal name of
+  the server call
+- The title bar shows who is logged in to the selected server and with what role.
+  In the notifications, Dismiss is turned off for alerts your role does not let
+  you dismiss, and its tooltip says why
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 
