@@ -19,6 +19,8 @@ are omitted.
   imports; quitting during an export used to interrupt it without asking. Exports
   and imports are cancelled cleanly if you exit anyway, and the warning closes by
   itself when the last task finishes instead of staying open with an empty list.
+- An SR's Virtual Disks tab no longer lists internal "base copy" disks, missing
+  disks, or hidden disks unless View > Show Hidden Objects is on, as in XenCenter.
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

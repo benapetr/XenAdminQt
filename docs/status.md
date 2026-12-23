@@ -88,6 +88,3 @@ two codebases, don't report these as missing or port them back.
 * Memory tabs
 * New pool wizard
 * NIC tab - bonding
-
-## Previously reported issues to reproduce
-* SR in list of VDI we see "base copy" which is hidden in original version

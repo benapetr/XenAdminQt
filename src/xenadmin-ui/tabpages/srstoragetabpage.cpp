@@ -48,6 +48,7 @@
 #include "commands/storage/addvirtualdiskcommand.h"
 #include "commands/storage/deletevirtualdiskcommand.h"
 #include "mainwindow.h"
+#include "settingsmanager.h"
 #include "../widgets/tableclipboardutils.h"
 #include <memory>
 
@@ -138,9 +139,12 @@ void SrStorageTabPage::populateSRStorage()
     this->ui->storageTable->setHorizontalHeaderLabels(QStringList() << "Name" << "Description" << "Size" << "VM" << "CBT");
     this->ui->storageTable->setSortingEnabled(false);
 
+    const bool showHidden = SettingsManager::instance().GetShowHiddenObjects();
     for (const QSharedPointer<VDI>& vdi : vdis)
     {
-        if (!vdi || !vdi->IsValid())
+        // C# VDIsDataGridViewBuilder.GetCurrentData: Show() leaves out missing and unmanaged
+        // disks, such as the "base copy" parents of a VHD chain
+        if (!vdi || !vdi->IsValid() || !vdi->Show(showHidden))
             continue;
 
         bool isSnapshot = vdi->IsSnapshot();
