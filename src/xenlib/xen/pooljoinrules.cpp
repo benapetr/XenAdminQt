@@ -26,6 +26,7 @@
  */
 
 #include "pooljoinrules.h"
+#include "role.h"
 
 #include "host.h"
 #include "pool.h"
@@ -825,9 +826,7 @@ bool PoolJoinRules::CoordinatorPoolMaxNumberHostReached(XenConnection* connectio
 
 bool PoolJoinRules::RoleOK(XenConnection* connection)
 {
-    Q_UNUSED(connection);
-    // RBAC checks are not fully ported yet; assume allowed.
-    return true;
+    return Role::SessionCanPerform(connection, "pool.join");
 }
 
 bool PoolJoinRules::HaEnabled(XenConnection* connection)

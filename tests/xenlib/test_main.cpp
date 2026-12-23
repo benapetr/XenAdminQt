@@ -53,6 +53,9 @@
 #include "xenlib/xen/vmss.h"
 #include "xenlib/xen/subject.h"
 #include "xenlib/xen/actions/delegatedasyncoperation.h"
+#include "xenlib/xen/actions/folders/folderaction.h"
+#include "xenlib/xen/actions/general/globaltagaction.h"
+#include "xenlib/folders/foldersmanager.h"
 #include "xenlib/operations/multipleaction.h"
 #include "xenlib/operations/operationmanager.h"
 #include "xenlib/operations/parallelaction.h"
@@ -596,6 +599,118 @@ private slots:
         QCOMPARE(names({Role::MethodWithKey(call, "folder")}), QStringList({"pool-admin", "vm-operator"}));
         QCOMPARE(names({Role::MethodWithKey(call, "XenCenter.CustomFields.owner")}), QStringList({"pool-admin", "vm-operator"}));
         QCOMPARE(names({Role::MethodWithKey(call, "folders")}), QStringList({"pool-admin"}));
+    }
+
+    void foldersAndTagsAreChangedByKey()
+    {
+        if (!QSslSocket::supportsSsl())
+            QSKIP("TLS backend unavailable");
+        TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"),
+                                   QFINDTESTDATA("transport-testdata/server-key.pem"), {TransportTestServer::Login});
+        server.setPermissions({"vm-operator", "vm.start"});
+        server.setKeepAlive();
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+        const auto noSession = qScopeGuard([&connection]() { connection.SetSession(nullptr); });
+
+        XenCache* cache = connection.GetCache();
+        FoldersManager* folders = FoldersManager::instance();
+        cache->Update(XenObjectType::Pool, "OpaqueRef:pool", QVariantMap{{"uuid", "pool"}, {"other_config", QVariantMap{{"other", "kept"}}}});
+        const auto vm = [&](const QString& name, const QString& folder, const QStringList& tags)
+        {
+            cache->Update(XenObjectType::VM, "OpaqueRef:" + name, QVariantMap{{"uuid", name}, {"name_label", name}, {"is_a_template", false},
+                {"other_config", QVariantMap{{"folder", folder}}}, {"tags", tags}});
+        };
+        vm("one", "/a/b", {"old", "x"});
+        vm("two", "/a/b/c", {"old", "new"});
+        vm("three", "/ab", {"x"}); // not in /a
+        folders->SetCachedEmptyFolders(&connection, {"/a/b/empty"});
+        QVERIFY(cache->Contains(XenObjectType::Folder, "/a/b/c"));
+
+        // What the operation asks the server for: call, object, arguments
+        int seen = server.recordedRequests().size();
+        const auto run = [&](AsyncOperation* operation)
+        {
+            const std::unique_ptr<AsyncOperation> owner(operation);
+            operation->RunAsync();
+            QTest::qWaitFor([operation]() { return operation->GetState() > AsyncOperation::Running; }, 10000);
+            QThreadPool::globalInstance()->waitForDone(5000);
+            QCoreApplication::processEvents();
+            QStringList calls;
+            const QList<QJsonObject> requests = server.recordedRequests();
+            for (const QJsonObject& request : requests.mid(seen))
+            {
+                QStringList call{request.value("method").toString()};
+                for (const QJsonValue& value : request.value("params").toArray())
+                    call.append(value.toString());
+                call.removeAt(1); // the session
+                if (!call.first().startsWith("session.") && call.first() != "pool.get_all_records")
+                    calls.append(call.join(' ').remove("OpaqueRef:"));
+            }
+            seen = requests.size();
+            if (operation->GetState() != AsyncOperation::Completed)
+                calls.append("failed: " + operation->GetErrorMessage());
+            return calls;
+        };
+        const auto folder = [&](const QString& name) { return cache->ResolveObject(XenObjectType::VM, "OpaqueRef:" + name)->GetFolderPath(); };
+
+        // Renaming takes the objects and the empty folders along, and touches no other key
+        FolderAction* rename = FolderAction::Move(&connection, {{"/a/b", "/a/z"}});
+        QCOMPARE(QSet<QString>(rename->GetApiMethodsToRoleCheck().cbegin(), rename->GetApiMethodsToRoleCheck().cend()).size(), 4);
+        for (const QString& method : rename->GetApiMethodsToRoleCheck())
+            QVERIFY2(method.contains("/key:"), qPrintable(method));
+        QStringList calls = run(rename);
+        QCOMPARE(calls.size(), 6);
+        QVERIFY(calls.contains("vm.add_to_other_config one folder /a/z"));
+        QVERIFY(calls.contains("vm.add_to_other_config two folder /a/z/c"));
+        QCOMPARE(calls.mid(4), QStringList({"pool.remove_from_other_config pool EMPTY_FOLDERS", "pool.add_to_other_config pool EMPTY_FOLDERS /a/z/empty"}));
+        QCOMPARE(folder("one"), QString("/a/z"));
+        QCOMPARE(folder("three"), QString("/ab"));
+        QVERIFY(!cache->Contains(XenObjectType::Folder, "/a/b"));
+        QVERIFY(cache->Contains(XenObjectType::Folder, "/a/z/empty"));
+        QCOMPARE(cache->GetPoolOfOne()->GetOtherConfig().value("other").toString(), QString("kept"));
+
+        // Several folders at once; the one they leave stays, although nothing is in it any more
+        calls = run(FolderAction::Move(&connection, {{"/a/z/c", "/c"}, {"/a/z/empty", "/empty"}, {"/nowhere", "/n"}}));
+        QCOMPARE(calls, QStringList({"vm.remove_from_other_config two folder", "vm.add_to_other_config two folder /c",
+                                     "pool.remove_from_other_config pool EMPTY_FOLDERS", "pool.add_to_other_config pool EMPTY_FOLDERS /empty"}));
+        calls = run(FolderAction::Move(&connection, {{"/a/z", "/c/z"}}));
+        QCOMPARE(calls.last(), QString("pool.add_to_other_config pool EMPTY_FOLDERS /a;/empty"));
+        QVERIFY(cache->Contains(XenObjectType::Folder, "/a"));
+
+        // A folder and one in it
+        calls = run(FolderAction::Delete(&connection, {"/c", "/c/z"}));
+        QCOMPARE(calls.size(), 2);
+        QVERIFY(calls.contains("vm.remove_from_other_config one folder"));
+        QVERIFY(calls.contains("vm.remove_from_other_config two folder"));
+        QCOMPARE(folder("one"), QString());
+        QVERIFY(!cache->Contains(XenObjectType::Folder, "/c"));
+
+        calls = run(FolderAction::Create(&connection, {"/a", "/new"}));
+        QCOMPARE(calls.last(), QString("pool.add_to_other_config pool EMPTY_FOLDERS /a;/empty;/new"));
+        QVERIFY(cache->Contains(XenObjectType::Folder, "/new"));
+        QCOMPARE(run(FolderAction::Create(&connection, {"/new"})), QStringList("failed: Folder with this name already exists"));
+        calls = run(FolderAction::Delete(&connection, {"/a", "/empty", "/new"}));
+        QCOMPARE(calls, QStringList("pool.remove_from_other_config pool EMPTY_FOLDERS"));
+
+        // Tags: an object that has the new one already only loses the old one
+        auto* renameTag = new GlobalTagAction(&connection, "old", "new");
+        QCOMPARE(renameTag->GetApiMethodsToRoleCheck(), QStringList({"vm.remove_tags", "vm.add_tags"}));
+        calls = run(renameTag);
+        calls.sort();
+        QCOMPARE(calls, QStringList({"vm.add_tags one new", "vm.remove_tags one old", "vm.remove_tags two old"}));
+        auto* deleteTag = new GlobalTagAction(&connection, "x", QString());
+        QCOMPARE(deleteTag->GetApiMethodsToRoleCheck(), QStringList("vm.remove_tags"));
+        calls = run(deleteTag);
+        calls.sort();
+        QCOMPARE(calls, QStringList({"vm.remove_tags one x", "vm.remove_tags three x"}));
     }
 
     void refusedOperationsAskForAnotherLogin()

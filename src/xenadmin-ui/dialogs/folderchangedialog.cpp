@@ -38,12 +38,12 @@
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
 #include <QVBoxLayout>
-#include <algorithm>
 
 #include "xenlib/folders/foldersmanager.h"
 #include "xenlib/xencache.h"
 #include "xenlib/xen/network/connection.h"
-#include "xenlib/xen/xenobject.h"
+#include "actionprogressdialog.h"
+#include "xenlib/xen/actions/folders/folderaction.h"
 
 FolderChangeDialog::FolderChangeDialog(XenConnection* connection, const QString& originalFolderPath, QWidget* parent) : QDialog(parent),
       m_connection(connection), m_originalFolderPath(originalFolderPath.trimmed()), m_selectedFolderPath(originalFolderPath.trimmed())
@@ -158,7 +158,7 @@ void FolderChangeDialog::onNewFolder()
         return;
 
     const QString newPath = FoldersManager::AppendPath(parentPath.isEmpty() ? FoldersManager::PATH_SEPARATOR : parentPath, name);
-    if (!FoldersManager::instance()->CreateFolder(this->m_connection, newPath))
+    if (!this->runActions({FolderAction::Create(this->m_connection, {newPath})}))
         return;
 
     this->populateTree();
@@ -193,46 +193,8 @@ void FolderChangeDialog::onRenameFolder()
     const QString parentPath = FoldersManager::GetParent(oldPath);
     const QString newPath = FoldersManager::AppendPath(parentPath.isEmpty() ? FoldersManager::PATH_SEPARATOR : parentPath, newName);
 
-    const QList<QPair<XenObjectType, QString>> searchable = this->m_connection->GetCache()->GetXenSearchableObjects();
-    for (const auto& pair : searchable)
-    {
-        if (pair.first == XenObjectType::Folder)
-            continue;
-
-        QSharedPointer<XenObject> obj = this->m_connection->GetCache()->ResolveObject(pair.first, pair.second);
-        if (!obj)
-            continue;
-
-        const QString currentPath = obj->GetFolderPath();
-        QString updatedPath = currentPath;
-        if (currentPath == oldPath)
-            updatedPath = newPath;
-        else if (currentPath.startsWith(oldPath + FoldersManager::PATH_SEPARATOR))
-            updatedPath = newPath + currentPath.mid(oldPath.length());
-
-        if (updatedPath == currentPath)
-            continue;
-
-        if (updatedPath.isEmpty())
-            FoldersManager::instance()->UnfolderObject(this->m_connection, obj->GetObjectTypeName(), obj->OpaqueRef());
-        else
-            FoldersManager::instance()->MoveObjectToFolder(this->m_connection, obj->GetObjectTypeName(), obj->OpaqueRef(), updatedPath);
-    }
-
-    QStringList descendants = FoldersManager::instance()->Descendants(this->m_connection, oldPath);
-    std::sort(descendants.begin(), descendants.end(), [](const QString& a, const QString& b) { return a.size() < b.size(); });
-
-    FoldersManager::instance()->CreateFolder(this->m_connection, newPath);
-    for (const QString& oldDescendant : descendants)
-    {
-        QString newDescendant = oldDescendant;
-        if (oldDescendant == oldPath)
-            newDescendant = newPath;
-        else if (oldDescendant.startsWith(oldPath + FoldersManager::PATH_SEPARATOR))
-            newDescendant = newPath + oldDescendant.mid(oldPath.length());
-        FoldersManager::instance()->CreateFolder(this->m_connection, newDescendant);
-    }
-    FoldersManager::instance()->DeleteFolder(this->m_connection, oldPath);
+    if (!this->runActions(FolderAction::MoveEverywhere({{oldPath, newPath}})))
+        return;
 
     this->populateTree();
     this->selectPath(newPath);
@@ -257,25 +219,28 @@ void FolderChangeDialog::onDeleteFolder()
         return;
     }
 
-    const QList<QPair<XenObjectType, QString>> searchable = this->m_connection->GetCache()->GetXenSearchableObjects();
-    for (const auto& pair : searchable)
-    {
-        if (pair.first == XenObjectType::Folder)
-            continue;
-
-        QSharedPointer<XenObject> obj = this->m_connection->GetCache()->ResolveObject(pair.first, pair.second);
-        if (!obj)
-            continue;
-
-        const QString objectPath = obj->GetFolderPath();
-        if (objectPath == path || objectPath.startsWith(path + FoldersManager::PATH_SEPARATOR))
-            FoldersManager::instance()->UnfolderObject(this->m_connection, obj->GetObjectTypeName(), obj->OpaqueRef());
-    }
+    if (!this->runActions(FolderAction::DeleteEverywhere({path})))
+        return;
 
     const QString parentPath = FoldersManager::GetParent(path);
-    FoldersManager::instance()->DeleteFolder(this->m_connection, path);
     this->populateTree();
     this->selectPath(parentPath);
+}
+
+bool FolderChangeDialog::runActions(const QList<AsyncOperation*>& actions)
+{
+    bool succeeded = !actions.isEmpty();
+    for (AsyncOperation* action : actions)
+    {
+        ActionProgressDialog dialog(action, this);
+        dialog.exec();
+        succeeded &= action->IsCompleted() && !action->HasError();
+        action->deleteLater();
+    }
+    // Some of the servers may have been changed even if another one failed
+    if (!succeeded)
+        this->populateTree();
+    return succeeded;
 }
 
 void FolderChangeDialog::populateTree()

@@ -33,6 +33,7 @@
 #include <QSet>
 #include <QStringList>
 #include "../xenlib_global.h"
+#include "../xen/xenobjecttype.h"
 
 class XenConnection;
 
@@ -53,8 +54,8 @@ namespace Xen
  * - When connection/cache updates arrive, this service rebuilds the folder tree.
  * - It creates/removes synthetic Folder records in XenCache so the rest of the app
  *   can treat folders as normal searchable/groupable objects.
- * - Folder helper APIs (path parsing, ancestry, descendants, move/create/delete)
- *   operate on this virtual tree representation.
+ * - Folder helper APIs (path parsing, ancestry, descendants) operate on this virtual
+ *   tree representation. FolderAction creates, moves and deletes folders.
  *
  * Related concepts in the same feature area:
  * - Tags are native Xen tags on objects (not virtual folder records), and can be
@@ -92,10 +93,12 @@ class XENLIB_EXPORT FoldersManager : public QObject
         bool HasSubfolders(XenConnection* connection, const QString& path) const;
         bool ContainsResources(XenConnection* connection, const QString& path) const;
 
-        bool CreateFolder(XenConnection* connection, const QString& path);
-        bool DeleteFolder(XenConnection* connection, const QString& path);
-        bool MoveObjectToFolder(XenConnection* connection, const QString& objectType, const QString& objectRef, const QString& folderPath);
-        bool UnfolderObject(XenConnection* connection, const QString& objectType, const QString& objectRef);
+        //! The folders that the pool lists because nothing may be in them
+        QStringList EmptyFolders(XenConnection* connection) const;
+
+        // What FolderAction changed on the server, until the server's own event arrives. Main thread only.
+        void SetCachedFolder(XenConnection* connection, XenObjectType type, const QString& ref, const QString& folderPath);
+        void SetCachedEmptyFolders(XenConnection* connection, const QStringList& emptyFolders);
 
     signals:
         void FoldersChanged(XenConnection* connection);
@@ -117,8 +120,6 @@ class XENLIB_EXPORT FoldersManager : public QObject
 
         void rebuildConnectionFolders(XenConnection* connection);
         void ensureFolderChain(XenConnection* connection, const QString& path, QSet<QString>& existingFolders);
-        QStringList getEmptyFolders(XenConnection* connection) const;
-        void setEmptyFolders(XenConnection* connection, const QStringList& emptyFolders);
         QStringList searchableTypes() const;
 
         bool m_registered = false;

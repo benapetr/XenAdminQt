@@ -29,13 +29,10 @@
 
 #include "../../mainwindow.h"
 #include "xenlib/folders/foldersmanager.h"
-#include "xenlib/xencache.h"
 #include "xenlib/xen/xenobject.h"
-#include "xenlib/xen/network/connection.h"
-#include "xenlib/xen/actions/delegatedasyncoperation.h"
+#include "xenlib/xen/actions/folders/folderaction.h"
 #include "xenlib/xen/actions/general/generaleditpageaction.h"
 #include <QSet>
-#include <algorithm>
 
 namespace
 {
@@ -54,15 +51,6 @@ namespace
     {
         const QStringList parts = FoldersManager::PointToPath(path);
         return parts.isEmpty() ? QString() : parts.last();
-    }
-
-    QString replaceFolderPrefix(const QString& originalPath, const QString& oldPrefix, const QString& newPrefix)
-    {
-        if (originalPath == oldPrefix)
-            return newPrefix;
-        if (!originalPath.startsWith(oldPrefix + FoldersManager::PATH_SEPARATOR))
-            return originalPath;
-        return newPrefix + originalPath.mid(oldPrefix.length());
     }
 }
 
@@ -90,6 +78,7 @@ void DragDropIntoFolderCommand::Run()
     const QList<QSharedPointer<XenObject>> selected = this->getSelectedObjects();
 
     QSet<QString> handledObjects;
+    QMap<QString, QString> folders;
 
     for (const QSharedPointer<XenObject>& obj : selected)
     {
@@ -98,66 +87,10 @@ void DragDropIntoFolderCommand::Run()
 
         if (obj->GetObjectType() == XenObjectType::Folder)
         {
-            XenConnection* connection = obj->GetConnection();
-            if (!connection || !connection->GetCache())
-                continue;
-
             const QString oldFolderPath = obj->OpaqueRef();
             const QString folderName = folderNameFromPath(oldFolderPath);
-            if (folderName.isEmpty())
-                continue;
-
-            const QString newFolderPath = FoldersManager::AppendPath(m_targetFolderPath, folderName);
-            if (newFolderPath == oldFolderPath)
-                continue;
-
-            const QList<QPair<XenObjectType, QString>> searchable = connection->GetCache()->GetXenSearchableObjects();
-            for (const auto& pair : searchable)
-            {
-                if (pair.first == XenObjectType::Folder)
-                    continue;
-
-                QSharedPointer<XenObject> candidate = connection->GetCache()->ResolveObject(pair.first, pair.second);
-                if (!candidate)
-                    continue;
-
-                const QString currentPath = candidate->GetFolderPath();
-                const QString updatedPath = replaceFolderPrefix(currentPath, oldFolderPath, newFolderPath);
-                if (updatedPath == currentPath)
-                    continue;
-
-                const QString key = QStringLiteral("%1:%2:%3")
-                                        .arg(reinterpret_cast<quintptr>(connection))
-                                        .arg(static_cast<int>(candidate->GetObjectType()))
-                                        .arg(candidate->OpaqueRef());
-                if (handledObjects.contains(key))
-                    continue;
-                handledObjects.insert(key);
-
-                actions.append(new GeneralEditPageAction(candidate, currentPath, updatedPath, candidate->GetTags(), candidate->GetTags(), false, this->mainWindow(), true));
-            }
-
-            actions.append(new DelegatedAsyncOperation(connection,
-                                                       QObject::tr("Move Folder"),
-                                                       QObject::tr("Moving folder '%1'...").arg(folderName),
-                                                       [connection, oldFolderPath, newFolderPath](DelegatedAsyncOperation*)
-                                                       {
-                                                           QStringList descendants = FoldersManager::instance()->Descendants(connection, oldFolderPath);
-                                                           std::sort(descendants.begin(), descendants.end(),
-                                                                     [](const QString& a, const QString& b)
-                                                                     {
-                                                                         return a.size() < b.size();
-                                                                     });
-
-                                                           FoldersManager::instance()->CreateFolder(connection, newFolderPath);
-                                                           for (const QString& oldDescendant : descendants)
-                                                           {
-                                                               const QString newDescendant = replaceFolderPrefix(oldDescendant, oldFolderPath, newFolderPath);
-                                                               FoldersManager::instance()->CreateFolder(connection, newDescendant);
-                                                           }
-                                                           FoldersManager::instance()->DeleteFolder(connection, oldFolderPath);
-                                                       },
-                                                       this->mainWindow()));
+            if (!folderName.isEmpty())
+                folders.insert(oldFolderPath, FoldersManager::AppendPath(m_targetFolderPath, folderName));
             continue;
         }
 
@@ -175,6 +108,9 @@ void DragDropIntoFolderCommand::Run()
 
         actions.append(new GeneralEditPageAction(obj, currentPath, this->m_targetFolderPath, obj->GetTags(), obj->GetTags(), false, this->mainWindow(), true));
     }
+
+    if (!folders.isEmpty())
+        actions += FolderAction::MoveEverywhere(folders);
 
     if (!actions.isEmpty())
     {

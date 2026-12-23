@@ -31,8 +31,10 @@ set(XENLIB_SOURCES
     xenlib.h
     xva/xvaverifier.cpp
     xen/actions/delegatedasyncoperation.cpp
+    xen/actions/folders/folderaction.cpp
     xen/actions/general/enabledatasourceaction.cpp
     xen/actions/general/generaleditpageaction.cpp
+    xen/actions/general/globaltagaction.cpp
     xen/actions/general/getdatasourcesaction.cpp
     xen/actions/general/perfmondefinitionaction.cpp
     xen/actions/general/perfmonoptionsdefinitionaction.cpp
@@ -260,6 +262,7 @@ set(XENLIB_SOURCES
     xen/xenapi/xenapi_Network_sriov.cpp
     xen/xenapi/xenapi_PBD.cpp
     xen/xenapi/xenapi_PGPU.cpp
+    xen/xenapi/xenapi_Object.cpp
     xen/xenapi/xenapi_PIF.cpp
     xen/xenapi/xenapi_Pool.cpp
     xen/xenapi/xenapi_Role.cpp

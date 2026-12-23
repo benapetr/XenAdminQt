@@ -188,6 +188,7 @@ AsyncOperation* LogDestinationEditPage::SaveSettings()
                              parent),
               m_hostRef(hostRef)
         {
+            this->AddApiMethodToRoleCheck("host.syslog_reconfigure");
         }
 
     protected:

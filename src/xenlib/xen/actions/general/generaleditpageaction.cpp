@@ -27,9 +27,7 @@
 
 #include "generaleditpageaction.h"
 #include "xenlib/xen/network/connection.h"
-#include "xenlib/xen/session.h"
-#include "xenlib/xen/api.h"
-#include "xenlib/xen/jsonrpcclient.h"
+#include "xenlib/xen/xenapi/xenapi_Object.h"
 #include "xen/xenobject.h"
 #include <QDebug>
 
@@ -126,7 +124,7 @@ void GeneralEditPageAction::run()
                     this->SetDescription(this->tr("Removing tag '%1'...").arg(tag));
                 }
 
-                this->removeTag(tag);
+                Object::remove_tags(this->GetSession(), this->m_object->GetObjectTypeName(), this->m_object->OpaqueRef(), tag);
                 qDebug() << "GeneralEditPageAction: Removed tag" << tag
                          << "from" << this->m_object->GetObjectTypeName() << this->m_object->OpaqueRef();
 
@@ -149,7 +147,7 @@ void GeneralEditPageAction::run()
                     this->SetDescription(this->tr("Adding tag '%1'...").arg(tag));
                 }
 
-                this->addTag(tag);
+                Object::add_tags(this->GetSession(), this->m_object->GetObjectTypeName(), this->m_object->OpaqueRef(), tag);
                 qDebug() << "GeneralEditPageAction: Added tag" << tag
                          << "to" << this->m_object->GetObjectTypeName() << this->m_object->OpaqueRef();
 
@@ -169,104 +167,10 @@ void GeneralEditPageAction::run()
 
 void GeneralEditPageAction::setFolderPath(const QString& folderPath)
 {
-    Session* sess = this->GetSession();
-    if (!sess || !sess->IsLoggedIn())
-    {
-        throw std::runtime_error("Not connected to XenServer");
-    }
-
-    XenRpcAPI api(sess);
-    const QString objectType = this->m_object->GetObjectTypeName();
-
-    auto invokeOtherConfigCall = [&](const QString& method, const QVariantList& params)
-    {
-        const QByteArray request = api.BuildJsonRpcCall(method, params);
-        const QByteArray response = sess->SendApiRequest(QString::fromUtf8(request));
-        if (response.isEmpty())
-            throw std::runtime_error("Empty response from XenAPI");
-        api.ParseJsonRpcResponse(response);
-        const QString rpcError = Xen::JsonRpcClient::lastError();
-        if (!rpcError.isEmpty())
-            throw std::runtime_error(rpcError.toStdString());
-    };
-
-    // Match C# helper semantics: clear existing key first, then add new value.
-    // Removing a missing key is harmless and ignored.
-    try
-    {
-        QVariantList removeParams;
-        removeParams << sess->GetSessionID() << this->m_object->OpaqueRef() << "folder";
-        invokeOtherConfigCall(QString("%1.remove_from_other_config").arg(objectType), removeParams);
-    } catch (const std::exception& e)
-    {
-        const QString message = QString::fromUtf8(e.what());
-        if (!message.contains("MAP_NO_SUCH_KEY", Qt::CaseInsensitive))
-            throw;
-    }
-
-    const QString normalizedFolderPath = folderPath.trimmed();
-    if (!normalizedFolderPath.isEmpty())
-    {
-        QVariantList addParams;
-        addParams << sess->GetSessionID() << this->m_object->OpaqueRef() << "folder" << normalizedFolderPath;
-        invokeOtherConfigCall(QString("%1.add_to_other_config").arg(objectType), addParams);
-    }
-}
-
-void GeneralEditPageAction::removeTag(const QString& tag)
-{
-    // C# equivalent: Tags.RemoveTag(GetSession, o, tag)
-    // Implementation: o.Do("remove_tags", GetSession, o.opaque_ref, tag);
-
-    Session* sess = this->GetSession();
-    if (!sess || !sess->IsLoggedIn())
-    {
-        throw std::runtime_error("Not connected to XenServer");
-    }
-
-    QString method = QString("%1.remove_tags").arg(this->m_object->GetObjectTypeName());
-
-    QVariantList params;
-    params << sess->GetSessionID() << this->m_object->OpaqueRef() << tag;
-
-    XenRpcAPI api(sess);
-    const QByteArray request = api.BuildJsonRpcCall(method, params);
-    const QByteArray response = sess->SendApiRequest(QString::fromUtf8(request));
-    if (response.isEmpty())
-        throw std::runtime_error("Empty response from XenAPI");
-
-    // Parse response (will throw on error)
-    api.ParseJsonRpcResponse(response);
-    const QString rpcError = Xen::JsonRpcClient::lastError();
-    if (!rpcError.isEmpty())
-        throw std::runtime_error(rpcError.toStdString());
-}
-
-void GeneralEditPageAction::addTag(const QString& tag)
-{
-    // C# equivalent: Tags.AddTag(GetSession, o, tag)
-    // Implementation: o.Do("add_tags", GetSession, o.opaque_ref, tag);
-
-    Session* sess = this->GetSession();
-    if (!sess || !sess->IsLoggedIn())
-    {
-        throw std::runtime_error("Not connected to XenServer");
-    }
-
-    QString method = QString("%1.add_tags").arg(this->m_object->GetObjectTypeName());
-
-    QVariantList params;
-    params << sess->GetSessionID() << this->m_object->OpaqueRef() << tag;
-
-    XenRpcAPI api(sess);
-    const QByteArray request = api.BuildJsonRpcCall(method, params);
-    const QByteArray response = sess->SendApiRequest(QString::fromUtf8(request));
-    if (response.isEmpty())
-        throw std::runtime_error("Empty response from XenAPI");
-
-    // Parse response (will throw on error)
-    api.ParseJsonRpcResponse(response);
-    const QString rpcError = Xen::JsonRpcClient::lastError();
-    if (!rpcError.isEmpty())
-        throw std::runtime_error(rpcError.toStdString());
+    const QString type = this->m_object->GetObjectTypeName();
+    const QString path = folderPath.trimmed();
+    if (path.isEmpty())
+        Object::remove_from_other_config(this->GetSession(), type, this->m_object->OpaqueRef(), "folder");
+    else
+        Object::set_in_other_config(this->GetSession(), type, this->m_object->OpaqueRef(), "folder", path);
 }

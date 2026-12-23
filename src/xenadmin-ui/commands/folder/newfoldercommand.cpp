@@ -29,7 +29,6 @@
 
 #include <QInputDialog>
 #include <QTreeWidget>
-#include <stdexcept>
 
 #include "../../mainwindow.h"
 #include "xenlib/folders/foldersmanager.h"
@@ -38,7 +37,7 @@
 #include "xenlib/xen/network/connectionsmanager.h"
 #include "xenlib/xen/network/connection.h"
 #include "xenlib/xen/folder.h"
-#include "xenlib/xen/actions/delegatedasyncoperation.h"
+#include "xenlib/xen/actions/folders/folderaction.h"
 
 NewFolderCommand::NewFolderCommand(MainWindow* mainWindow, QObject* parent) : Command(mainWindow, parent)
 {
@@ -73,24 +72,8 @@ void NewFolderCommand::Run()
     if (paths.isEmpty())
         return;
 
-    QList<AsyncOperation*> actions;
-    actions.append(new DelegatedAsyncOperation(connection,
-                                               QObject::tr("Create Folder"),
-                                               QObject::tr("Creating folder(s)..."),
-                                               [connection, paths](DelegatedAsyncOperation* self)
-                                               {
-                                                   for (const QString& path : paths)
-                                                   {
-                                                       if (self->IsCancelled())
-                                                           return;
-                                                       const bool created = FoldersManager::instance()->CreateFolder(connection, path);
-                                                       if (!created)
-                                                           throw std::runtime_error(QString("Failed to create folder '%1'").arg(path).toStdString());
-                                                   }
-                                               },
-                                               this->mainWindow()));
-
-    this->RunMultipleActions(actions, QObject::tr("Create Folder"), QObject::tr("Creating folder(s)..."), QObject::tr("Folder creation complete"), true, true);
+    FolderAction* action = FolderAction::Create(connection, paths);
+    action->RunAsync(true);
 }
 
 QString NewFolderCommand::MenuText() const

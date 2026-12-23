@@ -31,15 +31,9 @@
 #include <QTreeWidget>
 
 #include "../../mainwindow.h"
-#include "xenlib/xen/network/connectionsmanager.h"
-#include "xenlib/xen/network/connection.h"
-#include "xenlib/xencache.h"
-#include "xenlib/xen/xenobject.h"
 #include "xenlib/xensearch/groupingtag.h"
 #include "xenlib/xensearch/grouping.h"
-#include "xenlib/xen/actions/delegatedasyncoperation.h"
-#include "xenlib/xen/api.h"
-#include "xenlib/xen/session.h"
+#include "xenlib/xen/actions/general/globaltagaction.h"
 
 namespace
 {
@@ -78,46 +72,7 @@ void RenameTagCommand::Run()
     if (!ok || newTag.isEmpty() || newTag == oldTag)
         return;
 
-    QList<AsyncOperation*> actions;
-    const QList<XenConnection*> connections = Xen::ConnectionsManager::instance()->GetAllConnections();
-    for (XenConnection* connection : connections)
-    {
-        if (!connection || !connection->IsConnected() || !connection->GetCache())
-            continue;
-
-        actions.append(new DelegatedAsyncOperation(connection,
-                                                   QObject::tr("Rename Tag '%1'").arg(oldTag),
-                                                   QObject::tr("Renaming tag '%1'...").arg(oldTag),
-                                                   [connection, oldTag, newTag](DelegatedAsyncOperation* self)
-                                                   {
-                                                       XenRpcAPI api(self->GetSession());
-                                                       const QList<QPair<XenObjectType, QString>> searchable = connection->GetCache()->GetXenSearchableObjects();
-                                                       for (const auto& pair : searchable)
-                                                       {
-                                                           if (pair.first == XenObjectType::Folder)
-                                                               continue;
-
-                                                           QSharedPointer<XenObject> obj = connection->GetCache()->ResolveObject(pair.first, pair.second);
-                                                           if (!obj)
-                                                               continue;
-
-                                                           if (!obj->GetTags().contains(oldTag))
-                                                               continue;
-
-                                                           QVariantList removeParams;
-                                                           removeParams << self->GetSession()->GetSessionID() << obj->OpaqueRef() << oldTag;
-                                                           QByteArray removeReq = api.BuildJsonRpcCall(QString("%1.remove_tags").arg(obj->GetObjectTypeName()), removeParams);
-                                                           api.ParseJsonRpcResponse(connection->SendRequest(removeReq));
-
-                                                           QVariantList addParams;
-                                                           addParams << self->GetSession()->GetSessionID() << obj->OpaqueRef() << newTag;
-                                                           QByteArray addReq = api.BuildJsonRpcCall(QString("%1.add_tags").arg(obj->GetObjectTypeName()), addParams);
-                                                           api.ParseJsonRpcResponse(connection->SendRequest(addReq));
-                                                       }
-                                                   },
-                                                   this->mainWindow()));
-    }
-
+    const QList<AsyncOperation*> actions = GlobalTagAction::RenameEverywhere(oldTag, newTag);
     if (actions.isEmpty())
         return;
 
@@ -125,6 +80,7 @@ void RenameTagCommand::Run()
                              QObject::tr("Rename Tag"),
                              QObject::tr("Renaming tag..."),
                              QObject::tr("Tag renamed"),
+                             true,
                              true);
 }
 

@@ -16,21 +16,8 @@ Some actions have no file of their own. Small related ones share a file (for exa
 
 ## Framework gaps
 
-- [ ] **Folders skip the role check.** Folder commands go through `FoldersManager` with the
-  connection's own session. All other actions list the calls they need through
-  `AddApiMethodToRoleCheck()`; `AsyncOperation` checks the list before `run()` and lets
-  the user log in as someone else (`RoleElevationDialog`), as C# `AsyncAction` does. List
-  only calls that the action makes, or users who are allowed to run it are asked too.
 - [ ] **Audit logging.** `auditLogSuccess()`, `auditLogCancelled()` and `auditLogFailure()`
   write plain `qDebug()`/`qWarning()` lines with the action title only.
-
-## Obsolete request path
-
-These still build JSON-RPC by hand and send it with `XenConnection::SendRequest()`. They
-should use static `XenAPI` bindings and the action's session:
-
-- [ ] `commands/tag/renametagcommand.cpp`
-- [ ] `commands/tag/deletetagcommand.cpp`
 
 ## C# actions not ported
 

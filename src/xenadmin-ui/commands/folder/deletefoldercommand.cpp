@@ -29,46 +29,13 @@
 
 #include <QMessageBox>
 #include <QTreeWidget>
-#include <QSet>
 
 #include "../../mainwindow.h"
 #include "xenlib/xensearch/grouping.h"
 #include "xenlib/xensearch/groupingtag.h"
 #include "xenlib/folders/foldersmanager.h"
-#include "xenlib/xencache.h"
 #include "xenlib/xen/xenobject.h"
-#include "xenlib/xen/folder.h"
-#include "xenlib/xen/network/connection.h"
-#include "xenlib/xen/network/connectionsmanager.h"
-#include "xenlib/xen/actions/delegatedasyncoperation.h"
-#include "xenlib/xen/actions/general/generaleditpageaction.h"
-
-namespace
-{
-    QList<QSharedPointer<XenObject>> collectObjectsInPath(XenConnection* connection, const QString& folderPath)
-    {
-        QList<QSharedPointer<XenObject>> objects;
-        if (!connection || !connection->GetCache())
-            return objects;
-
-        const QList<QPair<XenObjectType, QString>> searchable = connection->GetCache()->GetXenSearchableObjects();
-        for (const auto& pair : searchable)
-        {
-            if (pair.first == XenObjectType::Folder)
-                continue;
-
-            QSharedPointer<XenObject> obj = connection->GetCache()->ResolveObject(pair.first, pair.second);
-            if (!obj)
-                continue;
-
-            const QString objectPath = obj->GetFolderPath();
-            if (objectPath == folderPath || objectPath.startsWith(folderPath + FoldersManager::PATH_SEPARATOR))
-                objects.append(obj);
-        }
-
-        return objects;
-    }
-}
+#include "xenlib/xen/actions/folders/folderaction.h"
 
 DeleteFolderCommand::DeleteFolderCommand(MainWindow* mainWindow, QObject* parent)
     : Command(mainWindow, parent)
@@ -98,56 +65,7 @@ void DeleteFolderCommand::Run()
         return;
     }
 
-    QList<AsyncOperation*> actions;
-    QSet<QString> handledObjects;
-
-    // Move all objects out of deleted folders (C# parity: delete folder clears/moves assignments).
-    const QList<XenConnection*> connections = Xen::ConnectionsManager::instance()->GetAllConnections();
-    for (XenConnection* connection : connections)
-    {
-        if (!connection || !connection->GetCache())
-            continue;
-
-        for (const QString& path : paths)
-        {
-            const QList<QSharedPointer<XenObject>> objs = collectObjectsInPath(connection, path);
-            for (const QSharedPointer<XenObject>& obj : objs)
-            {
-                const QString key = QString("%1:%2:%3").arg(reinterpret_cast<quintptr>(connection)).arg(static_cast<int>(obj->GetObjectType())).arg(obj->OpaqueRef());
-                if (handledObjects.contains(key))
-                    continue;
-                handledObjects.insert(key);
-                actions.append(new GeneralEditPageAction(obj, obj->GetFolderPath(), QString(), obj->GetTags(), obj->GetTags(), false, this->mainWindow(), true));
-            }
-        }
-    }
-
-    for (const QString& path : paths)
-    {
-        auto* deleteFolderOp = new DelegatedAsyncOperation(QObject::tr("Delete Folder"),
-                                                           QObject::tr("Deleting folder '%1'...").arg(path),
-                                                           [path](DelegatedAsyncOperation*)
-                                                           {
-                                                               XenConnection* conn = nullptr;
-                                                               const QList<XenConnection*> connections = Xen::ConnectionsManager::instance()->GetAllConnections();
-                                                               for (XenConnection* c : connections)
-                                                               {
-                                                                   if (!c || !c->GetCache())
-                                                                       continue;
-                                                                   if (!c->GetCache()->ResolveObjectData(XenObjectType::Folder, path).isEmpty())
-                                                                   {
-                                                                       conn = c;
-                                                                       break;
-                                                                   }
-                                                               }
-                                                               if (conn)
-                                                                   FoldersManager::instance()->DeleteFolder(conn, path);
-                                                           },
-                                                           nullptr);
-        actions.append(deleteFolderOp);
-    }
-
-    this->RunMultipleActions(actions, QObject::tr("Delete Folders"), QObject::tr("Deleting selected folders..."), QObject::tr("Folder deletion complete"), true, true);
+    this->RunMultipleActions(FolderAction::DeleteEverywhere(paths), QObject::tr("Delete Folders"), QObject::tr("Deleting selected folders..."), QObject::tr("Folder deletion complete"), true, true);
 }
 
 QString DeleteFolderCommand::MenuText() const

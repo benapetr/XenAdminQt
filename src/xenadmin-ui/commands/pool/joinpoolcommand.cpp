@@ -57,6 +57,7 @@ namespace
                   m_username(username),
                   m_password(password)
             {
+                this->AddApiMethodToRoleCheck("pool.join");
             }
 
         protected:

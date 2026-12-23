@@ -38,8 +38,7 @@
 #include "xenlib/xen/xenobject.h"
 #include "xenlib/xen/network/connection.h"
 #include "xenlib/xen/network/connectionsmanager.h"
-#include "xenlib/xen/actions/general/generaleditpageaction.h"
-#include "xenlib/xen/actions/delegatedasyncoperation.h"
+#include "xenlib/xen/actions/folders/folderaction.h"
 
 namespace
 {
@@ -47,16 +46,6 @@ namespace
     {
         const QStringList parts = FoldersManager::PointToPath(path);
         return parts.isEmpty() ? QString() : parts.last();
-    }
-
-    QString replaceFolderPrefix(const QString& originalPath, const QString& oldPrefix, const QString& newPrefix)
-    {
-        if (originalPath == oldPrefix)
-            return newPrefix;
-        if (!originalPath.startsWith(oldPrefix + FoldersManager::PATH_SEPARATOR))
-            return originalPath;
-
-        return newPrefix + originalPath.mid(oldPrefix.length());
     }
 }
 
@@ -98,45 +87,7 @@ void RenameFolderCommand::Run()
         ? FoldersManager::PATH_SEPARATOR + newName
         : FoldersManager::AppendPath(parentPath, newName);
 
-    if (!connection || !connection->GetCache())
-        return;
-
-    QList<AsyncOperation*> actions;
-    const QList<QPair<XenObjectType, QString>> searchable = connection->GetCache()->GetXenSearchableObjects();
-    for (const auto& pair : searchable)
-    {
-        if (pair.first == XenObjectType::Folder)
-            continue;
-
-        QSharedPointer<XenObject> obj = connection->GetCache()->ResolveObject(pair.first, pair.second);
-        if (!obj)
-            continue;
-
-        const QString currentPath = obj->GetFolderPath();
-        const QString updatedPath = replaceFolderPrefix(currentPath, oldPath, newPath);
-        if (updatedPath == currentPath)
-            continue;
-
-        actions.append(new GeneralEditPageAction(obj,
-                                                 currentPath,
-                                                 updatedPath,
-                                                 obj->GetTags(),
-                                                 obj->GetTags(),
-                                                 false,
-                                                 this->mainWindow()));
-    }
-
-    actions.append(new DelegatedAsyncOperation(connection,
-                                               QObject::tr("Rename Folder"),
-                                               QObject::tr("Renaming folder..."),
-                                               [connection, oldPath, newPath](DelegatedAsyncOperation*)
-                                               {
-                                                   FoldersManager::instance()->CreateFolder(connection, newPath);
-                                                   FoldersManager::instance()->DeleteFolder(connection, oldPath);
-                                               },
-                                               this->mainWindow()));
-
-    this->RunMultipleActions(actions, QObject::tr("Rename Folder"), QObject::tr("Renaming folder..."), QObject::tr("Folder renamed"), true, true);
+    this->RunMultipleActions(FolderAction::MoveEverywhere({{oldPath, newPath}}), QObject::tr("Rename Folder"), QObject::tr("Renaming folder..."), QObject::tr("Folder renamed"), true, true);
 }
 
 QString RenameFolderCommand::MenuText() const

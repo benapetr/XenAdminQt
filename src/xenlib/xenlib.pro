@@ -80,6 +80,7 @@ HEADERS += \
     xen/xenapi/xenapi_PBD.h \
     xen/xenapi/xenapi_PGPU.h \
     xen/xenapi/xenapi_GPU_group.h \
+    xen/xenapi/xenapi_Object.h \
     xen/xenapi/xenapi_PIF.h \
     xen/xenapi/xenapi_Secret.h \
     xen/xenapi/xenapi_Message.h \
@@ -224,6 +225,7 @@ HEADERS += \
     xen/actions/vbd/vbdcreateandplugaction.h \
     xen/actions/vbd/vbdeditaction.h \
     xen/actions/general/generaleditpageaction.h \
+    xen/actions/general/globaltagaction.h \
     xen/actions/general/getdatasourcesaction.h \
     xen/actions/general/enabledatasourceaction.h \
     xen/actions/general/perfmondefinitionaction.h \
@@ -295,6 +297,7 @@ HEADERS += \
     xen/actions/meddlingaction.h \
     xen/actions/meddlingactionmanager.h \
     xen/actions/delegatedasyncoperation.h \
+    xen/actions/folders/folderaction.h \
     utils/encryption.h \
     utils/vncdes.h \
     vmhelpers.h \
@@ -375,6 +378,7 @@ SOURCES += \
     xen/xenapi/xenapi_PBD.cpp \
     xen/xenapi/xenapi_PGPU.cpp \
     xen/xenapi/xenapi_GPU_group.cpp \
+    xen/xenapi/xenapi_Object.cpp \
     xen/xenapi/xenapi_PIF.cpp \
     xen/xenapi/xenapi_Secret.cpp \
     xen/xenapi/xenapi_Message.cpp \
@@ -507,6 +511,7 @@ SOURCES += \
     xen/actions/vbd/vbdcreateandplugaction.cpp \
     xen/actions/vbd/vbdeditaction.cpp \
     xen/actions/general/generaleditpageaction.cpp \
+    xen/actions/general/globaltagaction.cpp \
     xen/actions/general/getdatasourcesaction.cpp \
     xen/actions/general/enabledatasourceaction.cpp \
     xen/actions/general/perfmondefinitionaction.cpp \
@@ -578,6 +583,7 @@ SOURCES += \
     xen/actions/meddlingaction.cpp \
     xen/actions/meddlingactionmanager.cpp \
     xen/actions/delegatedasyncoperation.cpp \
+    xen/actions/folders/folderaction.cpp \
     utils/encryption.cpp \
     utils/vncdes.cpp \
     network/comparableaddress.cpp \

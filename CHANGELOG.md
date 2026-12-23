@@ -64,6 +64,12 @@ are omitted.
   powerful role than the server does
 - Requests are sent to the server at once instead of after up to 0.1 seconds, so
   tasks that make many calls finish sooner
+- Changing folders and tags, the log destination, and joining a pool now also
+  check your role first. Servers you may not add to a pool say so in the menu
+- Renaming or deleting a folder in the Change Folder dialog now changes it on the
+  server; objects used to return to the old folder. Folders are renamed and
+  deleted on every connected server that has them, and deleting a folder also
+  deletes empty folders inside it
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

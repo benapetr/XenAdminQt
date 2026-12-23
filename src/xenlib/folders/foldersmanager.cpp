@@ -28,11 +28,9 @@
 #include <QSet>
 #include "foldersmanager.h"
 #include "../xencache.h"
-#include "../xen/api.h"
 #include "../xen/network/connection.h"
 #include "../xen/network/connectionsmanager.h"
 #include "../xen/pool.h"
-#include "../xen/session.h"
 
 FoldersManager* FoldersManager::s_instance = nullptr;
 const QString FoldersManager::FOLDER_KEY = QStringLiteral("folder");
@@ -203,88 +201,40 @@ bool FoldersManager::ContainsResources(XenConnection* connection, const QString&
     return false;
 }
 
-bool FoldersManager::CreateFolder(XenConnection* connection, const QString& path)
+void FoldersManager::SetCachedFolder(XenConnection* connection, XenObjectType type, const QString& ref, const QString& folderPath)
 {
     if (!connection || !connection->GetCache())
-        return false;
+        return;
 
-    const QString fixed = PATH_SEPARATOR + FixupRelativePath(path);
-    QSet<QString> existing;
-    const QStringList refs = connection->GetCache()->GetAllRefs(XenObjectType::Folder);
-    for (const QString& ref : refs)
-        existing.insert(ref);
-    this->ensureFolderChain(connection, fixed, existing);
-
-    QStringList emptyFolders = this->getEmptyFolders(connection);
-    if (!emptyFolders.contains(fixed))
-    {
-        emptyFolders.append(fixed);
-        emptyFolders.sort();
-        this->setEmptyFolders(connection, emptyFolders);
-    }
-    emit FoldersChanged(connection);
-    return true;
-}
-
-bool FoldersManager::DeleteFolder(XenConnection* connection, const QString& path)
-{
-    if (!connection || !connection->GetCache())
-        return false;
-
-    const QString target = PATH_SEPARATOR + FixupRelativePath(path);
-    const QStringList descendants = this->Descendants(connection, target);
-    for (const QString& ref : descendants)
-        connection->GetCache()->Remove(XenObjectType::Folder, ref);
-    connection->GetCache()->Remove(XenObjectType::Folder, target);
-
-    QStringList emptyFolders = this->getEmptyFolders(connection);
-    emptyFolders.removeAll(target);
-    this->setEmptyFolders(connection, emptyFolders);
-
-    emit FoldersChanged(connection);
-    return true;
-}
-
-bool FoldersManager::MoveObjectToFolder(XenConnection* connection, const QString& objectType, const QString& objectRef, const QString& folderPath)
-{
-    if (!connection || !connection->GetCache())
-        return false;
-
-    const XenObjectType type = XenObject::TypeFromString(objectType);
-    if (type == XenObjectType::Null)
-        return false;
-
-    QVariantMap record = connection->GetCache()->ResolveObjectData(type, objectRef);
+    QVariantMap record = connection->GetCache()->ResolveObjectData(type, ref);
     if (record.isEmpty())
-        return false;
+        return;
 
     QVariantMap otherConfig = record.value("other_config").toMap();
-    const QString fixed = PATH_SEPARATOR + FixupRelativePath(folderPath);
-    otherConfig[FOLDER_KEY] = fixed;
+    if (folderPath.isEmpty())
+        otherConfig.remove(FOLDER_KEY);
+    else
+        otherConfig[FOLDER_KEY] = folderPath;
     record["other_config"] = otherConfig;
-    connection->GetCache()->Update(type, objectRef, record);
-    this->CreateFolder(connection, fixed);
-    return true;
+    connection->GetCache()->Update(type, ref, record);
+    this->rebuildConnectionFolders(connection);
 }
 
-bool FoldersManager::UnfolderObject(XenConnection* connection, const QString& objectType, const QString& objectRef)
+void FoldersManager::SetCachedEmptyFolders(XenConnection* connection, const QStringList& emptyFolders)
 {
-    if (!connection || !connection->GetCache())
-        return false;
+    const QSharedPointer<Pool> pool = connection && connection->GetCache() ? connection->GetCache()->GetPoolOfOne() : QSharedPointer<Pool>();
+    if (!pool)
+        return;
 
-    const XenObjectType type = XenObject::TypeFromString(objectType);
-    if (type == XenObjectType::Null)
-        return false;
-
-    QVariantMap record = connection->GetCache()->ResolveObjectData(type, objectRef);
-    if (record.isEmpty())
-        return false;
-
+    QVariantMap record = pool->GetData();
     QVariantMap otherConfig = record.value("other_config").toMap();
-    otherConfig.remove(FOLDER_KEY);
+    if (emptyFolders.isEmpty())
+        otherConfig.remove(EMPTY_FOLDERS_KEY);
+    else
+        otherConfig[EMPTY_FOLDERS_KEY] = emptyFolders.join(EMPTY_FOLDERS_SEPARATOR);
     record["other_config"] = otherConfig;
-    connection->GetCache()->Update(type, objectRef, record);
-    return true;
+    connection->GetCache()->Update(XenObjectType::Pool, pool->OpaqueRef(), record);
+    this->rebuildConnectionFolders(connection);
 }
 
 void FoldersManager::onConnectionAdded(XenConnection* connection)
@@ -354,7 +304,7 @@ void FoldersManager::rebuildConnectionFolders(XenConnection* connection)
         }
     }
 
-    const QStringList emptyFolders = this->getEmptyFolders(connection);
+    const QStringList emptyFolders = this->EmptyFolders(connection);
     for (const QString& path : emptyFolders)
         this->ensureFolderChain(connection, path, existing);
 
@@ -400,7 +350,7 @@ void FoldersManager::ensureFolderChain(XenConnection* connection, const QString&
     }
 }
 
-QStringList FoldersManager::getEmptyFolders(XenConnection* connection) const
+QStringList FoldersManager::EmptyFolders(XenConnection* connection) const
 {
     QStringList emptyFolders;
     if (!connection || !connection->GetCache())
@@ -425,37 +375,6 @@ QStringList FoldersManager::getEmptyFolders(XenConnection* connection) const
     emptyFolders.removeDuplicates();
     emptyFolders.sort();
     return emptyFolders;
-}
-
-void FoldersManager::setEmptyFolders(XenConnection* connection, const QStringList& emptyFolders)
-{
-    if (!connection || !connection->GetCache())
-        return;
-
-    QSharedPointer<Pool> pool = connection->GetCache()->GetPoolOfOne();
-    if (!pool)
-        return;
-
-    QVariantMap poolRecord = pool->GetData();
-    QVariantMap otherConfig = poolRecord.value("other_config").toMap();
-    if (emptyFolders.isEmpty())
-        otherConfig.remove(EMPTY_FOLDERS_KEY);
-    else
-        otherConfig[EMPTY_FOLDERS_KEY] = emptyFolders.join(EMPTY_FOLDERS_SEPARATOR);
-
-    XenAPI::Session* session = connection->GetSession();
-    if (session && session->IsLoggedIn())
-    {
-        XenRpcAPI api(session);
-        QVariantList params;
-        params << session->GetSessionID() << pool->OpaqueRef() << otherConfig;
-        const QByteArray request = api.BuildJsonRpcCall("pool.set_other_config", params);
-        const QByteArray response = session->SendApiRequest(request);
-        api.ParseJsonRpcResponse(response);
-    }
-
-    poolRecord["other_config"] = otherConfig;
-    connection->GetCache()->Update(XenObjectType::Pool, pool->OpaqueRef(), poolRecord);
 }
 
 QStringList FoldersManager::searchableTypes() const

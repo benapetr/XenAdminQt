@@ -31,15 +31,9 @@
 #include <QTreeWidget>
 
 #include "../../mainwindow.h"
-#include "xenlib/xen/network/connectionsmanager.h"
-#include "xenlib/xen/network/connection.h"
-#include "xenlib/xencache.h"
-#include "xenlib/xen/xenobject.h"
 #include "xenlib/xensearch/groupingtag.h"
 #include "xenlib/xensearch/grouping.h"
-#include "xenlib/xen/actions/delegatedasyncoperation.h"
-#include "xenlib/xen/api.h"
-#include "xenlib/xen/session.h"
+#include "xenlib/xen/actions/general/globaltagaction.h"
 
 namespace
 {
@@ -78,39 +72,8 @@ void DeleteTagCommand::Run()
     }
 
     QList<AsyncOperation*> actions;
-    const QList<XenConnection*> connections = Xen::ConnectionsManager::instance()->GetAllConnections();
-    for (XenConnection* connection : connections)
-    {
-        if (!connection || !connection->IsConnected() || !connection->GetCache())
-            continue;
-
-        for (const QString& tag : tags)
-        {
-            actions.append(new DelegatedAsyncOperation(connection,
-                                                       QObject::tr("Delete Tag '%1'").arg(tag),
-                                                       QObject::tr("Deleting tag '%1'...").arg(tag),
-                                                       [connection, tag](DelegatedAsyncOperation* self)
-                                                       {
-                                                           XenRpcAPI api(self->GetSession());
-                                                           const QList<QPair<XenObjectType, QString>> searchable = connection->GetCache()->GetXenSearchableObjects();
-                                                           for (const auto& pair : searchable)
-                                                           {
-                                                               if (pair.first == XenObjectType::Folder)
-                                                                   continue;
-
-                                                               QSharedPointer<XenObject> obj = connection->GetCache()->ResolveObject(pair.first, pair.second);
-                                                               if (!obj || !obj->GetTags().contains(tag))
-                                                                   continue;
-
-                                                               QVariantList params;
-                                                               params << self->GetSession()->GetSessionID() << obj->OpaqueRef() << tag;
-                                                               QByteArray req = api.BuildJsonRpcCall(QString("%1.remove_tags").arg(obj->GetObjectTypeName()), params);
-                                                               api.ParseJsonRpcResponse(connection->SendRequest(req));
-                                                           }
-                                                       },
-                                                       this->mainWindow()));
-        }
-    }
+    for (const QString& tag : tags)
+        actions += GlobalTagAction::DeleteEverywhere(tag);
 
     if (actions.isEmpty())
         return;
@@ -119,6 +82,7 @@ void DeleteTagCommand::Run()
                              QObject::tr("Delete Tags"),
                              QObject::tr("Deleting tags..."),
                              QObject::tr("Tags deleted"),
+                             true,
                              true);
 }
 

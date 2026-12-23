@@ -35,6 +35,7 @@ class QTreeWidget;
 class QPushButton;
 class QTreeWidgetItem;
 class XenConnection;
+class AsyncOperation;
 
 class FolderChangeDialog : public QDialog
 {
@@ -54,6 +55,8 @@ class FolderChangeDialog : public QDialog
         void onDeleteFolder();
 
     private:
+        //! Runs them one after another; false if one failed or was cancelled
+        bool runActions(const QList<AsyncOperation*>& actions);
         void populateTree();
         void selectPath(const QString& path);
         QTreeWidgetItem* ensurePathNode(const QString& path);

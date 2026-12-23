@@ -160,26 +160,6 @@ class XENLIB_EXPORT GeneralEditPageAction : public AsyncOperation
          * Uses XenAPI::{Type}.remove_from_other_config() / add_to_other_config()
          */
         void setFolderPath(const QString& folderPath);
-
-        /**
-         * @brief Remove a tag from the object
-         * @param tag Tag string to remove
-         *
-         * Calls XenAPI::{Type}.remove_tags(session, ref, tag)
-         *
-         * C# equivalent: Tags.RemoveTag(session, o, tag)
-         */
-        void removeTag(const QString& tag);
-
-        /**
-         * @brief Add a tag to the object
-         * @param tag Tag string to add
-         *
-         * Calls XenAPI::{Type}.add_tags(session, ref, tag)
-         *
-         * C# equivalent: Tags.AddTag(session, o, tag)
-         */
-        void addTag(const QString& tag);
 };
 
 #endif // GENERALEDITPAGEACTION_H
