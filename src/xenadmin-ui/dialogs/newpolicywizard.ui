@@ -13,6 +13,7 @@
   <property name="windowTitle">
    <string>New snapshot schedule</string>
   </property>
+  <widget class="RbacWarningPage" name="pageRbac"/>
   <widget class="QWizardPage" name="pageName">
    <property name="title">
     <string>What do you want to call this schedule?</string>
@@ -155,6 +156,14 @@ To begin, enter a name for the schedule and, optionally, a description, then cli
    </layout>
   </widget>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>RbacWarningPage</class>
+   <extends>QWizardPage</extends>
+   <header>dialogs/rbacwarningpage.h</header>
+   <container>1</container>
+  </customwidget>
+ </customwidgets>
  <resources/>
  <connections/>
 </ui>

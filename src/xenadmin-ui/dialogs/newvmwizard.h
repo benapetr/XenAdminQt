@@ -56,7 +56,8 @@ class NewVMWizard : public QWizard
         // Wizard page IDs
         enum Page
         {
-            Page_Template = 0,
+            Page_Rbac = 0, // Only if the user has a role
+            Page_Template,
             Page_Name,
             Page_InstallationMedia,
             Page_HomeServer,
@@ -107,6 +108,8 @@ class NewVMWizard : public QWizard
     private:
         XenCache* cache() const;
         void setupUiPages();
+        void setupRbacPage();
+        void setMemoryBlocked(bool blocked);
         void createVirtualMachine();
         void loadTemplates();
         void filterTemplates(const QString& filterText);
@@ -134,7 +137,6 @@ class NewVMWizard : public QWizard
         void applyDefaultSRToDisks(const QString& srRef);
         void updateGpuPageState();
         void rebuildNavigationSteps();
-        int navigationIndexForPageId(int pageId) const;
         void updateNavigationSelection();
         void syncSelectedHostFromUi();
 
@@ -201,7 +203,12 @@ class NewVMWizard : public QWizard
         QString m_bootMode;
         QString m_pvArgs;
         WizardNavigationPane* m_navigationPane = nullptr;
+        QVector<int> m_navigationPageIds;
         bool m_gpuPageEnabled = false;
+        // What the user's role doesn't allow; the VM keeps what the template has
+        bool m_homeServerBlocked = false;
+        bool m_memoryBlocked = false;
+        bool m_vgpuBlocked = false;
         QCheckBox* m_advancedOptionsCheckBox = nullptr;
         QComboBox* m_memoryUnitCombo = nullptr;
         int m_memoryUnitMultiplier = 1;

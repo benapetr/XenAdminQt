@@ -62,6 +62,7 @@
 #include "xenlib/operations/parallelaction.h"
 #include "xenlib/xen/host.h"
 #include "xenlib/xen/pool.h"
+#include "xenlib/xen/role.h"
 #include "xenlib/xen/sr.h"
 #include "xenlib/xen/xenapi/xenapi_SR.h"
 #include "xenlib/xen/network/connectionsmanager.h"
@@ -145,7 +146,35 @@ void NewSRWizard::setupPages()
     this->setPage(Page_NameDescription, this->ui->pageName);
     this->setPage(Page_Configuration, this->ui->pageConfiguration);
     this->setPage(Page_Summary, this->ui->pageSummary);
-    this->setStartId(Page_Type);
+
+    if (!Role::ConnectionRequiresRbac(this->m_connection))
+        this->removePage(Page_Rbac);
+    this->setupRbacPage(false);
+    this->setStartId(this->page(Page_Rbac) ? Page_Rbac : Page_Type);
+}
+
+void NewSRWizard::setupRbacPage(bool reattach)
+{
+    if (!this->page(Page_Rbac))
+        return;
+
+    // C# NewSRWizard. Which of the ways to attach an SR it will be isn't known yet; they need the same role.
+    WizardRbacCheck check;
+    if (reattach)
+    {
+        this->ui->pageRbac->SetDescription(tr("Before you can proceed through this wizard, role-based security checks are made to ensure that you have "
+                                            "sufficient privileges to attach storage repositories and use all the features in this wizard."));
+        check.warningMessage = tr("A %1 user cannot attach SRs. Log in as a different user with sufficient privileges and try again.");
+        check.methods = QStringList{"SR.probe", "SR.probe_ext", "SR.introduce", "SR.forget", "SR.set_name_label", "SR.set_name_description",
+                                    "PBD.create", "PBD.plug"};
+    } else
+    {
+        this->ui->pageRbac->SetDescription(tr("Before you can proceed through this wizard, role-based security checks are made to ensure that you have "
+                                            "sufficient privileges to create new storage repositories and use all the features in this wizard."));
+        check.warningMessage = tr("A %1 user cannot create new SRs. Log in as a different user with sufficient privileges and try again.");
+        check.methods = QStringList{"SR.probe", "SR.probe_ext", "SR.create", "SR.set_other_config", "SR.forget", "PBD.plug", "PBD.unplug"};
+    }
+    this->ui->pageRbac->SetPermissionChecks({this->m_connection}, {check});
 }
 
 void NewSRWizard::setupNavigationPane()
@@ -157,6 +186,8 @@ void NewSRWizard::setupNavigationPane()
         {tr("Location"), QIcon()},
         {tr("Summary"), QIcon()},
     };
+    if (this->page(Page_Rbac))
+        steps.prepend({tr("Permission Checks"), QIcon()});
     this->m_navigationPane->setSteps(steps);
     this->setSideWidget(this->m_navigationPane);
 }
@@ -360,7 +391,7 @@ bool NewSRWizard::validateCurrentPage()
         case Page_Configuration:
             return this->validateConfigurationPage();
         default:
-            return true;
+            return QWizard::validateCurrentPage();
     }
 }
 
@@ -543,7 +574,7 @@ void NewSRWizard::collectConfiguration()
 void NewSRWizard::updateNavigationSelection()
 {
     if (this->m_navigationPane)
-        this->m_navigationPane->setCurrentStep(this->currentId());
+        this->m_navigationPane->setCurrentStep(this->page(Page_Rbac) ? this->currentId() : this->currentId() - Page_Type);
 }
 
 void NewSRWizard::updateConfigurationSection()
@@ -818,6 +849,7 @@ void NewSRWizard::applyReattachDefaults(const QSharedPointer<SR>& srToReattach)
     this->m_reattachSrRef = srToReattach->OpaqueRef();
 
     this->setWindowTitle(tr("Attach Storage Repository"));
+    this->setupRbacPage(true);
 
     this->m_srName = srToReattach->GetName();
     this->m_srDescription = srToReattach->GetDescription();

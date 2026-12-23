@@ -31,6 +31,7 @@
 #include "../settingspanels/vmappliancestartorderpage.h"
 #include "../widgets/wizardnavigationpane.h"
 #include "xenlib/xen/pool.h"
+#include "xenlib/xen/role.h"
 #include "xenlib/xen/vm.h"
 #include "xenlib/xen/network/connection.h"
 #include "xenlib/xen/actions/vm/vmapplianceactions.h"
@@ -54,7 +55,18 @@ NewVMApplianceWizard::NewVMApplianceWizard(QSharedPointer<Pool> pool, const QLis
     this->setPage(Page_VMs, this->ui->pageVMs);
     this->setPage(Page_Order, this->ui->pageOrder);
     this->setPage(Page_Finish, this->ui->pageFinish);
-    this->setStartId(Page_Name);
+
+    XenConnection* connection = pool ? pool->GetConnection() : nullptr;
+    if (Role::ConnectionRequiresRbac(connection))
+    {
+        this->ui->pageRbac->SetPermissionChecks({connection},
+                                                {{tr("A %1 user cannot create vApps. Log in as a different user with sufficient privileges and try again."),
+                                                  {"VM_appliance.create"}}});
+    } else
+    {
+        this->removePage(Page_Rbac);
+    }
+    this->setStartId(this->page(Page_Rbac) ? Page_Rbac : Page_Name);
     // C# NewVMApplianceNamePage.EnableNext: a name that isn't blank
     connect(this->ui->textName, &QLineEdit::textChanged, this, &NewVMApplianceWizard::updateNextButton);
 
@@ -67,10 +79,13 @@ NewVMApplianceWizard::NewVMApplianceWizard(QSharedPointer<Pool> pool, const QLis
     this->ui->orderLayout->addWidget(this->m_orderPage);
 
     this->m_navigationPane = new WizardNavigationPane(this);
-    this->m_navigationPane->setSteps({{tr("Name"), QIcon()},
-                                      {tr("Virtual Machines"), QIcon()},
-                                      {tr("VM Startup Sequence"), QIcon()},
-                                      {tr("Finish"), QIcon()}});
+    QVector<WizardNavigationPane::Step> steps = {{tr("Name"), QIcon()},
+                                                 {tr("Virtual Machines"), QIcon()},
+                                                 {tr("VM Startup Sequence"), QIcon()},
+                                                 {tr("Finish"), QIcon()}};
+    if (this->page(Page_Rbac))
+        steps.prepend({tr("Permission Checks"), QIcon()});
+    this->m_navigationPane->setSteps(steps);
     this->setSideWidget(this->m_navigationPane);
     connect(this, &QWizard::currentIdChanged, this, &NewVMApplianceWizard::onCurrentIdChanged);
     this->setAttribute(Qt::WA_DeleteOnClose);
@@ -100,7 +115,7 @@ void NewVMApplianceWizard::ShowFor(QSharedPointer<Pool> pool, const QList<QShare
 void NewVMApplianceWizard::onCurrentIdChanged(int id)
 {
     if (id >= 0)
-        this->m_navigationPane->setCurrentStep(id);
+        this->m_navigationPane->setCurrentStep(this->page(Page_Rbac) ? id : id - Page_Name);
     this->updateNextButton();
 }
 

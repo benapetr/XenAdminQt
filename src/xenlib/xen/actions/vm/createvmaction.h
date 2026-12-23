@@ -107,6 +107,9 @@ class CreateVMAction : public AsyncOperation
                        VMStartAbstractAction::StartDiagnosisForm startDiagnosisForm = nullptr,
                        QObject* parent = nullptr);
 
+        //! The calls it takes to create any VM; more are needed for a home server, other memory limits, or a vGPU
+        static QStringList RequiredMethods();
+
     protected:
         void run() override;
 
@@ -143,6 +146,7 @@ class CreateVMAction : public AsyncOperation
         bool m_startAfter;
         bool m_assignVtpm;
         QVariantList m_vgpuData;
+        bool m_changeMemory = true;
         bool m_modifyVgpuSettings;
         // Passed to the VMStartAction run when m_startAfter is set (C# _warningDialogHAInvalidConfig,
         // _startDiagnosisForm)

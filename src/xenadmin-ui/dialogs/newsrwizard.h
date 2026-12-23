@@ -109,6 +109,7 @@ class NewSRWizard : public QWizard
 
         enum PageIds
         {
+            Page_Rbac, // Only if the user has a role
             Page_Type,
             Page_NameDescription,
             Page_Configuration,
@@ -213,6 +214,7 @@ class NewSRWizard : public QWizard
         };
 
         void setupPages();
+        void setupRbacPage(bool reattach);
         void setupNavigationPane();
         void initializeTypePage();
         void initializeNamePage();

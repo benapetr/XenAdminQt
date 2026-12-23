@@ -75,6 +75,10 @@ are omitted.
   what the role does not allow in plain words, checks both pools of a migration,
   and stops there or turns off only the part that is not allowed. The migration
   wizard used to let you go on by ticking a box
+- The wizards for a new VM, SR, snapshot schedule and vApp check your permissions
+  first, as in XenCenter. A role that may create VMs but not choose the home
+  server, memory or virtual GPU gets the template's settings for these; creating
+  a VM used to fail halfway for it
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

@@ -13,6 +13,7 @@
   <property name="windowTitle">
    <string>New vApp</string>
   </property>
+  <widget class="RbacWarningPage" name="pageRbac"/>
   <widget class="QWizardPage" name="pageName">
    <property name="title">
     <string>What do you want to call this vApp?</string>
@@ -129,6 +130,14 @@ To begin, enter a name for the vApp and a description (optional), then click Nex
    </layout>
   </widget>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>RbacWarningPage</class>
+   <extends>QWizardPage</extends>
+   <header>dialogs/rbacwarningpage.h</header>
+   <container>1</container>
+  </customwidget>
+ </customwidgets>
  <resources/>
  <connections/>
 </ui>

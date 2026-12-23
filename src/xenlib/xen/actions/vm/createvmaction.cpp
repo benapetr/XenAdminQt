@@ -125,14 +125,8 @@ CreateVMAction::CreateVMAction(XenConnection* connection,
       m_warningDialogHAInvalidConfig(std::move(warningDialogHAInvalidConfig)),
       m_startDiagnosisForm(std::move(startDiagnosisForm))
 {
-    // RBAC dependencies (matches C# CreateVMAction)
-    for (const char* method : {"VM.clone", "VM.provision", "VM.set_other_config", "VM.set_name_label", "VM.set_name_description",
-                               "VM.set_VCPUs_max", "VM.set_VCPUs_at_startup", "VM.set_HVM_boot_params", "VM.set_PV_args", "VM.set_platform",
-                               "VBD.create", "VBD.destroy", "VBD.eject", "VBD.insert", "VDI.create", "VDI.copy", "VDI.destroy",
-                               "VDI.set_sm_config", "VIF.create"})
-    {
+    for (const QString& method : RequiredMethods())
         this->AddApiMethodToRoleCheck(method);
-    }
     if (this->m_assignVtpm)
         this->AddApiMethodToRoleCheck("VTPM.create");
     if (this->m_startAfter)
@@ -156,6 +150,9 @@ CreateVMAction::CreateVMAction(XenConnection* connection,
             templateStaticMax != this->m_memoryStaticMaxMb)
         {
             this->AddApiMethodToRoleCheck("vm.set_memory_limits");
+        } else
+        {
+            this->m_changeMemory = false;
         }
     }
 
@@ -164,6 +161,15 @@ CreateVMAction::CreateVMAction(XenConnection* connection,
         this->AddApiMethodToRoleCheck("VGPU.destroy");
         this->AddApiMethodToRoleCheck("VGPU.create");
     }
+}
+
+QStringList CreateVMAction::RequiredMethods()
+{
+    // C# CreateVMAction.StaticRBACDependencies
+    return {"VM.clone", "VM.provision", "VM.set_other_config", "VM.set_name_label", "VM.set_name_description",
+            "VM.set_VCPUs_max", "VM.set_VCPUs_at_startup", "VM.set_HVM_boot_params", "VM.set_PV_args", "VM.set_platform",
+            "VBD.create", "VBD.destroy", "VBD.eject", "VBD.insert", "VDI.create", "VDI.copy", "VDI.destroy",
+            "VDI.set_sm_config", "VIF.create"};
 }
 
 void CreateVMAction::run()
@@ -241,7 +247,8 @@ void CreateVMAction::run()
             XenAPI::VM::set_platform(session, newVmRef, platform);
         }
 
-        if (this->m_memoryStaticMaxMb > 0 && this->m_memoryDynamicMinMb > 0 && this->m_memoryDynamicMaxMb > 0)
+        // Not if it is what the clone has already: VM operators may not call this
+        if (this->m_changeMemory && this->m_memoryStaticMaxMb > 0 && this->m_memoryDynamicMinMb > 0 && this->m_memoryDynamicMaxMb > 0)
         {
             qint64 staticMax = this->m_memoryStaticMaxMb * 1024 * 1024;
             qint64 dynMin = this->m_memoryDynamicMinMb * 1024 * 1024;

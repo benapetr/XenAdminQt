@@ -50,6 +50,7 @@
 #include "xenlib/xen/actions/vm/createvmaction.h"
 #include "xenlib/xen/actions/gpu/gpuhelpers.h"
 #include "xenlib/xen/host.h"
+#include "xenlib/xen/role.h"
 #include "xenlib/xen/vm.h"
 #include "xenlib/xen/sr.h"
 #include "xenlib/vmhelpers.h"
@@ -197,6 +198,7 @@ void NewVMWizard::setupUiPages()
     this->setPage(Page_Network, this->ui->pageNetworking);
     this->setPage(Page_Finish, this->ui->pageFinish);
     this->setStartId(Page_Template);
+    this->setupRbacPage();
 
     this->ui->templateTree->setHeaderLabels({tr("Template"), tr("Type")});
     this->ui->templateTree->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -252,6 +254,48 @@ void NewVMWizard::setupUiPages()
     this->m_navigationPane = new WizardNavigationPane(this);
     this->rebuildNavigationSteps();
     this->setSideWidget(this->m_navigationPane);
+}
+
+void NewVMWizard::setupRbacPage()
+{
+    if (!Role::ConnectionRequiresRbac(this->m_connection))
+    {
+        this->removePage(Page_Rbac);
+        return;
+    }
+
+    // C# NewVMWizard
+    QList<WizardRbacCheck> checks;
+    checks.append({tr("A %1 user cannot create VMs. Log in as a different user with sufficient privileges and try again."), CreateVMAction::RequiredMethods()});
+    checks.append({tr("A %1 user cannot alter the Home Server setting. Your choice of storage may be limited by the Home Server defined in the "
+                      "Template you select"),
+                   {"vm.set_affinity"}, false, [this]()
+                   {
+                       this->m_homeServerBlocked = true;
+                       this->ui->autoHomeServerRadio->setChecked(true);
+                       this->rebuildNavigationSteps();
+                   }});
+    checks.append({tr("A %1 user cannot alter memory values and will be restricted to the settings on the template."),
+                   {"vm.set_memory_limits"}, false, [this]() { this->setMemoryBlocked(true); }});
+    if (GpuHelpers::VGpuCapability(this->m_connection) && GpuHelpers::GpusAvailable(this->m_connection))
+    {
+        checks.append({tr("A %1 user cannot assign a virtual GPU and will be restricted to the settings on the template."),
+                       {"vgpu.create"}, false, [this]()
+                       {
+                           this->m_vgpuBlocked = true;
+                           this->updateGpuPageState();
+                       }});
+    }
+
+    this->ui->pageRbac->SetPermissionChecks({this->m_connection}, checks);
+    this->setStartId(Page_Rbac);
+}
+
+void NewVMWizard::setMemoryBlocked(bool blocked)
+{
+    this->m_memoryBlocked = blocked;
+    for (QSpinBox* spin : {this->ui->memoryStaticMaxSpin, this->ui->memoryDynamicMaxSpin, this->ui->memoryDynamicMinSpin})
+        spin->setEnabled(!blocked);
 }
 
 void NewVMWizard::loadTemplates()
@@ -1088,6 +1132,7 @@ void NewVMWizard::updateGpuPageState()
                                         : QSharedPointer<VM>();
 
     const bool canShowGpuPage = this->m_connection
+                                && !this->m_vgpuBlocked
                                 && templateVm
                                 && templateVm->CanHaveGpu()
                                 && GpuHelpers::VGpuCapability(this->m_connection)
@@ -1115,39 +1160,35 @@ void NewVMWizard::rebuildNavigationSteps()
     if (!this->m_navigationPane)
         return;
 
-    QVector<WizardNavigationPane::Step> steps = {
-        {tr("Template"), QIcon()},
-        {tr("Name"), QIcon()},
-        {tr("Installation Media"), QIcon()},
-        {tr("Home Server"), QIcon()},
-        {tr("CPU & Memory"), QIcon()},
+    QVector<WizardNavigationPane::Step> steps;
+    this->m_navigationPageIds.clear();
+    const auto add = [this, &steps](Page id, const QString& name)
+    {
+        steps.append({name, QIcon()});
+        this->m_navigationPageIds.append(id);
     };
 
+    if (this->page(Page_Rbac))
+        add(Page_Rbac, tr("Permission Checks"));
+    add(Page_Template, tr("Template"));
+    add(Page_Name, tr("Name"));
+    add(Page_InstallationMedia, tr("Installation Media"));
+    if (!this->m_homeServerBlocked)
+        add(Page_HomeServer, tr("Home Server"));
+    add(Page_CpuMemory, tr("CPU & Memory"));
     if (this->m_gpuPageEnabled)
-        steps.append({tr("GPU"), QIcon()});
-
-    steps.append({tr("Storage"), QIcon()});
-    steps.append({tr("Networking"), QIcon()});
-    steps.append({tr("Finish"), QIcon()});
+        add(Page_Gpu, tr("GPU"));
+    add(Page_Storage, tr("Storage"));
+    add(Page_Network, tr("Networking"));
+    add(Page_Finish, tr("Finish"));
 
     this->m_navigationPane->setSteps(steps);
-}
-
-int NewVMWizard::navigationIndexForPageId(int pageId) const
-{
-    if (this->m_gpuPageEnabled)
-        return pageId;
-
-    if (pageId >= Page_Storage)
-        return pageId - 1;
-
-    return pageId;
 }
 
 void NewVMWizard::updateNavigationSelection()
 {
     if (this->m_navigationPane)
-        this->m_navigationPane->setCurrentStep(this->navigationIndexForPageId(currentId()));
+        this->m_navigationPane->setCurrentStep(this->m_navigationPageIds.indexOf(this->currentId()));
 }
 
 void NewVMWizard::syncSelectedHostFromUi()
@@ -1160,7 +1201,14 @@ void NewVMWizard::syncSelectedHostFromUi()
 
 void NewVMWizard::initializePage(int id)
 {
-    if (id == Page_Storage)
+    if (id == Page_Rbac)
+    {
+        // The page checks again: the user may have logged in as somebody else
+        this->m_homeServerBlocked = false;
+        this->m_vgpuBlocked = false;
+        this->setMemoryBlocked(false);
+        this->updateGpuPageState();
+    } else if (id == Page_Storage)
         this->updateDiskTable();
     else if (id == Page_Network)
         this->updateNetworkTable();
@@ -1222,6 +1270,9 @@ bool NewVMWizard::validateCurrentPage()
             if (!(this->m_advancedOptionsCheckBox && this->m_advancedOptionsCheckBox->isChecked()))
                 this->syncSimpleCpuMemoryValues();
 
+            if (this->m_memoryBlocked)
+                break;
+
             int dynMin = this->memorySpinValueMiB(this->ui->memoryDynamicMinSpin);
             int dynMax = this->memorySpinValueMiB(this->ui->memoryDynamicMaxSpin);
             int staticMax = this->memorySpinValueMiB(this->ui->memoryStaticMaxSpin);
@@ -1263,6 +1314,8 @@ int NewVMWizard::nextId() const
 {
     switch (this->currentId())
     {
+        case Page_InstallationMedia:
+            return this->m_homeServerBlocked ? Page_CpuMemory : Page_HomeServer;
         case Page_CpuMemory:
             return this->m_gpuPageEnabled ? Page_Gpu : Page_Storage;
         case Page_Gpu:
@@ -1288,6 +1341,14 @@ void NewVMWizard::accept()
     this->m_memoryDynamicMin = this->memorySpinValueMiB(this->ui->memoryDynamicMinSpin);
     this->m_memoryDynamicMax = this->memorySpinValueMiB(this->ui->memoryDynamicMaxSpin);
     this->m_memoryStaticMax = this->memorySpinValueMiB(this->ui->memoryStaticMaxSpin);
+    if (this->m_memoryBlocked)
+    {
+        // Exactly what the template has; the controls round, and without the advanced options show one value
+        const auto templateValue = [this](const QString& key) { return int(this->m_selectedTemplateRecord.value(key).toLongLong() / (1024 * 1024)); };
+        this->m_memoryDynamicMin = templateValue("memory_dynamic_min");
+        this->m_memoryDynamicMax = templateValue("memory_dynamic_max");
+        this->m_memoryStaticMax = templateValue("memory_static_max");
+    }
     this->m_memorySize = this->m_memoryStaticMax;
     this->m_assignVtpm = this->ui->assignVtpmCheckBox->isChecked();
     this->m_installUrl = this->ui->urlRadioButton->isChecked() ? this->ui->urlLineEdit->text().trimmed() : QString();

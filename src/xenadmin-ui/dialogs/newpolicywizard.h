@@ -54,6 +54,7 @@ class NewPolicyWizard : public QWizard
     public:
         enum PageIds
         {
+            Page_Rbac, // Only if the user has a role
             Page_Name,
             Page_VMs,
             Page_Type,

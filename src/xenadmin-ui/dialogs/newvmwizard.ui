@@ -16,6 +16,7 @@
   <property name="modal">
    <bool>true</bool>
   </property>
+  <widget class="RbacWarningPage" name="pageRbac"/>
   <widget class="QWizardPage" name="pageTemplate">
    <property name="title">
     <string>Template</string>
@@ -753,6 +754,12 @@
   </widget>
  </widget>
  <customwidgets>
+  <customwidget>
+   <class>RbacWarningPage</class>
+   <extends>QWizardPage</extends>
+   <header>dialogs/rbacwarningpage.h</header>
+   <container>1</container>
+  </customwidget>
   <customwidget>
    <class>IsoDropDownBox</class>
    <extends>QComboBox</extends>
