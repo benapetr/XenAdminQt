@@ -613,7 +613,7 @@ private slots:
         QVERIFY(port > 0);
         XenConnection connection;
         QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
-        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected(), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected() && connection.IsConnected(), 5000);
         XenAPI::Session session(&connection);
         QVERIFY(session.Login("test", "test"));
         session.SetOwnsSessionToken(false);
