@@ -30,6 +30,8 @@ are omitted.
 - Fixed random crashes when a task finished or was cancelled, or when the window
   that started it was closed while it was still running, and a crash when
   creating a DVD drive for a VM.
+- The events list, and the warning about unfinished tasks on exit, no longer miss
+  some tasks at random.
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

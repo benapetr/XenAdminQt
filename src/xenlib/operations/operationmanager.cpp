@@ -60,7 +60,6 @@ OperationManager::~OperationManager()
     for (auto* record : std::as_const(this->m_records))
         delete record;
     this->m_records.clear();
-    this->m_lookup.clear();
 }
 
 const QList<OperationManager::OperationRecord*>& OperationManager::GetRecords() const
@@ -75,8 +74,16 @@ MeddlingActionManager* OperationManager::GetMeddlingActionManager() const
 
 void OperationManager::RegisterOperation(AsyncOperation* operation)
 {
-    if (!operation || this->m_lookup.contains(operation))
+    if (!operation)
         return;
+
+    // Already registered? The records' guarded pointers are cleared when an operation is destroyed,
+    // so a new operation at the same address is not mistaken for the old one.
+    for (const OperationRecord* record : std::as_const(this->m_records))
+    {
+        if (record->operation == operation)
+            return;
+    }
 
     // Honor SuppressHistory flag (C# ActionBase.SuppressHistory)
     if (operation->SuppressHistory())
@@ -98,7 +105,6 @@ void OperationManager::RegisterOperation(AsyncOperation* operation)
     record->started = QDateTime::currentDateTime();
 
     this->m_records.append(record);
-    this->m_lookup.insert(operation, record);
 
     this->connectOperationSignals(operation, record);
 
@@ -114,11 +120,8 @@ void OperationManager::connectOperationSignals(AsyncOperation* operation, Operat
     connect(operation, &AsyncOperation::titleChanged, this, [this, record](const QString& title) { updateRecordTitle(record, title); });
     connect(operation, &AsyncOperation::descriptionChanged, this, [this, record](const QString& description) { updateRecordDescription(record, description); });
     connect(operation, &AsyncOperation::failed, this, [this, record](const QString& error) { updateRecordError(record, error); });
-    connect(operation, &QObject::destroyed, this, [this, record](QObject* obj)
+    connect(operation, &QObject::destroyed, this, [this, record]()
     {
-        AsyncOperation* asyncOp = qobject_cast<AsyncOperation*>(obj);
-        if (asyncOp)
-            this->m_lookup.remove(asyncOp);
         record->operation = nullptr;
         emit recordUpdated(record);
     });
@@ -191,12 +194,8 @@ void OperationManager::RemoveRecord(OperationRecord* record)
     if (!record)
         return;
 
-    // Remove from lookup
     if (record->operation)
-    {
         disconnect(record->operation, nullptr, this, nullptr);
-        this->m_lookup.remove(record->operation);
-    }
 
     // Remove from list
     this->m_records.removeOne(record);

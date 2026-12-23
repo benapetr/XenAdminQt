@@ -31,7 +31,6 @@
 #include <QObject>
 #include <QPointer>
 #include <QDateTime>
-#include <QHash>
 #include <QList>
 
 #include <xen/asyncoperation.h>
@@ -103,7 +102,6 @@ class OperationManager : public QObject
 
         static OperationManager* s_instance;
         QList<OperationRecord*> m_records;
-        QHash<AsyncOperation*, OperationRecord*> m_lookup;
         MeddlingActionManager* m_rehydrationManager;
 };
 

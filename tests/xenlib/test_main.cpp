@@ -53,6 +53,7 @@
 #include "xenlib/xen/vmss.h"
 #include "xenlib/xen/subject.h"
 #include "xenlib/xen/actions/delegatedasyncoperation.h"
+#include "xenlib/operations/operationmanager.h"
 #include "xenlib/alerts/leafcoalescealert.h"
 #include "xenlib/utils/filelogger.h"
 #include "xenlib/xen/hiddenobjects.h"
@@ -2025,6 +2026,26 @@ private slots:
         QVERIFY(transport.isNull());
         QVERIFY(session.IsLoggedIn());
         QCOMPARE(session.GetConnection(), &connection);
+    }
+
+    void historyRecordsEveryActionUnlessSuppressed()
+    {
+        OperationManager* manager = OperationManager::instance();
+        const auto noWork = [](DelegatedAsyncOperation*) {};
+        const int before = manager->GetRecords().size();
+
+        // A new action often gets the address of one that was just deleted
+        for (int i = 0; i < 20; ++i)
+            delete new DelegatedAsyncOperation(nullptr, "Shown", "", noWork);
+        QCOMPARE(int(manager->GetRecords().size()), before + 20);
+
+        for (int i = 0; i < 20; ++i)
+            delete new DelegatedAsyncOperation(nullptr, "Suppressed", "", true, noWork);
+        QCOMPARE(int(manager->GetRecords().size()), before + 20);
+
+        DelegatedAsyncOperation action(nullptr, "Registered twice", "", noWork);
+        manager->RegisterOperation(&action);
+        QCOMPARE(int(manager->GetRecords().size()), before + 21);
     }
 
     void runningActionIsNotDeleted_data()
