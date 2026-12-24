@@ -286,6 +286,7 @@ SOURCES += \
     commands/pool/newpoolcommand.cpp \
     commands/pool/deletepoolcommand.cpp \
     commands/pool/rotatepoolsecretcommand.cpp \
+    commands/pool/enabletlsverificationcommand.cpp \
     commands/pool/disconnectpoolcommand.cpp \
     commands/pool/hacommand.cpp \
     commands/pool/haconfigurecommand.cpp \
@@ -640,6 +641,7 @@ HEADERS += \
     commands/pool/newpoolcommand.h \
     commands/pool/deletepoolcommand.h \
     commands/pool/rotatepoolsecretcommand.h \
+    commands/pool/enabletlsverificationcommand.h \
     commands/pool/disconnectpoolcommand.h \
     commands/pool/hacommand.h \
     commands/pool/haconfigurecommand.h \

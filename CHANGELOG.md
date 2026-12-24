@@ -117,6 +117,9 @@ are omitted.
   devices and the VMs that use them, and allows passing a device through to VMs.
   Before, that had to be allowed with another program before a device could be
   attached in the VM's properties
+- TLS certificate verification can now be turned on for a pool, from the Pool
+  menu, from the General tab, or when connecting to a pool that doesn't have it.
+  The General tab names the servers on which it is off although the pool has it
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

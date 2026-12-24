@@ -84,6 +84,7 @@ class GeneralTabPage : public BaseTabPage
         //! An action owned by the current rows (see m_rowMenuObjects)
         QAction* createRowAction(const QString& text);
         void addTagsRow(const QList<QAction*>& propertiesMenu);
+        void addCertificateVerificationRow(const QString& key);
         void addFolderRow(const QList<QAction*>& propertiesMenu);
         void addProperty(PDSection* section, const QString& label, const QString& value, const QList<QAction*>& contextMenuItems = QList<QAction*>());
         void addPropertyByKey(PDSection* section, const QString& key, const QString& value, const QList<QAction*>& contextMenuItems = QList<QAction*>());

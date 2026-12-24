@@ -27,6 +27,7 @@
 
 #include "generaltabpage.h"
 #include "ui_generaltabpage.h"
+#include "../commands/pool/enabletlsverificationcommand.h"
 #include "xen/pbd.h"
 #include "xenlib/xencache.h"
 #include "xenlib/xen/vm.h"
@@ -237,6 +238,61 @@ QAction* GeneralTabPage::createRowAction(const QString& text)
     QAction* action = new QAction(text, this);
     this->m_rowMenuObjects.append(action);
     return action;
+}
+
+// C# GenerateGeneralBox, for a host or pool: red, with a way to turn it on, if something isn't verified
+void GeneralTabPage::addCertificateVerificationRow(const QString& key)
+{
+    XenCache* cache = this->m_connection ? this->m_connection->GetCache() : nullptr;
+    const QSharedPointer<Pool> pool = cache ? cache->GetPoolOfOne() : QSharedPointer<Pool>();
+    if (!pool || !Host::CloudOrGreater(this->m_connection) || !Host::XapiEqualOrGreater(this->m_connection, "1.290.0"))
+        return;
+
+    // Servers have their own setting since 1.313.0. Those that differ from the pool don't verify the others.
+    QString value;
+    if (!pool->TLSVerificationEnabled())
+    {
+        value = tr("Disabled");
+    } else if (Host::XapiEqualOrGreater(this->m_connection, "1.313.0"))
+    {
+        if (const QSharedPointer<Host> host = qSharedPointerDynamicCast<Host>(this->m_object))
+        {
+            if (!host->TLSVerificationEnabled())
+                value = tr("Disabled, but enabled on the pool");
+        } else
+        {
+            QStringList names;
+            for (const QSharedPointer<Host>& member : cache->GetAll<Host>(XenObjectType::Host))
+            {
+                if (member && !member->TLSVerificationEnabled())
+                    names.append(member->GetName());
+            }
+            if (!names.isEmpty())
+                value = tr("Enabled on the pool, but disabled on:") + '\n' + names.join('\n');
+        }
+    }
+    if (value.isEmpty())
+    {
+        this->addPropertyByKey(this->ui->pdSectionGeneral, key, tr("Enabled"));
+        return;
+    }
+
+    QList<QAction*> menu;
+    EnableTlsVerificationCommand command(MainWindow::instance());
+    command.SetSelectionOverride({this->m_object});
+    if (command.CanRun())
+    {
+        QAction* action = this->createRowAction(command.MenuText());
+        const QSharedPointer<XenObject> object = this->m_object;
+        connect(action, &QAction::triggered, this, [object]()
+        {
+            EnableTlsVerificationCommand command(MainWindow::instance());
+            command.SetSelectionOverride({object});
+            command.Run();
+        });
+        menu.append(action);
+    }
+    this->ui->pdSectionGeneral->AddEntry(this->friendlyName(key), value, QColor(Qt::red), menu);
 }
 
 // C# GenTagRow: "View tag..." lists each tag and searches for it
@@ -794,8 +850,7 @@ void GeneralTabPage::populatePoolProperties()
     const bool autoPowerOn = (poolOtherConfig.value("auto_poweron").toString() == "true");
     this->addPropertyByKey(this->ui->pdSectionGeneral, "pool.auto_poweron", autoPowerOn ? tr("Yes") : tr("No"));
 
-    this->addPropertyByKey(this->ui->pdSectionGeneral, "pool.certificate_verification",
-                           pool->TLSVerificationEnabled() ? tr("Enabled") : tr("Disabled"));
+    this->addCertificateVerificationRow("pool.certificate_verification");
 
     if (masterHost && masterHost->IsValid())
     {
@@ -1251,16 +1306,7 @@ void GeneralTabPage::populateGeneralSection()
         this->addPropertyByKey(this->ui->pdSectionGeneral, "host.auto_poweron", autoPowerOn ? tr("Yes") : tr("No"));
     }
 
-    // Certificate verification
-    {
-        bool tlsVerificationEnabled = host->TLSVerificationEnabled();
-        QSharedPointer<Pool> pool = host->GetPool();
-        if (pool && pool->IsValid())
-            tlsVerificationEnabled = pool->TLSVerificationEnabled() && host->TLSVerificationEnabled();
-
-        this->addPropertyByKey(this->ui->pdSectionGeneral, "host.certificate_verification",
-                               tlsVerificationEnabled ? tr("Enabled") : tr("Disabled"));
-    }
+    this->addCertificateVerificationRow("host.certificate_verification");
 
     // Log destination
     // C# Reference: lines 1011-1017 - host.GetSysLogDestination() from logging["syslog_destination"]

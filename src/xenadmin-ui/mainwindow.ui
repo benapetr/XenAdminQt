@@ -124,6 +124,7 @@
     <addaction name="separator"/>
     <addaction name="changePoolPasswordToolStripMenuItem"/>
     <addaction name="rotatePoolSecretToolStripMenuItem"/>
+    <addaction name="enableTlsVerificationToolStripMenuItem"/>
     <addaction name="separator"/>
     <addaction name="deleteToolStripMenuItem"/>
     <addaction name="separator"/>
@@ -1030,6 +1031,14 @@
    </property>
    <property name="statusTip">
     <string>Change the server root password</string>
+   </property>
+  </action>
+  <action name="enableTlsVerificationToolStripMenuItem">
+   <property name="text">
+    <string>Enable Certificate Veri&amp;fication</string>
+   </property>
+   <property name="statusTip">
+    <string>Make the servers in the pool verify each other's certificates</string>
    </property>
   </action>
   <action name="rotatePoolSecretToolStripMenuItem">

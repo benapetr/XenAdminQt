@@ -558,6 +558,16 @@ namespace XenAPI
         api.ParseJsonRpcResponse(response); // Parse to check for errors
     }
 
+    void Pool::enable_tls_verification(Session* session)
+    {
+        if (!session || !session->IsLoggedIn())
+            throw std::runtime_error("Not connected to XenServer");
+
+        XenRpcAPI api(session);
+        const QByteArray request = api.BuildJsonRpcCall("pool.enable_tls_verification", {session->GetSessionID()});
+        api.ParseJsonRpcResponse(session->SendApiRequest(request)); // Parse to check for errors
+    }
+
     QVariantList Pool::create_VLAN_from_PIF(Session* session, const QString& pif,
                                              const QString& network, qint64 vlan)
     {

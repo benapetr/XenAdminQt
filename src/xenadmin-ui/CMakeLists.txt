@@ -49,6 +49,7 @@ set(XENADMIN_SOURCES
     commands/pool/poolremoveservermenu.cpp
     commands/pool/removehostfrompoolcommand.cpp
     commands/pool/rotatepoolsecretcommand.cpp
+    commands/pool/enabletlsverificationcommand.cpp
     commands/rebootcommand.cpp
     commands/shutdowncommand.cpp
     commands/storage/activatevbdcommand.cpp

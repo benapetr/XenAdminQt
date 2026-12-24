@@ -112,6 +112,7 @@ class XENLIB_EXPORT Host : public XenObject
         bool RestrictPooling() const;
         bool RestrictPoolSize() const;
         bool RestrictPoolSecretRotation() const;
+        bool RestrictCertificateVerification() const;
         bool SriovNetworkDisabled() const;
         bool vSwitchNetworkBackend() const;
 

@@ -153,6 +153,11 @@ bool Host::RestrictPoolSecretRotation() const
     return boolKeyPreferTrue(this->LicenseParams(), "restrict_pool_secret_rotation");
 }
 
+bool Host::RestrictCertificateVerification() const
+{
+    return boolKeyPreferTrue(this->LicenseParams(), "restrict_certificate_verification");
+}
+
 bool Host::SriovNetworkDisabled() const
 {
     if (!this->RestrictSriovNetwork())

@@ -358,6 +358,14 @@ namespace XenAPI
             static void rotate_secret(Session* session, const QString& pool);
 
             /**
+             * @brief Make the servers of the pool verify each other's TLS certificates. There is no call to turn it off for
+             * the pool, only host.emergency_disable_tls_verification, which has to be made on each server.
+             *
+             * First published in xapi 1.290.0.
+             */
+            static void enable_tls_verification(Session* session);
+
+            /**
              * @brief Create pool-wide VLAN on all hosts
              * @param session Active XenSession
              * @param pif Physical interface on any host that identifies where to create VLAN
