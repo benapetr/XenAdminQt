@@ -188,15 +188,14 @@ void ExportVmAction::run()
         QFile::remove(tmpFile);
 
         // Diagnose failure type in priority order, matching C# ExportVmAction failure descriptions.
-        // 1. VDI_IN_USE comes from the XenServer task — set by pollTask() via setError().
+        // 1. VDI_IN_USE comes from the XenServer task that progressPoll() waits for.
         // 2. Disk full is detected at write-time by HttpClient.
         // 3. Any explicit exception from the progress-poll thread.
         // 4. Fall back to the raw HTTP/socket error.
-        const QString taskError = this->GetErrorMessage();
-        if (!taskError.isEmpty() && taskError.contains(QString::fromLatin1(Failure::VDI_IN_USE)))
+        if (this->lastTaskFailure().value(0) == Failure::VDI_IN_USE)
         {
             this->SetDescription(tr("Export failed: a virtual disk is in use by another operation"));
-            // Keep the task error already set by pollTask()
+            this->setError(this->exception_);
         } else if (httpClient.IsDiskFull())
         {
             this->SetDescription(tr("Export failed: the target disk is full"));
@@ -219,6 +218,16 @@ void ExportVmAction::run()
     {
         QFile::remove(tmpFile);
         this->setState(OperationState::Cancelled);
+        return;
+    }
+
+    // The download can end normally although the export failed, with an incomplete file
+    if (!this->exception_.isEmpty())
+    {
+        QFile::remove(tmpFile);
+        this->SetDescription(tr("Export failed"));
+        this->setError(this->exception_);
+        this->setState(OperationState::Failed);
         return;
     }
 

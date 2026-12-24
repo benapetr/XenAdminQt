@@ -94,6 +94,11 @@ are omitted.
   Both files can now be read only by your user account. Passwords saved before are
   converted, but older versions can't read them any more. Builds without crypto
   support no longer save passwords
+- When a task on the server fails or is cancelled, the operation that waits for it
+  stops there, as in XenCenter. Most used to go on with the next step and only
+  report the error at the end: a server was switched off although one of its VMs
+  could not be shut down, and a pool forgot a server's storage although the server
+  could not be removed
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

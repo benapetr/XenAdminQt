@@ -39,6 +39,7 @@
 #include <QtCore/QPointer>
 #include <QtCore/QTimer>
 #include <functional>
+#include <stdexcept>
 #include <memory>
 
 namespace XenAPI
@@ -70,6 +71,13 @@ class XENLIB_EXPORT AsyncOperation : public QObject
             Failed
         };
         Q_ENUM(OperationState)
+
+        //! Ends run() of an operation that was cancelled. The state is Cancelled already.
+        class CancelledException : public std::runtime_error
+        {
+            public:
+                CancelledException() : std::runtime_error("Cancelled") {}
+        };
 
         //! The login of a user whose role allows what the connection's user may not do (C# SudoElevationResult)
         struct ElevatedLogin
@@ -237,9 +245,16 @@ class XENLIB_EXPORT AsyncOperation : public QObject
         void destroySession();
 
         // Task polling (for XenAPI async calls)
+        //! Waits for a task. If it fails or is cancelled, this throws a Failure or a CancelledException, as in C#,
+        //! so that nothing is done that relies on it; unless failures are suppressed.
         void pollToCompletion(const QString& taskRef, double start = 0, double finish = 100, bool suppressFailures = false);
         bool pollTask(const QString& taskRef, double start, double finish, bool suppressFailures = false);
         void destroyTask();
+        //! What the server said about the last task that failed, starting with the error code
+        QStringList lastTaskFailure() const;
+
+        //! Marks the operation as cancelled and leaves run()
+        [[noreturn]] void cancelRun();
 
         // Task cancellation (matches C# CancellingAction.CancelRelatedTask)
         virtual void cancelRelatedTask();
@@ -305,6 +320,8 @@ class XENLIB_EXPORT AsyncOperation : public QObject
         QString m_errorMessage;
         QString m_shortErrorMessage;
         QStringList m_errorDetails;
+        QStringList m_taskFailure;
+        QString m_taskFailureMessage;
         bool m_canCancel = true;
         QString m_result;
         QDateTime m_startTime;

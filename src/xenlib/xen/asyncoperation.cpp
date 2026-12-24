@@ -615,6 +615,18 @@ void AsyncOperation::runOnWorkerThread()
             qWarning() << "[AsyncOperation] State is not Running after run():" << m_state << "for:" << m_title;
         }
         this->m_endTime = QDateTime::currentDateTime();
+    } catch (const CancelledException&)
+    {
+        QMutexLocker locker(&this->m_mutex);
+        this->m_endTime = QDateTime::currentDateTime();
+    } catch (const Failure& failure)
+    {
+        qWarning() << "[AsyncOperation] The server refused" << m_title << ":" << failure.errorDescription();
+        this->setError(failure.message(), failure.errorDescription());
+        this->setState(Failed);
+        this->auditLogFailure(failure.message());
+        QMutexLocker locker(&this->m_mutex);
+        this->m_endTime = QDateTime::currentDateTime();
     } catch (const std::exception& e)
     {
         qCritical() << "[AsyncOperation] Exception caught in runOnWorkerThread for:" << m_title << ":" << e.what();
@@ -729,6 +741,13 @@ void AsyncOperation::RunSync(XenAPI::Session* session)
             this->setState(Completed);
             this->auditLogSuccess();
         }
+    } catch (const CancelledException&)
+    {
+    } catch (const Failure& failure)
+    {
+        this->setError(failure.message(), failure.errorDescription());
+        this->setState(Failed);
+        this->auditLogFailure(failure.message());
     } catch (const std::exception& e)
     {
         this->setError(QString::fromLocal8Bit(e.what()));
@@ -783,6 +802,9 @@ void AsyncOperation::Skip()
 void AsyncOperation::setState(OperationState newState)
 {
     QMutexLocker locker(&this->m_mutex);
+    // What goes wrong after an operation was cancelled doesn't change that it was cancelled
+    if (this->m_state == Cancelled && newState == Failed)
+        return;
     if (this->m_state != newState)
     {
         this->m_state = newState;
@@ -814,6 +836,19 @@ void AsyncOperation::setError(const QString& message, const QStringList& details
 {
     QString resolvedMessage = message;
     QString resolvedShort;
+    QStringList resolvedDetails = details;
+
+    {
+        QMutexLocker locker(&this->m_mutex);
+        if (this->m_state == Cancelled)
+            return;
+        // A failed task that run() reports in its own words: keep the server's error for those that look for its code
+        if (details.isEmpty() && !this->m_taskFailureMessage.isEmpty() && message.contains(this->m_taskFailureMessage))
+        {
+            resolvedDetails = this->m_taskFailure;
+            resolvedShort = Failure(resolvedDetails).shortMessage();
+        }
+    }
 
     if (!details.isEmpty())
     {
@@ -833,7 +868,7 @@ void AsyncOperation::setError(const QString& message, const QStringList& details
         QMutexLocker locker(&this->m_mutex);
         this->m_errorMessage = resolvedMessage;
         this->m_shortErrorMessage = resolvedShort;
-        this->m_errorDetails = details;
+        this->m_errorDetails = resolvedDetails;
         shouldFail = (this->m_state == Running);
     }
 
@@ -972,6 +1007,11 @@ void AsyncOperation::pollToCompletion(const QString& taskRef, double start, doub
 
     this->SetRelatedTaskRef(taskRef);
     SetResult(QString());
+    {
+        QMutexLocker locker(&this->m_mutex);
+        this->m_taskFailure.clear();
+        this->m_taskFailureMessage.clear();
+    }
 
     // Tag task with our UUID for rehydration after reconnect
     tagTaskWithUuid(taskRef);
@@ -1035,8 +1075,7 @@ bool AsyncOperation::pollTask(const QString& taskRef, double start, double finis
     XenAPI::Session* session = this->GetSession();
     if (!session || !session->IsLoggedIn())
     {
-        setError("Not connected to XenServer", QStringList());
-        return true;
+        throw std::runtime_error("Not connected to XenServer");
     }
 
     // Create XenAPI instance to call task methods
@@ -1141,16 +1180,28 @@ bool AsyncOperation::pollTask(const QString& taskRef, double start, double finis
             errorInfo.append(error.toString());
         }
 
-        QString errorMsg = errorInfo.isEmpty() ? "Unknown error" : errorInfo.first();
-        setError(errorMsg, errorInfo);
         SetResult(QString());
-        return true;
+        if (errorInfo.value(0) == Failure::HANDLE_INVALID && errorInfo.value(1) == "task")
+        {
+            SetPercentComplete(static_cast<int>(finish));
+            return true;
+        }
+
+        if (errorInfo.isEmpty())
+            errorInfo << "Unknown error";
+        Failure failure(errorInfo);
+        Failure::ParseRBACFailure(failure, this->m_connection, session);
+        {
+            QMutexLocker locker(&this->m_mutex);
+            this->m_taskFailure = errorInfo;
+            this->m_taskFailureMessage = failure.message();
+        }
+        throw failure;
     } else if (status == "cancelled")
     {
         qDebug() << "AsyncOperation::pollTask: Task" << taskRef << "was cancelled";
-        setState(Cancelled);
         SetResult(QString());
-        return true;
+        this->cancelRun();
     } else if (status == "pending")
     {
         // Task still running
@@ -1203,6 +1254,22 @@ void AsyncOperation::destroyTask()
 
     // Always clear task reference
     this->SetRelatedTaskRef(QString());
+}
+
+QStringList AsyncOperation::lastTaskFailure() const
+{
+    QMutexLocker locker(&this->m_mutex);
+    return this->m_taskFailure;
+}
+
+void AsyncOperation::cancelRun()
+{
+    if (!this->IsCancelled())
+    {
+        this->setState(Cancelled);
+        this->auditLogCancelled();
+    }
+    throw CancelledException();
 }
 
 void AsyncOperation::cancelRelatedTask()
