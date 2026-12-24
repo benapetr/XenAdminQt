@@ -99,6 +99,12 @@ are omitted.
   report the error at the end: a server was switched off although one of its VMs
   could not be shut down, and a pool forgot a server's storage although the server
   could not be removed
+- Answering No when a server can only be shut down or enter maintenance mode if HA
+  tolerates fewer failures now cancels that. It used to go on regardless. The
+  question names the server and says if HA would no longer be guaranteed, as in
+  XenCenter, and can't crash the program any more
+- If a server can't be shut down, the error appears in the events list like any
+  other, and the server is enabled again, as in XenCenter
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

@@ -19,6 +19,10 @@
 #include "xenlib/xen/jsonrpcclient.h"
 #include "xenlib/xen/failure.h"
 #include "xenlib/xen/xenapi/xenapi_VM.h"
+#include "xenlib/xen/actions/host/enablehostaction.h"
+#include "xenlib/xen/actions/host/evacuatehostaction.h"
+#include "xenlib/xen/actions/host/reboothostaction.h"
+#include "xenlib/xen/actions/host/shutdownhostaction.h"
 #include "xenlib/xen/session.h"
 #include "xenlib/xen/actions/vm/vmstartabstractaction.h"
 #include "xenlib/xen/network/connection.h"
@@ -161,6 +165,13 @@ class XenLibTests : public QObject
     Q_OBJECT
 
 private slots:
+    void initTestCase()
+    {
+        // Belongs to the thread that asks for it first. In the application that is the main window's; here it could
+        // be the one that checks a server's certificate.
+        Xen::ConnectionsManager::instance();
+    }
+
     void memoryEditAvailability_data()
     {
         QTest::addColumn<QString>("state");
@@ -768,6 +779,167 @@ private slots:
         const QString before = other.message();
         Failure::ParseRBACFailure(other, &connection, &session);
         QCOMPARE(other.message(), before);
+    }
+
+    void hostActionsStopWhenTheyShould()
+    {
+        if (!QSslSocket::supportsSsl())
+            QSKIP("TLS backend unavailable");
+        TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"),
+                                   QFINDTESTDATA("transport-testdata/server-key.pem"), {TransportTestServer::Login});
+        server.setKeepAlive();
+        // "Async.x" gives the task "x"; the one in failing fails, the one in cancelling is cancelled
+        QMutex mutex;
+        QString failing, cancelling;
+        QStringList calls;
+        server.setHandler([&](const QString& method, const QJsonArray& params, QJsonValue& result)
+        {
+            QMutexLocker locker(&mutex);
+            if (method.startsWith("session.") || method == "pool.get_all_records")
+                return false;
+            calls.append(method);
+            if (method.startsWith("Async."))
+                result = method.mid(6);
+            else if (method == "task.get_record" && params.at(1).toString() == failing)
+                result = QJsonObject{{"status", "failure"}, {"progress", 1.0}, {"error_info", QJsonArray{"HOST_NOT_ENOUGH_FREE_MEMORY", "1024", "512"}}};
+            else if (method == "task.get_record")
+                result = QJsonObject{{"status", params.at(1).toString() == cancelling ? "cancelled" : "success"}, {"progress", 1.0}};
+            else if (method == "pool.ha_compute_hypothetical_max_host_failures_to_tolerate")
+                result = "1";
+            else
+                result = "";
+            return true;
+        });
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected() && connection.IsConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+        const auto noSession = qScopeGuard([&connection]() { connection.SetSession(nullptr); });
+
+        XenCache* cache = connection.GetCache();
+        const auto setPool = [cache](bool ha)
+        {
+            cache->Update(XenObjectType::Pool, "pool", QVariantMap{{"name_label", "P"}, {"master", "other"}, {"ha_enabled", ha}, {"ha_host_failures_to_tolerate", 1}});
+        };
+        const auto setHost = [cache](const QVariantMap& otherConfig)
+        {
+            cache->Update(XenObjectType::Host, "host", QVariantMap{{"name_label", "H"}, {"uuid", "host"}, {"enabled", true},
+                {"resident_VMs", QVariantList{"dom0", "vm"}}, {"other_config", otherConfig}});
+        };
+        setPool(false);
+        setHost({});
+        cache->Update(XenObjectType::VM, "dom0", QVariantMap{{"uuid", "dom0"}, {"is_control_domain", true}, {"power_state", "Running"}, {"resident_on", "host"}});
+        cache->Update(XenObjectType::VM, "vm", QVariantMap{{"uuid", "vm"}, {"name_label", "V"}, {"power_state", "Running"}, {"resident_on", "host"},
+            {"allowed_operations", QVariantList{"clean_shutdown"}}});
+        const QSharedPointer<Host> host = cache->ResolveObject<Host>(XenObjectType::Host, "host");
+        QVERIFY(host && host->HasRunningVMs());
+
+        const auto run = [&](AsyncOperation& operation, const QString& failingTask = QString(), const QString& cancelledTask = QString())
+        {
+            {
+                QMutexLocker locker(&mutex);
+                failing = failingTask;
+                cancelling = cancelledTask;
+                calls.clear();
+            }
+            operation.RunAsync();
+            const bool finished = QTest::qWaitFor([&operation]() { return operation.GetState() > AsyncOperation::Running; }, 20000);
+            QThreadPool::globalInstance()->waitForDone(20000);
+            QMutexLocker locker(&mutex);
+            return finished ? calls : QStringList("not finished");
+        };
+
+        // A VM that can't be shut down keeps the server from being switched off
+        {
+            ShutdownHostAction action(host);
+            const QStringList made = run(action, "VM.clean_shutdown");
+            QVERIFY(made.contains("Async.VM.clean_shutdown") && made.contains("host.enable"));
+            QVERIFY(!made.contains("Async.host.shutdown"));
+            QCOMPARE(action.GetState(), AsyncOperation::Failed);
+            QCOMPARE(action.GetErrorDetails().value(0), QString("HOST_NOT_ENOUGH_FREE_MEMORY"));
+            QVERIFY(action.GetErrorMessage().startsWith("Failed to shutdown host: "));
+        }
+        {
+            RebootHostAction action(host);
+            const QStringList made = run(action, QString(), "VM.clean_shutdown");
+            QVERIFY(!made.contains("Async.host.reboot"));
+            QCOMPARE(action.GetState(), AsyncOperation::Cancelled);
+            QVERIFY(!action.HasError());
+        }
+        {
+            RebootHostAction action(host);
+            QVERIFY(run(action).contains("Async.host.reboot"));
+            QCOMPARE(action.GetState(), AsyncOperation::Completed);
+        }
+
+        // Evacuation: the error's code is kept, no other coordinator is appointed, and the server is enabled again
+        {
+            EvacuateHostAction action(host, host);
+            const QStringList made = run(action, "host.evacuate");
+            QVERIFY(!made.contains("Async.pool.designate_new_master") && made.contains("Async.host.enable"));
+            QCOMPARE(action.GetState(), AsyncOperation::Failed);
+            QCOMPARE(action.GetErrorDetails().value(0), QString("HOST_NOT_ENOUGH_FREE_MEMORY"));
+        }
+        {
+            EvacuateHostAction action(host);
+            QVERIFY(!run(action, "host.disable").contains("Async.host.evacuate"));
+            QCOMPARE(action.GetState(), AsyncOperation::Failed);
+        }
+
+        // HA would have to tolerate fewer failures, and the user says no: nothing is touched
+        setPool(true);
+        int asked = 0;
+        const auto decline = [&asked](QSharedPointer<Pool>, qint64 current, qint64 target)
+        {
+            ++asked;
+            return current == 1 && target == 0;
+        };
+        const auto untouched = [](const QStringList& made)
+        {
+            return made.filter(QRegularExpression("^(Async|host|pool\\.set)")).isEmpty() && made.size() == 1;
+        };
+        {
+            EvacuateHostAction evacuate(host, {}, decline);
+            QVERIFY(untouched(run(evacuate)));
+            QCOMPARE(evacuate.GetState(), AsyncOperation::Cancelled);
+            ShutdownHostAction shutdown(host, decline);
+            QVERIFY(untouched(run(shutdown)));
+            QCOMPARE(shutdown.GetState(), AsyncOperation::Cancelled);
+            RebootHostAction reboot(host, decline);
+            QVERIFY(untouched(run(reboot)));
+            QCOMPARE(reboot.GetState(), AsyncOperation::Cancelled);
+            QCOMPARE(asked, 3);
+        }
+        setPool(false);
+
+        // Exiting maintenance mode brings back what was written down, also by XenCenter
+        cache->Update(XenObjectType::VM, "away", QVariantMap{{"uuid", "away"}, {"power_state", "Running"}, {"resident_on", "other"}});
+        cache->Update(XenObjectType::VM, "off", QVariantMap{{"uuid", "off"}, {"power_state", "Halted"}});
+        cache->Update(XenObjectType::VM, "asleep", QVariantMap{{"uuid", "asleep"}, {"power_state", "Suspended"}});
+        setHost({{"MAINTENANCE_MODE", "true"}, {"MAINTENANCE_MODE_EVACUATED_VMS_MIGRATED", "vm,away,gone"},
+                 {"MAINTENANCE_MODE_EVACUATED_VMS_HALTED", "off,asleep"}, {"MAINTENANCE_MODE_EVACUATED_VMS_SUSPENDED", "asleep"}});
+        QVERIFY(host->MaintenanceMode());
+        QCOMPARE(host->GetMigratedEvacuatedVMs().size(), 2);
+        QCOMPARE(host->GetHaltedEvacuatedVMs().size(), 1); // The other one isn't halted
+        QCOMPARE(host->GetSuspendedEvacuatedVMs().size(), 1);
+        {
+            EnableHostAction action(host, true);
+            const QStringList made = run(action);
+            QCOMPARE(action.GetState(), AsyncOperation::Completed);
+            QCOMPARE(made.count("Async.VM.pool_migrate"), 1); // One of the two is here already
+            QCOMPARE(made.count("Async.VM.start_on"), 1);
+            QCOMPARE(made.count("Async.VM.resume_on"), 1);
+            QCOMPARE(made.count("host.remove_from_other_config"), 4);
+        }
+        {
+            EnableHostAction action(host, false);
+            QVERIFY(run(action).filter("Async.VM").isEmpty());
+        }
     }
 
     void refusedOperationsAskForAnotherLogin()

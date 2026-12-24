@@ -54,6 +54,11 @@ public:
     //! Leave connections open after an answer, like a real server. To be called before startListening().
     void setKeepAlive() { this->m_keepAlive = true; }
 
+    //! Answers requests by what they ask for. Returns false for those that get the next of the replies. Called on the
+    //! server's threads. To be set before startListening().
+    using Handler = std::function<bool(const QString& method, const QJsonArray& params, QJsonValue& result)>;
+    void setHandler(const Handler& handler) { this->m_handler = handler; }
+
     int startListening()
     {
         if (this->m_certificate.isNull() || this->m_key.isNull())
@@ -144,7 +149,11 @@ private:
             static const QStringList loginDetails{"pool.get_all_records", "session.get_is_local_superuser",
                 "session.get_subject", "session.get_auth_user_sid", "session.get_rbac_permissions"};
             Reply reply = Close;
-            if (!loginDetails.contains(request.value("method").toString()))
+            QJsonValue handled;
+            const bool isHandled = this->m_handler && this->m_handler(request.value("method").toString(), request.value("params").toArray(), handled);
+            if (isHandled)
+                reply = Close;
+            else if (!loginDetails.contains(request.value("method").toString()))
                 reply = this->m_replies.value(this->m_requests.fetchAndAddOrdered(1), Close);
             QByteArray body = QJsonDocument(QJsonObject{{"jsonrpc", "2.0"}, {"id", request.value("id")},
                                                        {"result", QJsonValue(QJsonValue::Null)}}).toJson(QJsonDocument::Compact);
@@ -161,6 +170,9 @@ private:
                 body = QJsonDocument(QJsonObject{{"jsonrpc", "2.0"}, {"id", request.value("id")},
                     {"result", result}}).toJson(QJsonDocument::Compact);
             }
+            if (isHandled)
+                body = QJsonDocument(QJsonObject{{"jsonrpc", "2.0"}, {"id", request.value("id")},
+                    {"result", handled}}).toJson(QJsonDocument::Compact);
             if (reply == Malformed)
                 body = "not JSON";
             if (reply == Login)
@@ -229,6 +241,7 @@ private:
 
     QVector<Reply> m_replies;
     QJsonArray m_permissions;
+    Handler m_handler;
     bool m_keepAlive = false;
     QSslCertificate m_certificate;
     QSslKey m_key;

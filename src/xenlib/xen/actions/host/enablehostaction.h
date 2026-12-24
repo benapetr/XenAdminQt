@@ -28,9 +28,7 @@
 #ifndef ENABLEHOSTACTION_H
 #define ENABLEHOSTACTION_H
 
-#include "../../asyncoperation.h"
-#include "../../host.h"
-#include <functional>
+#include "hostabstractaction.h"
 
 /**
  * @brief EnableHostAction - Exits maintenance mode and enables a host
@@ -45,7 +43,7 @@
  *
  * C# location: XenModel/Actions/Host/EnableHostAction.cs
  */
-class EnableHostAction : public AsyncOperation
+class XENLIB_EXPORT EnableHostAction : public HostAbstractAction
 {
     Q_OBJECT
 
@@ -59,26 +57,14 @@ class EnableHostAction : public AsyncOperation
          */
         explicit EnableHostAction(QSharedPointer<Host> host,
                                   bool resumeVMs = false,
-                                  std::function<bool(QSharedPointer<Pool>, QSharedPointer<Host>, qint64, qint64)> acceptNtolChangesOnEnable = nullptr,
+                                  const AcceptNtolChangesOnEnable& acceptNtolChangesOnEnable = nullptr,
                                   QObject* parent = nullptr);
 
     protected:
         void run() override;
 
     private:
-        /**
-         * @brief Enable the host
-         * @param start Starting progress percentage
-         * @param finish Ending progress percentage
-         * @param queryNtolIncrease If true, ask user about increasing HA ntol
-         *
-         * Matches C# HostAbstractAction.Enable()
-         */
-        void enable(int start, int finish, bool queryNtolIncrease);
-
-        QSharedPointer<Host> m_host;
         bool m_resumeVMs;
-        std::function<bool(QSharedPointer<Pool>, QSharedPointer<Host>, qint64, qint64)> m_acceptNtolChangesOnEnable;
 };
 
 #endif // ENABLEHOSTACTION_H

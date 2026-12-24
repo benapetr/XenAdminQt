@@ -35,7 +35,6 @@
 #include "../../xenapi/xenapi_VM.h"
 #include "../../../xencache.h"
 #include "../../failure.h"
-#include "../host/hahelpers.h"
 #include "hostpoweronaction.h"
 #include <QDebug>
 #include <QThread>
@@ -80,24 +79,14 @@ namespace
     }
 }
 
-EvacuateHostAction::EvacuateHostAction(QSharedPointer<Host> host, QSharedPointer<Host> newCoordinator, QObject* parent)
-    : EvacuateHostAction(host, newCoordinator, nullptr, nullptr, parent)
-{
-}
-
 EvacuateHostAction::EvacuateHostAction(QSharedPointer<Host> host,
                                        QSharedPointer<Host> newCoordinator,
-                                       std::function<bool(QSharedPointer<Pool>, qint64, qint64)> acceptNtolChanges,
-                                       std::function<bool(QSharedPointer<Pool>, QSharedPointer<Host>, qint64, qint64)> acceptNtolChangesOnEnable,
+                                       const AcceptNtolChanges& acceptNtolChanges,
+                                       const AcceptNtolChangesOnEnable& acceptNtolChangesOnEnable,
                                        QObject* parent)
-    : AsyncOperation(host->GetConnection(), "Evacuating host", QString("Evacuating '%1'").arg(host ? host->GetName() : ""), parent),
-      m_host(host),
-      m_newCoordinator(newCoordinator),
-      m_acceptNtolChanges(std::move(acceptNtolChanges)),
-      m_acceptNtolChangesOnEnable(std::move(acceptNtolChangesOnEnable))
+    : HostAbstractAction(host, "Evacuating host", QString("Evacuating '%1'").arg(host ? host->GetName() : ""), acceptNtolChanges, acceptNtolChangesOnEnable, parent),
+      m_newCoordinator(newCoordinator)
 {
-    if (!this->m_host)
-        throw std::invalid_argument("Host cannot be null");
     this->AddApiMethodToRoleCheck("host.disable");
     this->AddApiMethodToRoleCheck("host.evacuate");
     this->AddApiMethodToRoleCheck("host.remove_from_other_config");
@@ -110,7 +99,10 @@ EvacuateHostAction::EvacuateHostAction(QSharedPointer<Host> host,
 
 void EvacuateHostAction::run()
 {
-    bool coordinator = this->isCoordinator();
+    const bool coordinator = this->m_host->IsMaster();
+
+    // Before anything is changed on the server, so that there is nothing to undo if the user says no
+    this->maybeReduceNtolBeforeOp();
 
     try
     {
@@ -212,6 +204,9 @@ void EvacuateHostAction::run()
                                 this->pollToCompletion(taskRef, start, start + each);
                                 start += each;
                                 break;
+                            } catch (const CancelledException&)
+                            {
+                                throw;
                             } catch (...)
                             {
                                 QThread::sleep(10);
@@ -266,96 +261,22 @@ void EvacuateHostAction::run()
 
     } catch (const std::exception& e)
     {
-        qDebug() << "EvacuateHostAction: Exception during evacuation, removing MAINTENANCE_MODE flag";
-
-        // On error, re-enable the host
+        qWarning() << "EvacuateHostAction: Failed to put the server into maintenance mode, enabling it again:" << e.what();
         try
         {
-            this->enable(coordinator ? 80 : 90, 100, false);
-        } catch (...)
+            this->enableHost(coordinator ? 80 : 90, 100, false);
+        } catch (const std::exception& e2)
         {
-            qDebug() << "EvacuateHostAction: Failed to re-enable host during error recovery";
+            qWarning() << "EvacuateHostAction: Failed to enable the server:" << e2.what();
         }
-
-        this->setError(QString("Failed to evacuate host: %1").arg(e.what()));
+        throw;
     }
 }
 
 void EvacuateHostAction::disable(int start, int finish)
 {
-    QSharedPointer<Pool> pool = this->m_host ? this->m_host->GetPoolOfOne() : QSharedPointer<Pool>();
-    if (pool && pool->HAEnabled())
-    {
-        const QVariantMap configuration = HostHaHelpers::BuildHaConfiguration(this->GetConnection());
-        const qint64 maxFailures =
-            XenAPI::Pool::ha_compute_hypothetical_max_host_failures_to_tolerate(this->GetSession(), configuration);
-        const qint64 currentNtol = pool->HAHostFailuresToTolerate();
-        const qint64 targetNtol = qMax<qint64>(0, maxFailures - 1);
+    this->pollToCompletion(XenAPI::Host::async_disable(this->GetSession(), this->m_host->OpaqueRef()), start, finish);
 
-        if (currentNtol > targetNtol)
-        {
-            bool cancel = false;
-            if (this->m_acceptNtolChanges)
-                cancel = this->m_acceptNtolChanges(pool, currentNtol, targetNtol);
-
-            if (cancel)
-            {
-                this->setError("Cancelled");
-                this->setState(Cancelled);
-                return;
-            }
-
-            XenAPI::Pool::set_ha_host_failures_to_tolerate(this->GetSession(), pool->OpaqueRef(), targetNtol);
-        }
-    }
-
-    // Disable the host
-    QString taskRef = XenAPI::Host::async_disable(this->GetSession(), this->m_host->OpaqueRef());
-    this->pollToCompletion(taskRef, start, finish);
-
-    // Remove and then re-add MAINTENANCE_MODE flag
-    XenAPI::Host::remove_from_other_config(this->GetSession(), this->m_host->OpaqueRef(), "MAINTENANCE_MODE");
-    XenAPI::Host::add_to_other_config(this->GetSession(), this->m_host->OpaqueRef(), "MAINTENANCE_MODE", "true");
-}
-
-void EvacuateHostAction::enable(int start, int finish, bool queryNtolIncrease)
-{
-    // Remove MAINTENANCE_MODE flag
-    XenAPI::Host::remove_from_other_config(this->GetSession(), this->m_host->OpaqueRef(), "MAINTENANCE_MODE");
-
-    // Enable the host
-    QString taskRef = XenAPI::Host::async_enable(this->GetSession(), this->m_host->OpaqueRef());
-    this->pollToCompletion(taskRef, start, finish);
-
-    if (queryNtolIncrease)
-    {
-        QSharedPointer<Pool> pool = this->m_host ? this->m_host->GetPoolOfOne() : QSharedPointer<Pool>();
-        if (pool && pool->HAEnabled() && this->m_acceptNtolChangesOnEnable)
-        {
-            const QVariantMap configuration = HostHaHelpers::BuildHaConfiguration(this->GetConnection());
-            const qint64 maxFailures =
-                XenAPI::Pool::ha_compute_hypothetical_max_host_failures_to_tolerate(this->GetSession(), configuration);
-            const qint64 currentNtol = pool->HAHostFailuresToTolerate();
-
-            if (currentNtol < maxFailures &&
-                this->m_acceptNtolChangesOnEnable(pool, this->m_host, currentNtol, maxFailures))
-            {
-                XenAPI::Pool::set_ha_host_failures_to_tolerate(this->GetSession(), pool->OpaqueRef(), maxFailures);
-            }
-        }
-    }
-}
-
-bool EvacuateHostAction::isCoordinator() const
-{
-    // Check if this host is the pool coordinator
-    // Get pool from cache
-    QList<QVariantMap> pools = this->GetConnection()->GetCache()->GetAllData("pool");
-    if (pools.isEmpty())
-        return false;
-
-    QVariantMap pool = pools.first();
-    QString masterRef = pool.value("master").toString();
-
-    return masterRef == this->m_host->OpaqueRef();
+    XenAPI::Host::remove_from_other_config(this->GetSession(), this->m_host->OpaqueRef(), Host::MAINTENANCE_MODE);
+    XenAPI::Host::add_to_other_config(this->GetSession(), this->m_host->OpaqueRef(), Host::MAINTENANCE_MODE, "true");
 }

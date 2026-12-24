@@ -39,6 +39,10 @@ class PBD;
 class PIF;
 class HostMetrics;
 class PGPU;
+namespace XenAPI
+{
+    class Session;
+}
 
 /**
  * @brief Host - A physical host
@@ -175,6 +179,20 @@ class XENLIB_EXPORT Host : public XenObject
          * C# equivalent: Host.HasRunningVMs()
          */
         bool HasRunningVMs() const;
+
+        //! The key in other_config that is set while the server is in maintenance mode
+        static const QString MAINTENANCE_MODE;
+        //! The server is marked as being in maintenance mode, which doesn't mean it is disabled (yet)
+        bool MaintenanceMode() const;
+
+        //! Writes down in other_config which VMs run on this server before it enters maintenance mode, or what became
+        //! of the ones written down earlier. The Get functions are for bringing them back; each returns only the VMs
+        //! that are still in the state they were left in. (C# Host.SaveEvacuatedVMs etc.)
+        void SaveEvacuatedVMs(XenAPI::Session* session) const;
+        void ClearEvacuatedVMs(XenAPI::Session* session) const;
+        QList<QSharedPointer<VM>> GetMigratedEvacuatedVMs() const;
+        QList<QSharedPointer<VM>> GetSuspendedEvacuatedVMs() const;
+        QList<QSharedPointer<VM>> GetHaltedEvacuatedVMs() const;
 
         //! Get PBDs (physical block devices/storage connections)
         QList<QSharedPointer<PBD>> GetPBDs() const;

@@ -28,12 +28,7 @@
 #ifndef REBOOTHOSTACTION_H
 #define REBOOTHOSTACTION_H
 
-#include "../../asyncoperation.h"
-#include "../../host.h"
-#include <functional>
-#include <QSharedPointer>
-
-class Pool;
+#include "hostabstractaction.h"
 
 /**
  * @brief RebootHostAction - Reboot a physical host
@@ -62,7 +57,7 @@ class Pool;
  *   });
  *   action->runAsync();
  */
-class XENLIB_EXPORT RebootHostAction : public AsyncOperation
+class XENLIB_EXPORT RebootHostAction : public HostAbstractAction
 {
     Q_OBJECT
 
@@ -77,7 +72,7 @@ class XENLIB_EXPORT RebootHostAction : public AsyncOperation
          * C# equivalent: RebootHostAction(Host, Func<...>)
          */
         explicit RebootHostAction(QSharedPointer<Host> host,
-                                  std::function<bool(QSharedPointer<Pool>, qint64, qint64)> acceptNtolChanges = nullptr,
+                                  const AcceptNtolChanges& acceptNtolChanges = nullptr,
                                   QObject* parent = nullptr);
 
     protected:
@@ -95,33 +90,6 @@ class XENLIB_EXPORT RebootHostAction : public AsyncOperation
          * C# equivalent: Run() override
          */
         void run() override;
-
-    private:
-        QSharedPointer<Host> m_host;
-        bool m_wasEnabled;
-        std::function<bool(QSharedPointer<Pool>, qint64, qint64)> m_acceptNtolChanges;
-
-        /**
-         * @brief Shutdown all VMs on the host
-         * @param isForReboot true if shutting down for reboot, false for shutdown
-         *
-         * Disables host, then shuts down all non-control-domain VMs.
-         * Uses clean_shutdown if allowed, otherwise hard_shutdown.
-         *
-         * C# equivalent: ShutdownVMs(bool)
-         */
-        void shutdownVMs(bool isForReboot);
-
-        /**
-         * @brief Check and reduce HA ntol if needed
-         *
-         * Ensures pool has at least 1 'slack' host failure tolerance.
-         * May throw exception if ntol reduction would be required but user declines.
-         *
-         * C# equivalent: MaybeReduceNtolBeforeOp()
-         * Note: Currently simplified - full HA logic not yet implemented
-         */
-        void maybeReduceNtolBeforeOp();
 };
 
 #endif // REBOOTHOSTACTION_H

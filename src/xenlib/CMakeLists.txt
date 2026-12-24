@@ -59,6 +59,7 @@ set(XENLIB_SOURCES
     xen/actions/nrpe/nrpeactions.cpp
     xen/actions/host/savepoweronsettingsaction.cpp
     xen/actions/host/shutdownhostaction.cpp
+    xen/actions/host/hostabstractaction.cpp
     xen/actions/host/updateintegratedgpupassthroughaction.cpp
     xen/actions/meddlingaction.cpp
     xen/actions/meddlingactionmanager.cpp

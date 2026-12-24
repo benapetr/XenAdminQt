@@ -30,7 +30,6 @@
 #include "../../session.h"
 #include "../../pool.h"
 #include "../../vm.h"
-#include "../host/hahelpers.h"
 #include "../../../xencache.h"
 #include "../../xenapi/xenapi_Host.h"
 #include "../../xenapi/xenapi_Pool.h"
@@ -39,17 +38,10 @@
 #include <QDebug>
 
 ShutdownHostAction::ShutdownHostAction(QSharedPointer<Host> host,
-                                       std::function<bool(QSharedPointer<Pool>, qint64, qint64)> acceptNtolChanges,
+                                       const AcceptNtolChanges& acceptNtolChanges,
                                        QObject* parent)
-    : AsyncOperation(QString("Shutting down %1").arg(host->GetName()),
-                     "Waiting...",
-                     parent),
-      m_host(host),
-      m_wasEnabled(false),
-      m_acceptNtolChanges(std::move(acceptNtolChanges))
+    : HostAbstractAction(host, QString("Shutting down %1").arg(host->GetName()), "Waiting...", acceptNtolChanges, nullptr, parent)
 {
-    this->m_connection = host->GetConnection();
-    this->setAppliesToFromObject(host);
     this->AddApiMethodToRoleCheck("host.disable");
     this->AddApiMethodToRoleCheck("host.enable");
     this->AddApiMethodToRoleCheck("host.shutdown");
@@ -62,15 +54,9 @@ ShutdownHostAction::ShutdownHostAction(QSharedPointer<Host> host,
 
 void ShutdownHostAction::run()
 {
-    if (!this->m_host)
-    {
-        this->setError("No host specified for shutdown");
-        return;
-    }
-
+    const bool wasEnabled = this->m_host->IsEnabled();
     try
     {
-        this->m_wasEnabled = this->m_host->IsEnabled();
         this->SetDescription(QString("Shutting down %1...").arg(this->m_host->GetName()));
 
         // Step 1: Maybe reduce ntol before operation (HA support)
@@ -113,161 +99,14 @@ void ShutdownHostAction::run()
                 connection->EndConnect(true, false);
         }
 
+    } catch (const CancelledException&)
+    {
+        throw;
     } catch (const std::exception& e)
     {
-        QString error = e.what();
-        qWarning() << "ShutdownHostAction: Exception shutting down host:" << error;
-
-        // Try to re-enable the host on error
-        if (this->m_wasEnabled)
-        {
-            try
-            {
-                XenAPI::Host::enable(this->GetSession(), this->m_host->OpaqueRef());
-            } catch (const std::exception& e2)
-            {
-                qWarning() << "ShutdownHostAction: Exception trying to re-enable host after error:" << e2.what();
-            }
-        }
-
-        this->setError(QString("Failed to shutdown host: %1").arg(error));
-    }
-}
-
-void ShutdownHostAction::shutdownVMs(bool isForReboot)
-{
-    /*
-     * C# logic:
-     * 1. Host.disable() - Disable the host
-     * 2. Count resident VMs that are not halted
-     * 3. For each VM:
-     *    - If allowed_operations contains clean_shutdown: use async_clean_shutdown
-     *    - Otherwise: use async_hard_shutdown
-     *    - Poll to completion with progress updates
-     */
-
-    try
-    {
-        // Step 1: Disable the host
-        QString disableTaskRef = XenAPI::Host::async_disable(this->GetSession(), this->m_host->OpaqueRef());
-        this->pollToCompletion(disableTaskRef, 0, 1);
-
-        this->SetPercentComplete(1);
-
-        // Step 2: Get all resident VMs
-        const QList<QSharedPointer<VM>> residentVMs = this->m_host->GetResidentVMs();
-
-        // Count VMs that need shutdown (running, non-control-domain)
-        QList<QSharedPointer<VM>> toShutdown;
-
-        for (const QSharedPointer<VM>& vm : residentVMs)
-        {
-            if (!vm || !vm->IsValid())
-                continue;
-
-            if (vm->IsRunning() && !vm->IsControlDomain())
-                toShutdown.append(vm);
-        }
-
-        int n = toShutdown.count();
-        if (n == 0)
-        {
-            return; // No VMs to shutdown
-        }
-
-        // Step 3: Shutdown each VM
-        int step = 94 / n; // Progress from 1% to 95%
-
-        for (int i = 0; i < n; ++i)
-        {
-            const QSharedPointer<VM>& vm = toShutdown[i];
-
-            this->SetDescription(QString(isForReboot
-                                       ? "Rebooting: Shutting down VM %1 (%2/%3)"
-                                       : "Shutting down VM %1 (%2/%3)")
-                               .arg(vm->GetName())
-                               .arg(i + 1)
-                               .arg(n));
-
-            // Check if clean shutdown is allowed
-            QStringList allowedOps = vm->GetAllowedOperations();
-            bool canCleanShutdown = allowedOps.contains("clean_shutdown");
-
-            QString taskRef;
-            if (canCleanShutdown)
-            {
-                taskRef = XenAPI::VM::async_clean_shutdown(this->GetSession(), vm->OpaqueRef());
-            } else
-            {
-                taskRef = XenAPI::VM::async_hard_shutdown(this->GetSession(), vm->OpaqueRef());
-            }
-
-            int progressStart = this->GetPercentComplete();
-            this->pollToCompletion(taskRef, progressStart, progressStart + step);
-        }
-
-    } catch (const std::exception& e)
-    {
-        qWarning() << "ShutdownHostAction: Exception shutting down VMs:" << e.what();
-
-        // Try to re-enable the host so user can manually shutdown VMs
-        try
-        {
-            XenAPI::Host::enable(this->GetSession(), this->m_host->OpaqueRef());
-        } catch (const std::exception& e2)
-        {
-            qWarning() << "ShutdownHostAction: Exception trying to re-enable host after VM shutdown error:" << e2.what();
-        }
-
-        throw; // Re-throw to caller
-    }
-}
-
-void ShutdownHostAction::maybeReduceNtolBeforeOp()
-{
-    /*
-     * C# logic:
-     * 1. Get pool
-     * 2. If HA enabled:
-     *    - Get VM HA restart priorities
-     *    - Calculate maximum tolerable host failures
-     *    - Calculate target ntol = max(0, max - 1)
-     *    - If current ntol > target ntol:
-     *      - Ask user via acceptNTolChanges callback
-     *      - If user accepts: call Pool.set_ha_host_failures_to_tolerate()
-     *      - If user declines: throw CancelledException
-     *
-     * Note: Full HA logic not yet implemented in Qt version.
-     * This is a placeholder that can be expanded later.
-     */
-
-    QSharedPointer<Pool> pool = this->m_host ? this->m_host->GetPoolOfOne() : QSharedPointer<Pool>();
-    if (!pool || !pool->HAEnabled())
-        return;
-
-    XenConnection* connection = this->GetConnection();
-    if (!connection || !connection->GetCache())
-        return;
-
-    const QVariantMap configuration = HostHaHelpers::BuildHaConfiguration(connection);
-    const qint64 maxFailures =
-        XenAPI::Pool::ha_compute_hypothetical_max_host_failures_to_tolerate(this->GetSession(), configuration);
-    const qint64 currentNtol = pool->HAHostFailuresToTolerate();
-    const qint64 targetNtol = qMax<qint64>(0, maxFailures - 1);
-
-    if (currentNtol > targetNtol)
-    {
-        bool cancel = false;
-        if (this->m_acceptNtolChanges)
-            cancel = this->m_acceptNtolChanges(pool, currentNtol, targetNtol);
-
-        if (cancel)
-        {
-            this->setError("Cancelled");
-            this->setState(Cancelled);
-            return;
-        }
-
-        XenAPI::Pool::set_ha_host_failures_to_tolerate(this->GetSession(), pool->OpaqueRef(), targetNtol);
+        qWarning() << "ShutdownHostAction: Failed to shut down the server:" << e.what();
+        if (wasEnabled)
+            this->tryEnableHost();
+        this->setError(QString("Failed to shutdown host: %1").arg(e.what()));
     }
 }

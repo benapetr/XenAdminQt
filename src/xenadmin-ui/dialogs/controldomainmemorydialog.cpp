@@ -30,6 +30,7 @@
 #include "../mainwindow.h"
 #include "warningdialogs/warningdialog.h"
 #include "../commands/host/hostmaintenancemodecommand.h"
+#include "../commands/host/hostntolprompt.h"
 #include "operations/multipleactionlauncher.h"
 #include "xenlib/xen/host.h"
 #include "xenlib/xen/hostmetrics.h"
@@ -37,7 +38,6 @@
 #include "xenlib/xen/vm.h"
 #include "xenlib/xen/actions/host/changecontroldomainmemoryaction.h"
 #include "xenlib/xen/actions/host/reboothostaction.h"
-#include <QMessageBox>
 
 const int ControlDomainMemoryDialog::MaximumDom0MemoryMB = 256 * 1024;
 
@@ -156,27 +156,9 @@ bool ControlDomainMemoryDialog::saveChanges()
 
     const qint64 memory = static_cast<qint64>(this->ui->memorySpinner->value()) * 1024LL * 1024LL;
 
-    auto ntolPrompt = [](QSharedPointer<Pool> pool, qint64 current, qint64 target) {
-        const QString poolName = pool ? pool->GetName() : QString();
-        const QString poolLabel = poolName.isEmpty() ? "pool" : QString("pool '%1'").arg(poolName);
-        const QString text = QString("HA is enabled for %1.\n\n"
-                                     "To reboot this host, the pool's host failures to tolerate must be "
-                                     "reduced from %2 to %3.\n\n"
-                                     "Do you want to continue?")
-                                 .arg(poolLabel)
-                                 .arg(current)
-                                 .arg(target);
-
-        return QMessageBox::question(MainWindow::instance(),
-                                     "Adjust HA Failures to Tolerate",
-                                     text,
-                                     QMessageBox::Yes | QMessageBox::No,
-                                     QMessageBox::No) != QMessageBox::Yes;
-    };
-
     QList<AsyncOperation*> actions;
     actions.append(new ChangeControlDomainMemoryAction(this->m_host, memory, false, nullptr));
-    actions.append(new RebootHostAction(this->m_host, ntolPrompt, nullptr));
+    actions.append(new RebootHostAction(this->m_host, HostNtolPrompt::ForOperation(HostNtolPrompt::Operation::Reboot, this->m_host), nullptr));
 
     MultipleActionLauncher launcher(actions,
                                     tr("Changing control domain memory for %1").arg(this->m_host->GetName()),

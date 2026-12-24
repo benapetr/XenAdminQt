@@ -26,6 +26,7 @@
  */
 
 #include "reboothostcommand.h"
+#include "hostntolprompt.h"
 #include "../../mainwindow.h"
 #include "../../dialogs/commanderrordialog.h"
 #include "xenlib/xen/network/connection.h"
@@ -140,30 +141,11 @@ void RebootHostCommand::Run()
     if (msgBox.clickedButton() != yesButton)
         return;
 
-    auto ntolPrompt = [](QSharedPointer<Pool> pool, qint64 current, qint64 target)
-    {
-        const QString poolName = pool ? pool->GetName() : QString();
-        const QString poolLabel = poolName.isEmpty() ? tr("pool") : tr("pool '%1'").arg(poolName);
-        const QString text = tr("HA is enabled for %1.\n\n"
-                                "To reboot this server, the pool's server failures to tolerate must be "
-                                "reduced from %2 to %3.\n\n"
-                                "Do you want to continue?")
-                                 .arg(poolLabel)
-                                 .arg(current)
-                                 .arg(target);
-
-        return QMessageBox::question(MainWindow::instance(),
-                                     tr("Adjust HA Failures to Tolerate"),
-                                     text,
-                                     QMessageBox::Yes | QMessageBox::No,
-                                     QMessageBox::No) != QMessageBox::Yes;
-    };
-
     // C# runs these through RunMultipleActions; failures are reported in the Events
     // history like any other action, without a separate message box
     QList<AsyncOperation*> actions;
     for (const QSharedPointer<Host>& host : runnable)
-        actions.append(new RebootHostAction(host, ntolPrompt, nullptr));
+        actions.append(new RebootHostAction(host, HostNtolPrompt::ForOperation(HostNtolPrompt::Operation::Reboot, host), nullptr));
 
     this->RunMultipleActions(actions, QString(), tr("Rebooting servers"), tr("Servers rebooted"), true, true);
 }

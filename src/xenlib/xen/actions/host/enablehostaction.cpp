@@ -34,14 +34,12 @@
 #include "xenlib/xen/xenapi/xenapi_Pool.h"
 #include "xenlib/xen/xenapi/xenapi_VM.h"
 #include "xenlib/xencache.h"
-#include "../host/hahelpers.h"
 #include <QDebug>
 
-EnableHostAction::EnableHostAction(QSharedPointer<Host> host, bool resumeVMs, std::function<bool(QSharedPointer<Pool>, QSharedPointer<Host>, qint64, qint64)> acceptNtolChangesOnEnable, QObject* parent)
-    : AsyncOperation(host->GetConnection(), "Enabling host", QString("Exiting maintenance mode for '%1'").arg(host ? host->GetName() : ""), parent),
-      m_resumeVMs(resumeVMs), m_acceptNtolChangesOnEnable(std::move(acceptNtolChangesOnEnable))
+EnableHostAction::EnableHostAction(QSharedPointer<Host> host, bool resumeVMs, const AcceptNtolChangesOnEnable& acceptNtolChangesOnEnable, QObject* parent)
+    : HostAbstractAction(host, "Enabling host", QString("Exiting maintenance mode for '%1'").arg(host ? host->GetName() : ""), nullptr, acceptNtolChangesOnEnable, parent),
+      m_resumeVMs(resumeVMs)
 {
-    this->m_host = host;
     this->AddApiMethodToRoleCheck("host.remove_from_other_config");
     this->AddApiMethodToRoleCheck("host.enable");
     this->AddApiMethodToRoleCheck("vm.pool_migrate");
@@ -53,133 +51,39 @@ EnableHostAction::EnableHostAction(QSharedPointer<Host> host, bool resumeVMs, st
 
 void EnableHostAction::run()
 {
-    try
+    this->SetDescription(QString("Exiting maintenance mode for '%1'").arg(this->m_host->GetName()));
+
+    this->enableHost(0, this->m_resumeVMs ? 10 : 100, true);
+
+    if (this->m_resumeVMs)
     {
-        this->SetDescription(QString("Exiting maintenance mode for '%1'").arg(this->m_host->GetName()));
+        // Bring back what EvacuateHostDialog wrote down
+        XenAPI::Session* session = this->GetSession();
+        const QString hostRef = this->m_host->OpaqueRef();
+        const QList<QSharedPointer<VM>> migrated = this->m_host->GetMigratedEvacuatedVMs();
+        const QList<QSharedPointer<VM>> halted = this->m_host->GetHaltedEvacuatedVMs();
+        const QList<QSharedPointer<VM>> suspended = this->m_host->GetSuspendedEvacuatedVMs();
+        this->m_host->ClearEvacuatedVMs(session);
 
-        // Enable host (0-10% or 0-100% depending on whether we resume VMs)
-        this->enable(0, this->m_resumeVMs ? 10 : 100, true);
-
-        if (this->m_resumeVMs)
+        const int count = migrated.size() + halted.size() + suspended.size();
+        const int each = count > 0 ? 90 / count : 0;
+        int start = 10;
+        const auto poll = [this, each, &start](const QString& taskRef)
         {
-            // Get evacuated VMs from host's other_config
-            // C# uses extension methods: GetMigratedEvacuatedVMs, GetHaltedEvacuatedVMs, GetSuspendedEvacuatedVMs
-            QVariantMap otherConfig = this->m_host->GetOtherConfig();
-
-            QStringList migratedVMRefs = otherConfig.value("MAINTENANCE_MODE_MIGRATED_VMS", "").toString().split(',', Qt::SkipEmptyParts);
-            QStringList haltedVMRefs = otherConfig.value("MAINTENANCE_MODE_HALTED_VMS", "").toString().split(',', Qt::SkipEmptyParts);
-            QStringList suspendedVMRefs = otherConfig.value("MAINTENANCE_MODE_SUSPENDED_VMS", "").toString().split(',', Qt::SkipEmptyParts);
-
-            // Clear evacuated VM lists from host's other_config
-            if (!migratedVMRefs.isEmpty())
-            {
-                XenAPI::Host::remove_from_other_config(this->GetSession(), this->m_host->OpaqueRef(), "MAINTENANCE_MODE_MIGRATED_VMS");
-            }
-            if (!haltedVMRefs.isEmpty())
-            {
-                XenAPI::Host::remove_from_other_config(this->GetSession(), this->m_host->OpaqueRef(), "MAINTENANCE_MODE_HALTED_VMS");
-            }
-            if (!suspendedVMRefs.isEmpty())
-            {
-                XenAPI::Host::remove_from_other_config(this->GetSession(), this->m_host->OpaqueRef(), "MAINTENANCE_MODE_SUSPENDED_VMS");
-            }
-
-            int totalVMs = migratedVMRefs.size() + haltedVMRefs.size() + suspendedVMRefs.size();
-
-            if (totalVMs > 0)
-            {
-                int start = 10;
-                int each = 90 / totalVMs;
-
-                // Migrate VMs back to this host
-                for (const QString& vmRef : migratedVMRefs)
-                {
-                    QSharedPointer<VM> vm = this->GetConnection()->GetCache()->ResolveObject<VM>(vmRef);
-                    if (!vm || !vm->IsValid())
-                        continue;
-                    QString vmName = vm->GetName();
-
-                    qDebug() << "EnableHostAction: Migrating VM" << vmName << "back to host";
-
-                    // Live migration back to this host
-                    QVariantMap options;
-                    options["live"] = true;
-
-                    QString taskRef = XenAPI::VM::async_pool_migrate(this->GetSession(), vm->OpaqueRef(),
-                                                                     this->m_host->OpaqueRef(),
-                                                                     options);
-                    this->pollToCompletion(taskRef, start, start + each);
-                    start += each;
-                }
-
-                // Start halted VMs on this host
-                for (const QString& vmRef : haltedVMRefs)
-                {
-                    QSharedPointer<VM> vm = this->GetConnection()->GetCache()->ResolveObject<VM>(vmRef);
-                    if (!vm || !vm->IsValid())
-                        continue;
-                    QString vmName = vm->GetName();
-
-                    qDebug() << "EnableHostAction: Starting VM" << vmName << "on host";
-
-                    QString taskRef = XenAPI::VM::async_start_on(this->GetSession(), vm->OpaqueRef(),
-                                                                 this->m_host->OpaqueRef(),
-                                                                 false, false);
-                    this->pollToCompletion(taskRef, start, start + each);
-                    start += each;
-                }
-
-                // Resume suspended VMs on this host
-                for (const QString& vmRef : suspendedVMRefs)
-                {
-                    QSharedPointer<VM> vm = this->GetConnection()->GetCache()->ResolveObject<VM>(vmRef);
-                    if (!vm || !vm->IsValid())
-                        continue;
-                    QString vmName = vm->GetName();
-
-                    qDebug() << "EnableHostAction: Resuming VM" << vmName << "on host";
-
-                    QString taskRef = XenAPI::VM::async_resume_on(this->GetSession(), vm->OpaqueRef(),
-                                                                  this->m_host->OpaqueRef(),
-                                                                  false, false);
-                    this->pollToCompletion(taskRef, start, start + each);
-                    start += each;
-                }
-            }
-        }
-
-        this->SetDescription(QString("Exited maintenance mode for '%1'").arg(this->m_host->GetName()));
-
-    } catch (const std::exception& e)
-    {
-        this->setError(QString("Failed to enable host: %1").arg(e.what()));
-    }
-}
-
-void EnableHostAction::enable(int start, int finish, bool queryNtolIncrease)
-{
-    // Remove MAINTENANCE_MODE flag from other_config
-    XenAPI::Host::remove_from_other_config(this->GetSession(), this->m_host->OpaqueRef(), "MAINTENANCE_MODE");
-
-    // Enable the host
-    QString taskRef = XenAPI::Host::async_enable(this->GetSession(), this->m_host->OpaqueRef());
-    this->pollToCompletion(taskRef, start, finish);
-
-    if (queryNtolIncrease)
-    {
-        QSharedPointer<Pool> pool = this->m_host ? this->m_host->GetPoolOfOne() : QSharedPointer<Pool>();
-        if (pool && pool->HAEnabled() && this->m_acceptNtolChangesOnEnable)
+            this->pollToCompletion(taskRef, start, start + each);
+            start += each;
+        };
+        for (const QSharedPointer<VM>& vm : migrated)
         {
-            const QVariantMap configuration = HostHaHelpers::BuildHaConfiguration(this->GetConnection());
-            const qint64 maxFailures =
-                XenAPI::Pool::ha_compute_hypothetical_max_host_failures_to_tolerate(this->GetSession(), configuration);
-            const qint64 currentNtol = pool->HAHostFailuresToTolerate();
-
-            if (currentNtol < maxFailures &&
-                this->m_acceptNtolChangesOnEnable(pool, this->m_host, currentNtol, maxFailures))
-            {
-                XenAPI::Pool::set_ha_host_failures_to_tolerate(this->GetSession(), pool->OpaqueRef(), maxFailures);
-            }
+            // The ones that never left are where they belong
+            if (vm->GetResidentOnRef() != hostRef)
+                poll(XenAPI::VM::async_pool_migrate(session, vm->OpaqueRef(), hostRef, QVariantMap{{"live", "true"}}));
         }
+        for (const QSharedPointer<VM>& vm : halted)
+            poll(XenAPI::VM::async_start_on(session, vm->OpaqueRef(), hostRef, false, false));
+        for (const QSharedPointer<VM>& vm : suspended)
+            poll(XenAPI::VM::async_resume_on(session, vm->OpaqueRef(), hostRef, false, false));
     }
+
+    this->SetDescription(QString("Exited maintenance mode for '%1'").arg(this->m_host->GetName()));
 }

@@ -214,6 +214,7 @@ HEADERS += \
     xen/actions/host/editmultipathaction.h \
     xen/actions/host/updateintegratedgpupassthroughaction.h \
     xen/actions/host/hahelpers.h \
+    xen/actions/host/hostabstractaction.h \
     xen/actions/host/savepoweronsettingsaction.h \
     xen/actions/vdi/creatediskaction.h \
     xen/actions/vdi/detachvirtualdiskaction.h \
@@ -485,6 +486,7 @@ SOURCES += \
     xen/actions/sr/destroysraction.cpp \
     xen/actions/host/reboothostaction.cpp \
     xen/actions/host/shutdownhostaction.cpp \
+    xen/actions/host/hostabstractaction.cpp \
     xen/actions/host/restarttoolstackaction.cpp \
     xen/actions/host/runpluginaction.cpp \
     xen/actions/nrpe/nrpehostconfiguration.cpp \

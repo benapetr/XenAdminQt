@@ -184,6 +184,7 @@ SOURCES += \
     commands/connection/forgetsavedpasswordcommand.cpp \
     commands/connection/disconnectcommand.cpp \
     commands/host/hostmaintenancemodecommand.cpp \
+    commands/host/hostntolprompt.cpp \
     commands/host/reboothostcommand.cpp \
     commands/host/shutdownhostcommand.cpp \
     commands/host/hostpropertiescommand.cpp \
@@ -535,6 +536,7 @@ HEADERS += \
     commands/connection/forgetsavedpasswordcommand.h \
     commands/host/certificatecommand.h \
     commands/host/hostmaintenancemodecommand.h \
+    commands/host/hostntolprompt.h \
     commands/host/reboothostcommand.h \
     commands/host/shutdownhostcommand.h \
     commands/host/hostpropertiescommand.h \

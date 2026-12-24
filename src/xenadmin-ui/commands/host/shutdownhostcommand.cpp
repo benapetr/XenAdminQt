@@ -26,6 +26,7 @@
  */
 
 #include "shutdownhostcommand.h"
+#include "hostntolprompt.h"
 #include "../../mainwindow.h"
 #include "xenlib/xen/host.h"
 #include "xenlib/xen/pool.h"
@@ -90,65 +91,15 @@ void ShutdownHostCommand::Run()
 
     int ret = QMessageBox::warning(MainWindow::instance(), confirmTitle, confirmText, QMessageBox::Yes | QMessageBox::No);
 
-    if (ret == QMessageBox::Yes)
-    {
-        if (count == 1)
-        {
-            MainWindow::instance()->ShowStatusMessage(QString("Shutting down host '%1'...").arg(runnable.first()->GetName()));
-        } else
-        {
-            MainWindow::instance()->ShowStatusMessage(QString("Shutting down %1 hosts...").arg(count));
-        }
+    if (ret != QMessageBox::Yes)
+        return;
 
-        for (const QSharedPointer<Host>& host : runnable)
-        {
-            if (!host)
-                continue;
+    // As in C#, failures are reported in the events list
+    QList<AsyncOperation*> actions;
+    for (const QSharedPointer<Host>& host : runnable)
+        actions.append(new ShutdownHostAction(host, HostNtolPrompt::ForOperation(HostNtolPrompt::Operation::ShutDown, host), nullptr));
 
-            if (!host->IsConnected())
-            {
-                QMessageBox::warning(MainWindow::instance(), "Not Connected", QString("Not connected to XenServer for host '%1'.").arg(host->GetName()));
-                continue;
-            }
-
-            const QString hostName = host->GetName();
-            auto ntolPrompt = [](QSharedPointer<Pool> pool, qint64 current, qint64 target)
-            {
-                const QString poolName = pool ? pool->GetName() : QString();
-                const QString poolLabel = poolName.isEmpty() ? "pool" : QString("pool '%1'").arg(poolName);
-                const QString text = QString("HA is enabled for %1.\n\n"
-                                             "To shut down this host, the pool's host failures to tolerate must be "
-                                             "reduced from %2 to %3.\n\n"
-                                             "Do you want to continue?")
-                                         .arg(poolLabel)
-                                         .arg(current)
-                                         .arg(target);
-
-                return QMessageBox::question(MainWindow::instance(),
-                                             "Adjust HA Failures to Tolerate",
-                                             text,
-                                             QMessageBox::Yes | QMessageBox::No,
-                                             QMessageBox::No) != QMessageBox::Yes;
-            };
-
-            ShutdownHostAction* action = new ShutdownHostAction(host, ntolPrompt, nullptr);
-
-            connect(action, &AsyncOperation::completed, MainWindow::instance(), [hostName, action]()
-            {
-                if (action->GetState() == AsyncOperation::Completed && !action->IsFailed())
-                {
-                    MainWindow::instance()->ShowStatusMessage(QString("Host '%1' shutdown initiated successfully").arg(hostName), 5000);
-                } else
-                {
-                    QMessageBox::warning(MainWindow::instance(), "Shutdown Host Failed", QString("Failed to shutdown host '%1'. Check the error log for details.").arg(hostName));
-                    MainWindow::instance()->ShowStatusMessage("Host shutdown failed", 5000);
-                }
-                action->deleteLater();
-            });
-
-            action->RunAsync();
-        }
-    }
+    this->RunMultipleActions(actions, QString(), tr("Shutting down servers"), tr("Servers shut down"), true, true);
 }
 
 QString ShutdownHostCommand::MenuText() const

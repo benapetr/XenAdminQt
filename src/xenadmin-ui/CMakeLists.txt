@@ -19,6 +19,7 @@ set(XENADMIN_SOURCES
     commands/host/disconnecthostcommand.cpp
     commands/host/hostcommand.cpp
     commands/host/hostmaintenancemodecommand.cpp
+    commands/host/hostntolprompt.cpp
     commands/host/hostpasswordcommand.cpp
     commands/host/hostpropertiescommand.cpp
     commands/host/hostreconnectascommand.cpp

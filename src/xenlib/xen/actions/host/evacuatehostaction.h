@@ -28,9 +28,7 @@
 #ifndef EVACUATEHOSTACTION_H
 #define EVACUATEHOSTACTION_H
 
-#include "../../asyncoperation.h"
-#include "../../host.h"
-#include <functional>
+#include "hostabstractaction.h"
 
 /**
  * @brief EvacuateHostAction - Evacuates all VMs from a host
@@ -45,58 +43,30 @@
  *
  * C# location: XenModel/Actions/Host/EvacuateHostAction.cs
  */
-class EvacuateHostAction : public AsyncOperation
+class XENLIB_EXPORT EvacuateHostAction : public HostAbstractAction
 {
     Q_OBJECT
 
     public:
         /**
-         * @brief Constructor
-         * @param connection XenConnection to use
-         * @param host Host object to evacuate
-         * @param newCoordinator Optional new coordinator if evacuating current coordinator
-         * @param parent Parent QObject
+         * @param newCoordinator Takes over if the server is the pool's coordinator
+         *
+         * If it fails, the error details have the server's error code (see EvacuateHostDialog).
          */
         explicit EvacuateHostAction(QSharedPointer<Host> host,
                                     QSharedPointer<Host> newCoordinator = QSharedPointer<Host>(),
+                                    const AcceptNtolChanges& acceptNtolChanges = nullptr,
+                                    const AcceptNtolChangesOnEnable& acceptNtolChangesOnEnable = nullptr,
                                     QObject* parent = nullptr);
-        EvacuateHostAction(QSharedPointer<Host> host,
-                           QSharedPointer<Host> newCoordinator,
-                           std::function<bool(QSharedPointer<Pool>, qint64, qint64)> acceptNtolChanges,
-                           std::function<bool(QSharedPointer<Pool>, QSharedPointer<Host>, qint64, qint64)> acceptNtolChangesOnEnable,
-                           QObject* parent = nullptr);
 
     protected:
         void run() override;
 
     private:
-        /**
-         * @brief Disable the host
-         * @param start Starting progress percentage
-         * @param finish Ending progress percentage
-         *
-         * Calls maybeReduceNtolBeforeOp, then Host.async_disable, then sets MAINTENANCE_MODE
-         */
+        //! Disables the server and marks it as being in maintenance mode
         void disable(int start, int finish);
 
-        /**
-         * @brief Enable the host (for error recovery)
-         * @param start Starting progress percentage
-         * @param finish Ending progress percentage
-         * @param queryNtolIncrease Unused in error recovery path
-         */
-        void enable(int start, int finish, bool queryNtolIncrease);
-
-        /**
-         * @brief Check if host is pool coordinator
-         * @return True if host is coordinator
-         */
-        bool isCoordinator() const;
-
-        QSharedPointer<Host> m_host;
         QSharedPointer<Host> m_newCoordinator;
-        std::function<bool(QSharedPointer<Pool>, qint64, qint64)> m_acceptNtolChanges;
-        std::function<bool(QSharedPointer<Pool>, QSharedPointer<Host>, qint64, qint64)> m_acceptNtolChangesOnEnable;
 };
 
 #endif // EVACUATEHOSTACTION_H

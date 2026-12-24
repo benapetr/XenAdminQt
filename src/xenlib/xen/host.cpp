@@ -38,6 +38,8 @@
 #include "pool.h"
 #include "pif.h"
 #include "pgpu.h"
+#include "session.h"
+#include "xenapi/xenapi_Host.h"
 #include "../utils/misc.h"
 #include <QDateTime>
 
@@ -799,11 +801,105 @@ bool Host::HasRunningVMs() const
     const QList<QSharedPointer<VM>> vms = GetResidentVMs();
     for (const QSharedPointer<VM>& vm : vms)
     {
-        if (vm && vm->IsRunning())
+        // Not the control domain, which always runs (C# GetRunningVMs)
+        if (vm && vm->IsRealVM())
             return true;
     }
 
     return false;
+}
+
+const QString Host::MAINTENANCE_MODE = QStringLiteral("MAINTENANCE_MODE");
+
+namespace
+{
+    // The same keys as C#, so that both can bring back what the other one evacuated
+    const QString kEvacuatedMigrated = QStringLiteral("MAINTENANCE_MODE_EVACUATED_VMS_MIGRATED");
+    const QString kEvacuatedSuspended = QStringLiteral("MAINTENANCE_MODE_EVACUATED_VMS_SUSPENDED");
+    const QString kEvacuatedHalted = QStringLiteral("MAINTENANCE_MODE_EVACUATED_VMS_HALTED");
+
+    QList<QSharedPointer<VM>> savedVMs(const Host* host, const QString& key, const QString& powerState = QString())
+    {
+        QList<QSharedPointer<VM>> result;
+        XenCache* cache = host->GetCache();
+        const QString saved = host->GetOtherConfig().value(key).toString();
+        if (!cache || saved.isEmpty())
+            return result;
+
+        const QStringList uuids = saved.split(',');
+        for (const QSharedPointer<VM>& vm : cache->GetAll<VM>(XenObjectType::VM))
+        {
+            if (vm && uuids.contains(vm->GetUUID()) && (powerState.isEmpty() || vm->GetPowerState() == powerState))
+                result.append(vm);
+        }
+        return result;
+    }
+
+    void saveVMs(XenAPI::Session* session, const QString& hostRef, const QString& key, const QList<QSharedPointer<VM>>& vms)
+    {
+        QStringList uuids;
+        for (const QSharedPointer<VM>& vm : vms)
+        {
+            if (!vm->IsControlDomain())
+                uuids.append(vm->GetUUID());
+        }
+        XenAPI::Host::remove_from_other_config(session, hostRef, key);
+        XenAPI::Host::add_to_other_config(session, hostRef, key, uuids.join(','));
+    }
+}
+
+bool Host::MaintenanceMode() const
+{
+    return this->GetOtherConfig().value(MAINTENANCE_MODE).toString().compare("true", Qt::CaseInsensitive) == 0;
+}
+
+void Host::SaveEvacuatedVMs(XenAPI::Session* session) const
+{
+    const QList<QSharedPointer<VM>> saved = savedVMs(this, kEvacuatedMigrated) + savedVMs(this, kEvacuatedSuspended) + savedVMs(this, kEvacuatedHalted);
+    const QList<QSharedPointer<VM>> resident = this->GetResidentVMs();
+
+    // Nothing was written down yet, or more VMs run here since. The control domain doesn't count.
+    if (saved.size() < resident.size() - 1)
+    {
+        saveVMs(session, this->OpaqueRef(), kEvacuatedMigrated, resident);
+        return;
+    }
+
+    QList<QSharedPointer<VM>> migrated, suspended, halted;
+    for (const QSharedPointer<VM>& vm : saved)
+    {
+        const QString state = vm->GetPowerState();
+        if (state == "Halted")
+            halted.append(vm);
+        else if (state == "Running")
+            migrated.append(vm);
+        else if (state == "Suspended")
+            suspended.append(vm);
+    }
+    saveVMs(session, this->OpaqueRef(), kEvacuatedMigrated, migrated);
+    saveVMs(session, this->OpaqueRef(), kEvacuatedHalted, halted);
+    saveVMs(session, this->OpaqueRef(), kEvacuatedSuspended, suspended);
+}
+
+void Host::ClearEvacuatedVMs(XenAPI::Session* session) const
+{
+    for (const QString& key : {kEvacuatedMigrated, kEvacuatedHalted, kEvacuatedSuspended})
+        XenAPI::Host::remove_from_other_config(session, this->OpaqueRef(), key);
+}
+
+QList<QSharedPointer<VM>> Host::GetMigratedEvacuatedVMs() const
+{
+    return savedVMs(this, kEvacuatedMigrated, "Running");
+}
+
+QList<QSharedPointer<VM>> Host::GetSuspendedEvacuatedVMs() const
+{
+    return savedVMs(this, kEvacuatedSuspended, "Suspended");
+}
+
+QList<QSharedPointer<VM>> Host::GetHaltedEvacuatedVMs() const
+{
+    return savedVMs(this, kEvacuatedHalted, "Halted");
 }
 
 QList<QSharedPointer<PBD>> Host::GetPBDs() const
