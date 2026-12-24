@@ -309,6 +309,7 @@ SOURCES += \
     tabpages/networktabpage.cpp \
     tabpages/nicstabpage.cpp \
     tabpages/gputabpage.cpp \
+    tabpages/usbtabpage.cpp \
     tabpages/consoletabpage.cpp \
     tabpages/cvmconsoletabpage.cpp \
     tabpages/snapshotstabpage.cpp \
@@ -662,6 +663,7 @@ HEADERS += \
     tabpages/networktabpage.h \
     tabpages/nicstabpage.h \
     tabpages/gputabpage.h \
+    tabpages/usbtabpage.h \
     tabpages/consoletabpage.h \
     tabpages/cvmconsoletabpage.h \
     tabpages/snapshotstabpage.h \
@@ -815,6 +817,7 @@ FORMS += \
     tabpages/networktabpage.ui \
     tabpages/nicstabpage.ui \
     tabpages/gputabpage.ui \
+    tabpages/usbtabpage.ui \
     tabpages/consoletabpage.ui \
     tabpages/cvmconsoletabpage.ui \
     tabpages/snapshotstabpage.ui \

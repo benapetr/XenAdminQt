@@ -429,7 +429,9 @@ set(XENADMIN_SOURCES
     tabpages/generaltabpage.cpp
     tabpages/generaltabpage.ui
     tabpages/gputabpage.cpp
+    tabpages/usbtabpage.cpp
     tabpages/gputabpage.ui
+    tabpages/usbtabpage.ui
     tabpages/hatabpage.cpp
     tabpages/adtabpage.cpp
     tabpages/adtabpage.ui

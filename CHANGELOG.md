@@ -113,6 +113,10 @@ are omitted.
   also if it entered maintenance mode with XenCenter
 - A server that is marked as being in maintenance mode but is enabled, for example
   after a restart, is disabled again when you connect, as in XenCenter
+- Servers with USB devices now have the USB tab, as in XenCenter. It lists the
+  devices and the VMs that use them, and allows passing a device through to VMs.
+  Before, that had to be allowed with another program before a device could be
+  attached in the VM's properties
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

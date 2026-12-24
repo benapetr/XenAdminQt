@@ -74,6 +74,7 @@
 #include "tabpages/networktabpage.h"
 #include "tabpages/nicstabpage.h"
 #include "tabpages/gputabpage.h"
+#include "tabpages/usbtabpage.h"
 #include "tabpages/hatabpage.h"
 #include "tabpages/adtabpage.h"
 #include "commands/connection/disconnectcommand.h"
@@ -408,7 +409,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
 
     // Initialize tab pages (without parent - they will be parented to QTabWidget when added)
     // Order matches C# MainWindow.Designer.cs lines 326-345
-    // Note: We don't implement all C# tabs yet (Home, WLB, Docker, USB)
+    // Note: We don't implement all C# tabs yet (Home, WLB, Docker)
     this->m_tabPages.append(new GeneralTabPage()); // C#: TabPageGeneral
     // Console tabs are added below after initialization
     this->m_tabPages.append(new VMStorageTabPage()); // C#: TabPageStorage (Virtual Disks for VMs)
@@ -422,7 +423,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
     this->m_tabPages.append(new SnapshotsTabPage()); // C#: TabPageSnapshots
     // WLB - not implemented yet
     // Docker pages - not implemented yet
-    // USB - not implemented yet
+    this->m_tabPages.append(new UsbTabPage());         // C#: TabPageUSB
     this->m_tabPages.append(new MemoryTabPage());  // In C# this is called "Ballooning"
     this->m_tabPages.append(new AdTabPage());      // C#: TabPageAD ("Active Directory Users")
     AdTabPage::DisconnectConnection = [this](XenConnection* connection)
@@ -1307,6 +1308,7 @@ QList<BaseTabPage*> MainWindow::getNewTabPages(QSharedPointer<XenObject> xen_obj
     BaseTabPage* networkTab = nullptr;
     BaseTabPage* nicsTab = nullptr;
     BaseTabPage* gpuTab = nullptr;
+    BaseTabPage* usbTab = nullptr;
     BaseTabPage* performanceTab = nullptr;
     BaseTabPage* haTab = nullptr;
     BaseTabPage* snapshotsTab = nullptr;
@@ -1343,6 +1345,9 @@ QList<BaseTabPage*> MainWindow::getNewTabPages(QSharedPointer<XenObject> xen_obj
             case BaseTabPage::Type::Gpu:
                 gpuTab = tab;
                 break;
+            case BaseTabPage::Type::Usb:
+                usbTab = tab;
+                break;
             case BaseTabPage::Type::Performance:
                 performanceTab = tab;
                 break;
@@ -1370,7 +1375,7 @@ QList<BaseTabPage*> MainWindow::getNewTabPages(QSharedPointer<XenObject> xen_obj
         }
     }
 
-    // Host tab order: General, Memory, Storage, Networking, NICs, GPU, Console, Performance
+    // Host tab order: General, Memory, Storage, Networking, NICs, GPU, USB, Console, Performance
     // C# Reference: xenadmin/XenAdmin/MainWindow.cs lines 1327-1379
     if (isHost)
     {
@@ -1386,6 +1391,8 @@ QList<BaseTabPage*> MainWindow::getNewTabPages(QSharedPointer<XenObject> xen_obj
             newTabs.append(nicsTab);
         if (gpuTab && isHostLive && !GpuHelpers::FeatureForbidden(xen_obj->GetConnection(), &Host::RestrictGpu))
             newTabs.append(gpuTab);
+        if (usbTab && isHostLive && !hostObj->PUSBRefs().isEmpty())
+            newTabs.append(usbTab);
         if (consoleTab)
             newTabs.append(consoleTab);
         if (performanceTab)

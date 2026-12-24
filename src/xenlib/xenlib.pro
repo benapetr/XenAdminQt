@@ -157,6 +157,7 @@ HEADERS += \
     xen/xenapi/xenapi_VM.h \
     xen/xenapi/xenapi_VTPM.h \
     xen/xenapi/xenapi_VUSB.h \
+    xen/xenapi/xenapi_PUSB.h \
     xen/xenapi/xenapi_SR.h \
     xen/xenapi/xenapi_Pool.h \
     xen/xenapi/xenapi_Host.h \
@@ -291,6 +292,7 @@ HEADERS += \
     xen/actions/vif/createvifaction.h \
     xen/actions/vif/deletevifaction.h \
     xen/actions/usb/createvusbaction.h \
+    xen/actions/usb/setusbpassthroughaction.h \
     xen/actions/usb/deletevusbaction.h \
     xen/actions/vif/plugvifaction.h \
     xen/actions/vif/unplugvifaction.h \
@@ -447,6 +449,7 @@ SOURCES += \
     xen/xenapi/xenapi_VM.cpp \
     xen/xenapi/xenapi_VTPM.cpp \
     xen/xenapi/xenapi_VUSB.cpp \
+    xen/xenapi/xenapi_PUSB.cpp \
     xen/xenapi/xenapi_SR.cpp \
     xen/xenapi/xenapi_Pool.cpp \
     xen/xenapi/xenapi_Host.cpp \
@@ -578,6 +581,7 @@ SOURCES += \
     xen/actions/vif/createvifaction.cpp \
     xen/actions/vif/deletevifaction.cpp \
     xen/actions/usb/createvusbaction.cpp \
+    xen/actions/usb/setusbpassthroughaction.cpp \
     xen/actions/usb/deletevusbaction.cpp \
     xen/actions/vif/plugvifaction.cpp \
     xen/actions/vif/unplugvifaction.cpp \

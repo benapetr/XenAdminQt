@@ -60,6 +60,7 @@ class BaseTabPage : public QWidget
             Network,
             Nics,
             Gpu,
+            Usb,
             Performance,
             Ha,
             Snapshots,

@@ -114,6 +114,7 @@ set(XENLIB_SOURCES
     xen/actions/vif/createvifaction.cpp
     xen/actions/vif/deletevifaction.cpp
     xen/actions/usb/createvusbaction.cpp
+    xen/actions/usb/setusbpassthroughaction.cpp
     xen/actions/usb/deletevusbaction.cpp
     xen/actions/vif/plugvifaction.cpp
     xen/actions/vif/unplugvifaction.cpp
@@ -282,6 +283,7 @@ set(XENLIB_SOURCES
     xen/xenapi/xenapi_VM.cpp
     xen/xenapi/xenapi_VTPM.cpp
     xen/xenapi/xenapi_VUSB.cpp
+    xen/xenapi/xenapi_PUSB.cpp
     xen/xenobject.cpp
     xen/hiddenobjects.cpp
     # Header-only Q_OBJECT classes: listed explicitly so AUTOMOC processes them
