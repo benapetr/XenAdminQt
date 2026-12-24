@@ -370,9 +370,10 @@ class SettingsManager : public QObject
         QByteArray m_mainPasswordHashSalt;
         QByteArray m_mainKeySalt;
         int m_mainKdfIterations;
-        QString m_localKey;
 
         // Helper methods
+        QByteArray loadLocalKey_() const;
+        void convertLegacyPasswords_(bool haveKey); // LEGACY-PASSWORDS: remove before the first release
         QString encryptPassword_(const QString& password) const;
         QString decryptPassword_(const QString& encrypted) const;
         void addToRecentList_(const QString& settingsKey, const QString& path, int maxItems = 10);

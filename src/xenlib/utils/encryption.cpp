@@ -27,7 +27,6 @@
 
 #include "encryption.h"
 #include <QtCore/QCryptographicHash>
-#include <QtCore/QUuid>
 #include <QtCore/QRandomGenerator>
 #include <QDebug>
 
@@ -51,8 +50,8 @@
 
 namespace
 {
-    const QString kProtectedPrefix = QStringLiteral("enc:");
-    QString s_localKey;
+    const QString kProtectedPrefix = QStringLiteral("aes:");
+    QByteArray s_localKey;
 }
 
 QString EncryptionUtils::HashPassword(const QString& password)
@@ -62,132 +61,36 @@ QString EncryptionUtils::HashPassword(const QString& password)
     return hash.toHex();
 }
 
-QByteArray EncryptionUtils::Encrypt(const QByteArray& data, const QString& key)
-{
-    if (data.isEmpty() || key.isEmpty())
-    {
-        return QByteArray();
-    }
-
-    // Simple XOR encryption with key cycling
-    QByteArray keyBytes = key.toUtf8();
-    QByteArray encrypted = data;
-
-    for (int i = 0; i < encrypted.size(); ++i)
-    {
-        encrypted[i] = encrypted[i] ^ keyBytes[i % keyBytes.size()];
-    }
-
-    // Encode as base64 for safe storage/transmission
-    return encrypted.toBase64();
-}
-
-QByteArray EncryptionUtils::Decrypt(const QByteArray& data, const QString& key)
-{
-    if (data.isEmpty() || key.isEmpty())
-    {
-        return QByteArray();
-    }
-
-    // Decode from base64 first
-    QByteArray encrypted = QByteArray::fromBase64(data);
-    if (encrypted.isEmpty())
-    {
-        return QByteArray();
-    }
-
-    // XOR decryption with key cycling (same as encryption)
-    QByteArray keyBytes = key.toUtf8();
-    QByteArray decrypted = encrypted;
-
-    for (int i = 0; i < decrypted.size(); ++i)
-    {
-        decrypted[i] = decrypted[i] ^ keyBytes[i % keyBytes.size()];
-    }
-
-    return decrypted;
-}
-
-QString EncryptionUtils::GenerateSessionKey()
-{
-    return QUuid::createUuid().toString(QUuid::WithoutBraces);
-}
-
-QString EncryptionUtils::EncryptString(const QString& text, const QString& key)
-{
-    if (text.isEmpty() || key.isEmpty())
-    {
-        return QString();
-    }
-
-    QByteArray textBytes = text.toUtf8();
-    QByteArray encrypted = Encrypt(textBytes, key);
-    return QString::fromLatin1(encrypted);
-}
-
-QString EncryptionUtils::DecryptString(const QString& encryptedText, const QString& key)
-{
-    if (encryptedText.isEmpty() || key.isEmpty())
-    {
-        return QString();
-    }
-
-    QByteArray encryptedBytes = encryptedText.toLatin1();
-    QByteArray decrypted = Decrypt(encryptedBytes, key);
-    return QString::fromUtf8(decrypted);
-}
-
 QString EncryptionUtils::ProtectString(const QString& text)
 {
     if (text.isEmpty())
-    {
         return QString();
-    }
 
-    const QString key = s_localKey;
-    if (key.isEmpty())
+    const QString encrypted = EncryptStringWithKey(text, s_localKey);
+    if (encrypted.isEmpty())
     {
-        qWarning() << "EncryptionUtils: local key not set; cannot protect string";
+        qWarning() << "EncryptionUtils: no local key or no crypto support; cannot protect string";
         return QString();
     }
-    return kProtectedPrefix + EncryptString(text, key);
+    return kProtectedPrefix + encrypted;
 }
 
 QString EncryptionUtils::UnprotectString(const QString& protectedText)
 {
-    if (protectedText.isEmpty())
-    {
-        return QString();
-    }
-
-    if (!protectedText.startsWith(kProtectedPrefix))
-    {
+    if (!IsProtectedString(protectedText))
         return protectedText;
-    }
 
-    const QString key = s_localKey;
-    if (key.isEmpty())
-    {
-        qWarning() << "EncryptionUtils: local key not set; cannot unprotect string";
-        return QString();
-    }
-    QString decrypted = DecryptString(protectedText.mid(kProtectedPrefix.size()), key);
-    if (decrypted.isEmpty())
-    {
-        return QString();
-    }
-
-    return decrypted;
+    return DecryptStringWithKey(protectedText.mid(kProtectedPrefix.size()), s_localKey);
 }
 
-void EncryptionUtils::SetLocalKey(const QString& key)
+bool EncryptionUtils::IsProtectedString(const QString& text)
+{
+    return text.startsWith(kProtectedPrefix);
+}
+
+void EncryptionUtils::SetLocalKey(const QByteArray& key)
 {
     s_localKey = key;
-}
-
-QString EncryptionUtils::GetLocalKey()
-{
-    return s_localKey;
 }
 
 QString EncryptionUtils::GenerateSalt(int length)

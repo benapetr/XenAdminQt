@@ -36,17 +36,15 @@ class XENLIB_EXPORT EncryptionUtils
 {
     public:
         static QString HashPassword(const QString& password);
-        static QByteArray Encrypt(const QByteArray& data, const QString& key);
-        static QByteArray Decrypt(const QByteArray& data, const QString& key);
-        static QString GenerateSessionKey();
 
         // Additional utility methods
-        static QString EncryptString(const QString& text, const QString& key);
-        static QString DecryptString(const QString& encryptedText, const QString& key);
+        //! Encrypts with the local key (AES-256). Empty if there is no key or no crypto support
         static QString ProtectString(const QString& text);
+        //! Reverses ProtectString; other text is returned as it is
         static QString UnprotectString(const QString& protectedText);
-        static void SetLocalKey(const QString& key);
-        static QString GetLocalKey();
+        static bool IsProtectedString(const QString& text);
+        //! The 32 byte key of ProtectString, which the application keeps in a private file
+        static void SetLocalKey(const QByteArray& key);
         static QString GenerateSalt(int length = 32);
         static QString HashPasswordWithSalt(const QString& password, const QString& salt);
         static bool EncryptionAvailable();

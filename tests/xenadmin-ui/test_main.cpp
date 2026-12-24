@@ -181,6 +181,102 @@ private slots:
         QVERIFY(!storedValue.contains(secret));
     }
 
+    void savedPasswordsNeedThePrivateKeyFile()
+    {
+        SettingsManager& settings = SettingsManager::instance();
+        const QFile::Permissions others = QFile::ReadGroup | QFile::WriteGroup | QFile::ReadOther | QFile::WriteOther;
+        const QString keyPath = QFileInfo(settings.GetFileName()).absoluteDir().filePath("XenAdminQt.key");
+        QFile keyFile(keyPath);
+        QVERIFY(keyFile.open(QIODevice::ReadOnly));
+        const QByteArray key = keyFile.readAll();
+        keyFile.close();
+        QCOMPARE(key.size(), 32);
+
+        const QString secret = QString::fromUtf8("p\xc3\xa1ss, \"w\";=rd");
+        settings.SetConnectionProxyPassword(secret);
+        settings.SetVNCPassword("vm-key", &secret); // Saves the file
+#ifndef Q_OS_WIN
+        QVERIFY(!(QFile::permissions(keyPath) & others));
+        QVERIFY(!(QFile::permissions(settings.GetFileName()) & others));
+#endif
+        QFile stored(settings.GetFileName());
+        QVERIFY(stored.open(QIODevice::ReadOnly));
+        const QByteArray content = stored.readAll();
+        QVERIFY(content.contains("aes:"));
+        QVERIFY(!content.contains(key.toHex()) && !content.contains(key.toBase64()));
+
+        // The same key and passwords after a restart
+        settings.Load();
+        QString password;
+        QVERIFY(settings.GetVNCPassword("vm-key", &password));
+        QCOMPARE(password, secret);
+        QCOMPARE(settings.GetConnectionProxyPassword(), secret);
+
+        // Without the key the passwords are unknown, not garbage or the encrypted text
+        QVERIFY(QFile::rename(keyPath, keyPath + ".away"));
+        settings.Load();
+        QVERIFY(QFile::exists(keyPath));
+        QVERIFY(!settings.GetVNCPassword("vm-key", &password) || password != secret);
+        QVERIFY(QFile::remove(keyPath) && QFile::rename(keyPath + ".away", keyPath));
+        settings.Load();
+        QVERIFY(settings.GetVNCPassword("vm-key", &password));
+        QCOMPARE(password, secret);
+
+        settings.SetConnectionProxyPassword(QString());
+        settings.SetVNCPassword("vm-key", nullptr);
+    }
+
+    // ===== LEGACY-PASSWORDS BEGIN: remove before the first release =====
+    void legacyPasswordsAreConvertedOnce()
+    {
+        SettingsManager& settings = SettingsManager::instance();
+        const QByteArray legacyKey = "0a1b2c3d-0000-4000-8000-123456789abc";
+        const auto legacy = [&legacyKey](const QString& text)
+        {
+            QByteArray bytes = text.toUtf8();
+            for (int i = 0; i < bytes.size(); ++i)
+                bytes[i] = static_cast<char>(bytes.at(i) ^ legacyKey.at(i % legacyKey.size()));
+            return "enc:" + QString::fromLatin1(bytes.toBase64());
+        };
+        const QString secret = QString::fromUtf8("a l\xc3\xb6ng password, longer than the old key of 36 characters");
+        settings.SetValue("Security/LocalKey", QString::fromLatin1(legacyKey));
+        settings.SetValue("Connections/srv:443/hostname", "srv");
+        settings.SetValue("Connections/srv:443/savePassword", true);
+        settings.SetValue("Connections/srv:443/password", legacy(secret));
+        settings.SetValue("Connection/ProxyUsername", legacy("proxy user"));
+        settings.SetValue("Connection/ProxyPassword", legacy("proxy secret"));
+        settings.SetValue("VNCPasswords/vm-old", legacy("vnc secret"));
+        settings.SetValue("VNCPasswords/vm-none", "");
+        settings.SetValue("Connections/srv:443/friendlyName", "enc:not a password");
+
+        settings.Load();
+        QCOMPARE(settings.LoadConnections().size(), 1);
+        QCOMPARE(settings.LoadConnections().first().passwordHash, secret);
+        QCOMPARE(settings.LoadConnections().first().friendlyName, QString("enc:not a password"));
+        QCOMPARE(settings.GetConnectionProxyUsername(), QString("proxy user"));
+        QCOMPARE(settings.GetConnectionProxyPassword(), QString("proxy secret"));
+        QString password = "unchanged";
+        QVERIFY(settings.GetVNCPassword("vm-old", &password));
+        QCOMPARE(password, QString("vnc secret"));
+        QVERIFY(settings.GetVNCPassword("vm-none", &password));
+        QVERIFY(password.isEmpty());
+
+        // Nothing of the old format is left, also after saving
+        settings.Sync();
+        QFile stored(settings.GetFileName());
+        QVERIFY(stored.open(QIODevice::ReadOnly));
+        const QByteArray content = stored.readAll();
+        QVERIFY(!content.contains("LocalKey") && !content.contains(legacyKey));
+        QCOMPARE(content.count("enc:"), 1);
+
+        settings.RemoveConnection("srv:443");
+        settings.SetConnectionProxyUsername(QString());
+        settings.SetConnectionProxyPassword(QString());
+        settings.SetVNCPassword("vm-old", nullptr);
+        settings.SetVNCPassword("vm-none", nullptr);
+    }
+    // ===== LEGACY-PASSWORDS END =====
+
     void vncClientAnswersChallengeWithDes()
     {
         VncPair pair;

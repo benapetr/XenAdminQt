@@ -89,6 +89,11 @@ are omitted.
 - The title bar shows who is logged in to the selected server and with what role.
   In the notifications, Dismiss is turned off for alerts your role does not let
   you dismiss, and its tooltip says why
+- Saved passwords are encrypted with AES, using a key in a file of its own next to
+  the settings. They used to be only scrambled, with the key in the settings file.
+  Both files can now be read only by your user account. Passwords saved before are
+  converted, but older versions can't read them any more. Builds without crypto
+  support no longer save passwords
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

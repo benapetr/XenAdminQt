@@ -51,7 +51,7 @@
       <item>
        <widget class="QLabel" name="mainPasswordLabel">
         <property name="text">
-         <string>You can set a main password to protect your saved server credentials.</string>
+         <string>You can set a main password to protect your saved server credentials. Without one, they are encrypted with a key stored next to the settings, so other programs you run could read them.</string>
         </property>
         <property name="wordWrap">
          <bool>true</bool>
@@ -92,7 +92,7 @@
       <item>
        <widget class="QLabel" name="cryptoUnavailableLabel">
         <property name="text">
-         <string>This feature is not available because the app was compiled without crypto support.</string>
+         <string>Passwords can't be saved because the app was compiled without crypto support.</string>
         </property>
         <property name="wordWrap">
          <bool>true</bool>

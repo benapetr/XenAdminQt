@@ -336,15 +336,17 @@ void SaveAndRestoreOptionsPage::savePasswordsCheckBox_Click()
 void SaveAndRestoreOptionsPage::UpdateControlStates()
 {
     bool saveSession = this->ui->saveStateCheckBox->isChecked();
-    bool savePasswords = this->ui->savePasswordsCheckBox->isChecked();
     bool cryptoAvailable = EncryptionUtils::EncryptionAvailable();
+    if (!cryptoAvailable)
+        this->ui->savePasswordsCheckBox->setChecked(false);
+    bool savePasswords = this->ui->savePasswordsCheckBox->isChecked();
 
-    this->ui->savePasswordsCheckBox->setEnabled(saveSession);
+    this->ui->savePasswordsCheckBox->setEnabled(saveSession && cryptoAvailable);
     this->ui->autoReconnectCheckBox->setEnabled(saveSession && savePasswords);
     this->ui->mainPasswordGroupBox->setEnabled(saveSession && savePasswords);
-    this->ui->requireMainPasswordCheckBox->setEnabled(saveSession && savePasswords && cryptoAvailable);
-    this->ui->changeMainPasswordButton->setEnabled(saveSession && savePasswords && this->ui->requireMainPasswordCheckBox->isChecked() && cryptoAvailable);
-    this->ui->cryptoUnavailableLabel->setVisible(saveSession && savePasswords && !cryptoAvailable);
+    this->ui->requireMainPasswordCheckBox->setEnabled(saveSession && savePasswords);
+    this->ui->changeMainPasswordButton->setEnabled(saveSession && savePasswords && this->ui->requireMainPasswordCheckBox->isChecked());
+    this->ui->cryptoUnavailableLabel->setVisible(!cryptoAvailable);
 
     if (!saveSession)
     {
@@ -355,10 +357,6 @@ void SaveAndRestoreOptionsPage::UpdateControlStates()
     else if (!savePasswords)
     {
         this->ui->autoReconnectCheckBox->setChecked(false);
-        this->ui->requireMainPasswordCheckBox->setChecked(false);
-    }
-    else if (!cryptoAvailable)
-    {
         this->ui->requireMainPasswordCheckBox->setChecked(false);
     }
 }

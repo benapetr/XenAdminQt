@@ -36,11 +36,22 @@
 #include <QCryptographicHash>
 #include <QDebug>
 #include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QLockFile>
 #include <QNetworkProxy>
 #include <QNetworkProxyFactory>
+#include <QSaveFile>
 #include <QStandardPaths>
 
 QString SettingsManager::s_configDir;
+
+namespace
+{
+    // On Windows the profile folder does this, permissions there only cover read-only files
+    const QFile::Permissions kPrivateFile = QFile::ReadOwner | QFile::WriteOwner;
+    const int kLocalKeySize = 32; // AES-256
+}
 
 SettingsManager::SettingsManager(QObject* parent) : QObject(parent), m_settings(nullptr)
 {
@@ -63,6 +74,14 @@ SettingsManager::SettingsManager(QObject* parent) : QObject(parent), m_settings(
     }
 
     qDebug() << "Settings file location:" << this->m_settings->fileName();
+
+    // QSettings lets everyone read a file it creates, but keeps the permissions of an existing one
+    QFile settingsFile(this->m_settings->fileName());
+    QDir().mkpath(QFileInfo(settingsFile).absolutePath());
+    if (!settingsFile.exists() && settingsFile.open(QIODevice::WriteOnly))
+        settingsFile.close();
+    if (!settingsFile.setPermissions(kPrivateFile))
+        qWarning() << "SettingsManager: Failed to make the settings file private:" << settingsFile.errorString();
 
     this->Load();
 }
@@ -89,6 +108,11 @@ void SettingsManager::SetConfigDir(const QString& path)
 
 void SettingsManager::Load()
 {
+    // Before anything protected is read
+    const QByteArray localKey = this->loadLocalKey_();
+    EncryptionUtils::SetLocalKey(localKey);
+    this->convertLegacyPasswords_(!localKey.isEmpty()); // LEGACY-PASSWORDS: remove before the first release
+
     QString defaultPath = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
 
     this->m_autoReconnect = this->m_settings->value("Session/AutoReconnect", true).toBool();
@@ -156,13 +180,6 @@ void SettingsManager::Load()
     this->m_mainPasswordHashSalt = this->m_settings->value("Session/MainPasswordHashSalt").toByteArray();
     this->m_mainKeySalt = this->m_settings->value("Session/MainKeySalt").toByteArray();
     this->m_mainKdfIterations = this->m_settings->value("Session/MainKdfIterations", 150000).toInt();
-    this->m_localKey = this->m_settings->value("Security/LocalKey").toString();
-    if (this->m_localKey.isEmpty())
-    {
-        this->m_localKey = EncryptionUtils::GenerateSessionKey();
-        this->m_settings->setValue("Security/LocalKey", this->m_localKey);
-    }
-    EncryptionUtils::SetLocalKey(this->m_localKey);
 
     this->m_vncPasswords.clear();
     this->m_settings->beginGroup("VNCPasswords");
@@ -260,7 +277,6 @@ void SettingsManager::Save()
         this->m_settings->setValue("Session/MainKeySalt", this->m_mainKeySalt);
 
     this->m_settings->setValue("Session/MainKdfIterations", this->m_mainKdfIterations);
-    this->m_settings->setValue("Security/LocalKey", this->m_localKey);
 }
 
 // Window state management
@@ -1212,16 +1228,98 @@ QString SettingsManager::GetFileName() const
 }
 
 // Helper methods
+QByteArray SettingsManager::loadLocalKey_() const
+{
+    // C# uses DPAPI, which other systems don't have. The key is in a file of its own, so that
+    // the settings can be copied or shared without giving the passwords away
+    const QFileInfo settingsInfo(this->m_settings->fileName());
+    const QString path = settingsInfo.absoluteDir().filePath(settingsInfo.completeBaseName() + ".key");
+
+    // Two instances started at once have to end up with the same key
+    QLockFile lock(path + ".lock");
+    if (!lock.tryLock(5000))
+        qWarning() << "SettingsManager: Failed to lock the key file" << path;
+
+    QFile existing(path);
+    if (existing.exists())
+    {
+        if (!existing.open(QIODevice::ReadOnly))
+        {
+            // Not replaced: the saved passwords need it
+            qWarning() << "SettingsManager: Failed to read the key file, passwords can't be saved or restored:" << existing.errorString();
+            return QByteArray();
+        }
+        const QByteArray key = existing.readAll();
+        existing.close();
+        if (key.size() == kLocalKeySize)
+        {
+            existing.setPermissions(kPrivateFile);
+            return key;
+        }
+        qWarning() << "SettingsManager: The key file is damaged, a new key is created and saved passwords have to be entered again";
+    }
+
+    const QByteArray key = EncryptionUtils::GenerateSaltBytes(kLocalKeySize);
+    QSaveFile file(path);
+    // Private before the key is in it
+    if (!file.open(QIODevice::WriteOnly) || !file.setPermissions(kPrivateFile) || file.write(key) != key.size() || !file.commit())
+    {
+        qWarning() << "SettingsManager: Failed to write the key file, passwords can't be saved:" << file.errorString();
+        return QByteArray();
+    }
+    return key;
+}
+
+// ===== LEGACY-PASSWORDS BEGIN: remove before the first release =====
+// Development versions kept the key in the settings file and only XORed the passwords with it
+// ("enc:..."). This encrypts them properly once and drops the old key.
+// To remove it, delete everything that `grep -rn LEGACY-PASSWORDS src tests` finds.
+void SettingsManager::convertLegacyPasswords_(bool haveKey)
+{
+    const QString legacyKeyName = "Security/LocalKey";
+    const QByteArray legacyKey = this->m_settings->value(legacyKeyName).toString().toUtf8();
+    const bool canEncrypt = EncryptionUtils::EncryptionAvailable();
+    if (legacyKey.isEmpty() || (canEncrypt && !haveKey))
+        return;
+
+    int converted = 0;
+    const QStringList keys = this->m_settings->allKeys();
+    for (const QString& key : keys)
+    {
+        if (!key.endsWith("/password") && !key.startsWith("VNCPasswords/") && key != "Connection/ProxyUsername" && key != "Connection/ProxyPassword")
+            continue;
+        const QString value = this->m_settings->value(key).toString();
+        if (!value.startsWith("enc:"))
+            continue;
+        if (!canEncrypt)
+        {
+            this->m_settings->remove(key);
+            continue;
+        }
+
+        QByteArray bytes = QByteArray::fromBase64(value.mid(4).toLatin1());
+        for (int i = 0; i < bytes.size(); ++i)
+            bytes[i] = static_cast<char>(bytes.at(i) ^ legacyKey.at(i % legacyKey.size()));
+        const QString encrypted = EncryptionUtils::ProtectString(QString::fromUtf8(bytes));
+        if (encrypted.isEmpty() && !bytes.isEmpty())
+        {
+            qWarning() << "SettingsManager: Failed to convert the saved passwords";
+            return; // The old key stays for the next start
+        }
+        this->m_settings->setValue(key, encrypted);
+        ++converted;
+    }
+    this->m_settings->remove(legacyKeyName);
+    this->m_settings->sync();
+    qInfo() << "SettingsManager: Converted" << converted << "saved passwords";
+}
+// ===== LEGACY-PASSWORDS END =====
+
 QString SettingsManager::encryptPassword_(const QString& password) const
 {
     // Matches C# Settings.EncryptCredentials() logic at line 560:
     // Uses AES encryption with master password if RequirePass is enabled,
     // otherwise uses local machine protection
-
-    if (!this->GetRequirePass())
-    {
-        qDebug() << "reqpass false";
-    }
 
     if (this->GetRequirePass() && !this->GetMainKey().isEmpty())
     {
@@ -1229,7 +1327,7 @@ QString SettingsManager::encryptPassword_(const QString& password) const
         return EncryptionUtils::EncryptStringWithKey(password, this->GetMainKey());
     }
     
-    // Default: use local machine protection (XOR with random key)
+    // Default: use local machine protection (AES-256-CBC with the key from the key file)
     return EncryptionUtils::ProtectString(password);
 }
 
@@ -1242,9 +1340,9 @@ QString SettingsManager::decryptPassword_(const QString& encrypted) const
         return QString();
     }
 
-    // Check if using local machine protection (format: "enc:...")
+    // Check if using local machine protection (format: "aes:...")
     // This has to take precedence in order to convert from settings created before master password
-    if (encrypted.startsWith("enc:"))
+    if (EncryptionUtils::IsProtectedString(encrypted))
         return EncryptionUtils::UnprotectString(encrypted);
     
     // Check if encrypted with master password (AES format: "base64,base64")
