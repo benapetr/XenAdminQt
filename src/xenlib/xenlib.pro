@@ -62,6 +62,8 @@ HEADERS += \
     operations/parallelaction.h \
     utils/filelogger.h \
     utils/misc.h \
+    utils/xlsxwriter.h \
+    xen/resourcereport.h \
     utils/decompressgzaction.h \
     utils/downloadfileaction.h \
     xen/actions/vm/vmstartaction.h \
@@ -268,6 +270,7 @@ HEADERS += \
     xen/actions/pool/ejecthostfrompoolaction.h \
     xen/actions/pool/destroypoolaction.h \
     xen/actions/pool/rotatepoolsecretaction.h \
+    xen/actions/pool/exportresourcereportaction.h \
     xen/actions/pool/enablehaaction.h \
     xen/actions/pool/disablehaaction.h \
     xen/actions/pool/getheartbeatsrsaction.h \
@@ -359,6 +362,8 @@ SOURCES += \
     operations/parallelaction.cpp \
     utils/filelogger.cpp \
     utils/misc.cpp \
+    utils/xlsxwriter.cpp \
+    xen/resourcereport.cpp \
     utils/decompressgzaction.cpp \
     utils/downloadfileaction.cpp \
     vmhelpers.cpp \
@@ -557,6 +562,7 @@ SOURCES += \
     xen/actions/pool/ejecthostfrompoolaction.cpp \
     xen/actions/pool/destroypoolaction.cpp \
     xen/actions/pool/rotatepoolsecretaction.cpp \
+    xen/actions/pool/exportresourcereportaction.cpp \
     xen/actions/pool/enablehaaction.cpp \
     xen/actions/pool/disablehaaction.cpp \
     xen/actions/pool/getheartbeatsrsaction.cpp \

@@ -130,11 +130,7 @@ double MetricUpdater::getValue(const QString& objectType, const QString& objectU
 
     QMutexLocker locker(&m_metricsMutex);
 
-    if (!this->m_metricsCache.contains(key))
-        return 0.0;
-
-    const MetricValues& metrics = this->m_metricsCache[key];
-    return metrics.values.value(metricName, 0.0);
+    return this->m_metricsCache.value(key).value(metricName, 0.0);
 }
 
 bool MetricUpdater::hasMetrics(const QString& objectType, const QString& objectUuid) const
@@ -142,7 +138,7 @@ bool MetricUpdater::hasMetrics(const QString& objectType, const QString& objectU
     QString key = QString("%1:%2").arg(objectType, objectUuid);
 
     QMutexLocker locker(&this->m_metricsMutex);
-    return this->m_metricsCache.contains(key) && !this->m_metricsCache[key].values.isEmpty();
+    return !this->m_metricsCache.value(key).isEmpty();
 }
 
 void MetricUpdater::updateMetrics()
@@ -166,7 +162,7 @@ void MetricUpdater::fetchRrdData()
     //
     // Builds URL: http(s)://host:port/rrd_updates?session_id=xxx&start=timestamp&cf=AVERAGE&interval=5&host=true
 
-    QString url = this->buildRrdUrl();
+    const QUrl url = RrdUrl(this->m_connection, this->m_connection->GetHostname());
     if (url.isEmpty())
     {
         qDebug() << "MetricUpdater: Failed to build RRD URL";
@@ -182,67 +178,32 @@ void MetricUpdater::fetchRrdData()
     // Send HTTP GET request
     QNetworkReply* reply = this->m_networkManager->get(request);
     // Certificate errors go through the trust check (C# SSL.ValidateServerCertificate)
-    XenCertificateManager::instance()->GuardReply(reply, QUrl(url).host());
+    XenCertificateManager::instance()->GuardReply(reply, url.host());
     reply->setProperty("requestTime", QDateTime::currentMSecsSinceEpoch());
 }
 
-QString MetricUpdater::buildRrdUrl() const
+QUrl MetricUpdater::RrdUrl(XenConnection* connection, const QString& address)
 {
     // C# Equivalent: GetUri(Session session, Host host)
     // C# Reference: MetricUpdater.cs lines 343-353
-    //
-    // Format: /rrd_updates?session_id={0}&start={1}&cf={2}&interval={3}&host=true
-    // - session_id: Session opaque ref
-    // - start: Unix timestamp (current time - 10 seconds)
-    // - cf: Consolidation function ("AVERAGE")
-    // - interval: Data point interval (5 seconds)
-    // - host: Include host metrics (true)
+    if (!connection || !connection->GetSession() || connection->GetSession()->GetSessionID().isEmpty())
+        return QUrl();
 
-    if (!this->m_connection || !this->m_connection->GetSession())
-        return QString();
-
-    QString sessionId = this->m_connection->GetSession()->GetSessionID();
-    if (sessionId.isEmpty())
-        return QString();
-
-    qint64 startTime = getStartTimestamp();
-
-    // Build query parameters manually to avoid encoding the colon in OpaqueRef:xxx
-    // C# does NOT percent-encode the session_id - it's passed directly
-    QString query = QString("session_id=%1&start=%2&cf=AVERAGE&interval=%3&host=true")
-                        .arg(sessionId) // Do NOT percent-encode - XenServer expects "OpaqueRef:xxx"
-                        .arg(startTime)
-                        .arg(RRD_INTERVAL_SECONDS);
-
-    int port = this->m_connection->GetPort();
-    bool useSSL = (port == 443); // Default XenServer SSL port
+    // From 10 seconds ago by the server's clock, to be sure that there are values
+    const qint64 start = QDateTime::currentSecsSinceEpoch() - connection->GetServerTimeOffsetSeconds() - 10;
 
     QUrl url;
-    url.setScheme(useSSL ? "https" : "http");
-    url.setHost(this->m_connection->GetHostname());
-    url.setPort(port);
+    url.setScheme(connection->GetPort() == 443 ? "https" : "http");
+    url.setHost(address);
+    url.setPort(connection->GetPort());
     url.setPath("/rrd_updates");
-    url.setQuery(query);
-
-    return url.toString();
+    // The colon of the session ("OpaqueRef:...") must not be encoded
+    url.setQuery(QString("session_id=%1&start=%2&cf=AVERAGE&interval=%3&host=true")
+                     .arg(connection->GetSession()->GetSessionID()).arg(start).arg(RRD_INTERVAL_SECONDS));
+    return url;
 }
 
-qint64 MetricUpdater::getStartTimestamp() const
-{
-    // C# Equivalent: DateTime.UtcNow.Ticks - (host.Connection.ServerTimeOffset.Ticks + TicksInTenSeconds)
-    // C# Reference: MetricUpdater.cs line 351
-    //
-    // Request data from 10 seconds ago (to account for clock skew and ensure we get recent data)
-
-    QDateTime now = QDateTime::currentDateTimeUtc();
-    qint64 offsetSeconds = 0;
-    if (this->m_connection)
-        offsetSeconds = this->m_connection->GetServerTimeOffsetSeconds();
-
-    return now.toSecsSinceEpoch() - offsetSeconds - 10;
-}
-
-void MetricUpdater::parseRrdXml(const QByteArray& xmlData)
+bool MetricUpdater::ParseRrd(const QByteArray& xmlData, QHash<QString, QMap<QString, double>>& values)
 {
     // C# Equivalent: AllValues(Stream httpstream)
     // C# Reference: MetricUpdater.cs lines 192-226
@@ -267,8 +228,6 @@ void MetricUpdater::parseRrdXml(const QByteArray& xmlData)
 
     QXmlStreamReader xml(xmlData);
     QStringList metricKeys;
-    QMap<QString, MetricValues> newMetrics;
-    qint64 timestamp = QDateTime::currentSecsSinceEpoch();
 
     QString currentElement;
     int valueIndex = 0;
@@ -312,16 +271,7 @@ void MetricUpdater::parseRrdXml(const QByteArray& xmlData)
                             QString uuid = parts[2];
                             QString metricName = parts.mid(3).join(':'); // Handle metrics with ':' in name
 
-                            QString cacheKey = QString("%1:%2").arg(objectType, uuid);
-
-                            if (!newMetrics.contains(cacheKey))
-                            {
-                                MetricValues mv;
-                                mv.lastUpdate = timestamp;
-                                newMetrics[cacheKey] = mv;
-                            }
-
-                            newMetrics[cacheKey].values[metricName] = value;
+                            values[objectType + ":" + uuid][metricName] = value;
                         }
                     }
 
@@ -334,22 +284,25 @@ void MetricUpdater::parseRrdXml(const QByteArray& xmlData)
     if (xml.hasError())
     {
         qWarning() << "MetricUpdater: XML parsing error:" << xml.errorString();
-        return;
+        return false;
     }
 
     if (metricKeys.isEmpty())
-    {
         qWarning() << "MetricUpdater: No legend entries found in RRD response";
-    }
+    return true;
+}
 
-    // Update cache with new metrics
+void MetricUpdater::parseRrdXml(const QByteArray& xmlData)
+{
+    QHash<QString, QMap<QString, double>> values;
+    if (!ParseRrd(xmlData, values))
+        return;
+
     {
-        QMutexLocker locker(&m_metricsMutex);
-        this->m_metricsCache = newMetrics;
+        QMutexLocker locker(&this->m_metricsMutex);
+        this->m_metricsCache = values;
     }
-
-    //qDebug() << "MetricUpdater: Updated metrics for" << newMetrics.size() << "objects";
-    emit metricsUpdated();
+    emit this->metricsUpdated();
 }
 
 void MetricUpdater::onRrdDataReceived(const QByteArray& data)

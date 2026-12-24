@@ -154,6 +154,7 @@
 #include "commands/pool/poolremoveservermenu.h"
 #include "commands/pool/rotatepoolsecretcommand.h"
 #include "commands/pool/enabletlsverificationcommand.h"
+#include "commands/pool/exportresourcereportcommand.h"
 
 // VM commands
 #include "commands/vm/importvmcommand.h"
@@ -3155,7 +3156,7 @@ void MainWindow::updateToolbarsAndMenus()
     this->ui->toolStripMenuItemHaDisable->setEnabled(this->m_commands["HADisable"]->CanRun());
     this->ui->menuDisasterRecovery->setEnabled(false);
     this->ui->vmSnapshotSchedulesToolStripMenuItem->setEnabled(this->m_commands["ManageVMSS"]->CanRun());
-    this->ui->exportResourceDataToolStripMenuItem->setEnabled(false);
+    this->ui->exportResourceDataToolStripMenuItem->setEnabled(this->m_commands["ExportResourceReport"]->CanRun());
     this->ui->menuWorkloadBalancing->setEnabled(false);
     this->ui->makeStandaloneServerToolStripMenuItem->setEnabled(false);
     this->ui->changePoolPasswordToolStripMenuItem->setEnabled(this->m_commands["ChangeHostPassword"]->CanRun());
@@ -3942,6 +3943,7 @@ void MainWindow::initializeCommands()
     this->m_commands["DisconnectPool"] = new DisconnectPoolCommand(this, this);
     this->m_commands["RotatePoolSecret"] = new RotatePoolSecretCommand(this, this);
     this->m_commands["EnableTlsVerification"] = new EnableTlsVerificationCommand(this, this);
+    this->m_commands["ExportResourceReport"] = new ExportResourceReportCommand(this, this);
     this->m_commands["PoolProperties"] = new PoolPropertiesCommand(this, this);
     this->m_commands["JoinPool"] = new JoinPoolCommand(this, this);
     this->m_commands["RemoveHostFromPool"] = new RemoveHostFromPoolCommand(this, this);
@@ -4086,6 +4088,7 @@ void MainWindow::connectMenuActions()
     connect(this->ui->toolStripMenuItemHaDisable, &QAction::triggered, this, &MainWindow::onHADisable);
     connect(this->ui->changePoolPasswordToolStripMenuItem, &QAction::triggered, this, &MainWindow::onChangeServerPassword);
     connect(this->ui->rotatePoolSecretToolStripMenuItem, &QAction::triggered, this, &MainWindow::onRotatePoolSecret);
+    connect(this->ui->exportResourceDataToolStripMenuItem, &QAction::triggered, this, [this]() { this->m_commands["ExportResourceReport"]->Run(); });
     connect(this->ui->enableTlsVerificationToolStripMenuItem, &QAction::triggered, this, [this]() { this->m_commands["EnableTlsVerification"]->Run(); });
     connect(this->ui->PoolPropertiesToolStripMenuItem, &QAction::triggered, this, &MainWindow::onPoolProperties);
     connect(this->ui->addServerToPoolMenuItem, &QAction::triggered, this, &MainWindow::onJoinPool);

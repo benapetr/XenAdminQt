@@ -27,6 +27,8 @@ set(XENLIB_SOURCES
     utils/vncdes.cpp
     utils/filelogger.cpp
     utils/misc.cpp
+    utils/xlsxwriter.cpp
+    xen/resourcereport.cpp
     vmhelpers.cpp
     xenlib.h
     xva/xvaverifier.cpp
@@ -84,6 +86,7 @@ set(XENLIB_SOURCES
     xen/actions/pool/enablehaaction.cpp
     xen/actions/pool/getheartbeatsrsaction.cpp
     xen/actions/pool/rotatepoolsecretaction.cpp
+    xen/actions/pool/exportresourcereportaction.cpp
     xen/actions/pool/setgpuplacementpolicyaction.cpp
     xen/actions/pool/sethaprioritiesaction.cpp
     xen/actions/pool/setpoolnameanddescriptionaction.cpp

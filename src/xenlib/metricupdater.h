@@ -28,9 +28,11 @@
 
 #include <QObject>
 #include <QTimer>
+#include <QHash>
 #include <QMap>
 #include <QString>
 #include <QMutex>
+#include <QUrl>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 
@@ -87,6 +89,12 @@ class MetricUpdater : public QObject
         // Check if metrics are available for object
         bool hasMetrics(const QString& objectType, const QString& objectUuid) const;
 
+        //! Where a server reports the load of itself and its VMs in the last seconds. The URL contains the session.
+        static QUrl RrdUrl(XenConnection* connection, const QString& address);
+
+        //! Adds the newest values of such a report to values: "host:uuid" or "vm:uuid" -> metric -> value
+        static bool ParseRrd(const QByteArray& xmlData, QHash<QString, QMap<QString, double>>& values);
+
     signals:
         // Emitted after each successful metrics update
         void metricsUpdated();
@@ -98,16 +106,8 @@ class MetricUpdater : public QObject
         void onNetworkReplyFinished(QNetworkReply* reply);
 
     private:
-        struct MetricValues
-        {
-            QMap<QString, double> values; // metric_name -> value
-            qint64 lastUpdate;            // timestamp of last update
-        };
-
         void fetchRrdData();
         void parseRrdXml(const QByteArray& xmlData);
-        QString buildRrdUrl() const;
-        qint64 getStartTimestamp() const;
 
         XenConnection* m_connection;
         QTimer* m_updateTimer;
@@ -115,7 +115,7 @@ class MetricUpdater : public QObject
 
         // Cache: objectType:uuid -> metrics
         mutable QMutex m_metricsMutex;
-        QMap<QString, MetricValues> m_metricsCache; // "vm:uuid" or "host:uuid" -> values
+        QHash<QString, QMap<QString, double>> m_metricsCache; // "vm:uuid" or "host:uuid" -> metric name -> value
 
         bool m_running;
         bool m_paused;

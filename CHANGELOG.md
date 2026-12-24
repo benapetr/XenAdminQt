@@ -120,6 +120,9 @@ are omitted.
 - TLS certificate verification can now be turned on for a pool, from the Pool
   menu, from the General tab, or when connecting to a pool that doesn't have it.
   The General tab names the servers on which it is off although the pool has it
+- The resources of a pool can now be exported to an Excel (.xlsx) or CSV file from
+  the Pool menu: its servers, networks, storage, virtual disks, VMs and GPUs, with
+  the current load of all servers in the pool
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

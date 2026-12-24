@@ -5,6 +5,9 @@
 #include "xenlib/xen/vm.h"
 #include "xenlib/xen/vdi.h"
 #include "xenlib/xen/sr.h"
+#include "xenlib/xen/resourcereport.h"
+#include "xenlib/metricupdater.h"
+#include "xenlib/utils/xlsxwriter.h"
 #include "xenlib/xen/host.h"
 #include "xenlib/xen/role.h"
 #include "xenlib/utils/vncdes.h"
@@ -73,6 +76,7 @@
 #include "xenlib/xen/actions/nrpe/nrpehostconfiguration.h"
 #include "xenlib/xen/sr.h"
 #include <QTemporaryDir>
+#include <cmath>
 #include <QTemporaryFile>
 #include <QScopeGuard>
 #include <QSemaphore>
@@ -3245,6 +3249,141 @@ private slots:
         QVERIFY(cfg.contains("uefivm"));
         QVERIFY(cfg["uefivm"].contains("HVM_boot_policy"));
         QCOMPARE(cfg["uefivm"]["HVM_boot_policy"], QString(""));
+    }
+
+    void loadReportOfAServerIsParsed()
+    {
+        const QByteArray xml = "<xport><meta><legend><entry>AVERAGE:host:h1:cpu0</entry><entry>AVERAGE:vm:v1:memory</entry>"
+                               "<entry>AVERAGE:host:h1:gpu_temperature_0000/00/02.0</entry></legend></meta>"
+                               "<data><row><t>1</t><v>0.5</v><v>1024</v><v>NaN</v></row></data></xport>";
+        QHash<QString, QMap<QString, double>> values;
+        values["host:h2"]["cpu0"] = 1; // from another server
+        QVERIFY(MetricUpdater::ParseRrd(xml, values));
+        QCOMPARE(values.size(), 3);
+        QCOMPARE(values["host:h1"]["cpu0"], 0.5);
+        QCOMPARE(values["vm:v1"]["memory"], 1024.0);
+        QVERIFY(std::isnan(values["host:h1"]["gpu_temperature_0000/00/02.0"]));
+        QVERIFY(!MetricUpdater::ParseRrd("<xport><meta>", values));
+    }
+
+    void resourceReportListsThePool()
+    {
+        XenConnection connection;
+        connection.SetHostname("pool.example");
+        XenCache* cache = connection.GetCache();
+        cache->Update(XenObjectType::Pool, "pool", {{"name_label", "Lab"}, {"uuid", "pool-uuid"}, {"master", "h1"}});
+        cache->Update(XenObjectType::Host, "h2", {{"name_label", "host 10"}, {"uuid", "u2"}, {"address", "10.0.0.2"}});
+        cache->Update(XenObjectType::Host, "h1", {{"name_label", "host 9"}, {"uuid", "u1"}, {"address", "10.0.0.1"}, {"PIFs", QVariantList{"pif"}},
+                                                  {"PBDs", QVariantList{"pbd", "gone"}}, {"cpu_info", QVariantMap{{"cpu_count", "2"}}}});
+        cache->Update(XenObjectType::PIF, "pif", {{"device", "eth0"}, {"physical", true}, {"VLAN", -1}, {"MAC", "aa:bb"}, {"host", "h1"}, {"network", "net"}});
+        cache->Update(XenObjectType::Network, "net", {{"name_label", "LAN"}, {"MTU", 1500}, {"PIFs", QVariantList{"pif"}}});
+        cache->Update(XenObjectType::Network, "himn", {{"name_label", "internal"}, {"other_config", QVariantMap{{"is_guest_installer_network", "true"}}}});
+        cache->Update(XenObjectType::PBD, "pbd", {{"host", "h1"}, {"SR", "sr"}, {"device_config", QVariantMap{{"device", "/dev/sda3"}}}});
+        cache->Update(XenObjectType::SR, "sr", {{"name_label", "Local"}, {"uuid", "sr-uuid"}, {"type", "lvm"}, {"shared", false}, {"PBDs", QVariantList{"pbd"}},
+                                                {"physical_size", 10737418240LL}, {"physical_utilisation", 5368709120LL}, {"virtual_allocation", 1073741824LL}});
+        cache->Update(XenObjectType::VDI, "vdi", {{"name_label", "root"}, {"SR", "sr"}, {"type", "user"}, {"virtual_size", 1073741824LL}});
+        cache->Update(XenObjectType::VDI, "orphan", {{"name_label", "orphan"}, {"SR", "gone"}, {"type", "user"}, {"virtual_size", 1024}});
+        cache->Update(XenObjectType::VBD, "vbd", {{"VM", "vm"}, {"VDI", "vdi"}, {"type", "Disk"}, {"bootable", true}});
+        cache->Update(XenObjectType::VBD, "lost", {{"VM", "vm"}, {"VDI", "gone"}, {"type", "Disk"}, {"bootable", true}});
+        cache->Update(XenObjectType::VIF, "vif", {{"VM", "vm"}, {"device", "1"}, {"MAC", "cc:dd"}});
+        cache->Update(XenObjectType::VMGuestMetrics, "guest", {{"networks", QVariantMap{{"1/ip", "10.0.0.7"}, {"1/ipv4/0", "10.0.0.7"}, {"1/ipv6/0", "fe80::1"},
+                                                                                       {"11/ip", "10.0.0.9"}, {"1/name", "x"}}}});
+        cache->Update(XenObjectType::VMMetrics, "metrics", {{"VCPUs_number", 2}});
+        cache->Update(XenObjectType::VM, "vm", {{"name_label", "web, \"main\""}, {"name_description", "two\nlines"}, {"uuid", "vm-uuid"}, {"power_state", "Running"},
+                                                {"resident_on", "h1"}, {"VBDs", QVariantList{"vbd", "lost"}}, {"VIFs", QVariantList{"vif"}},
+                                                {"guest_metrics", "guest"}, {"metrics", "metrics"}});
+        cache->Update(XenObjectType::VM, "template", {{"name_label", "template"}, {"is_a_template", true}});
+        cache->Update(XenObjectType::PGPU, "gpu", {{"uuid", "gpu-uuid"}, {"host", "h1"}, {"PCI", "pci"}});
+        cache->Update(XenObjectType::PGPU, "gpu2", {{"uuid", "gpu2-uuid"}, {"host", "h1"}, {"PCI", "gone"}});
+        cache->Update(XenObjectType::PCI, "pci", {{"pci_id", "0000:02:00.0"}, {"device_name", "Card"}});
+
+        const QHash<QString, double> metrics{
+            {"host:u1:cpu0", 0.5}, {"host:u1:cpu1", 0.1}, {"host:u1:memory_total_kib", 4194304}, {"host:u1:memory_free_kib", 1048576},
+            {"host:u1:pif_eth0_rx", 2048}, {"host:u1:pif_eth0_tx", 1024}, {"host:u1:gpu_temperature_0000/02/00.0", 61},
+            {"vm:vm-uuid:cpu0", 1}, {"vm:vm-uuid:cpu1", 0}, {"vm:vm-uuid:memory", 1073741824}, {"vm:vm-uuid:memory_internal_free", 262144}};
+        auto source = [&metrics](const QString& type, const QString& uuid, const QString& metric)
+        {
+            return metrics.value(type + ":" + uuid + ":" + metric, std::nan(""));
+        };
+        ResourceReport report(&connection, source, false);
+        QList<int> progress;
+        QVERIFY(report.Collect([&progress](int percent) { progress.append(percent); return true; }));
+        QCOMPARE(progress.first(), 0);
+        QCOMPARE(progress.last(), 100);
+
+        auto rows = [&report](int table) { return report.Tables().at(table).Rows; };
+        auto cell = [&report](int table, int row, const QString& header)
+        {
+            return report.Tables().at(table).Rows.at(row).at(report.Tables().at(table).Headers.indexOf(header));
+        };
+        QCOMPARE(report.Tables().size(), 6);
+        for (const ResourceReport::Table& table : report.Tables())
+        {
+            for (const QStringList& row : table.Rows)
+                QCOMPARE(row.size(), table.Headers.size());
+        }
+
+        QCOMPARE(rows(0).size(), 2);
+        QCOMPARE(cell(0, 0, "Name"), QString("host 9")); // natural order
+        QCOMPARE(cell(0, 0, "Pool coordinator"), QString("Yes"));
+        QCOMPARE(cell(0, 0, "CPU Usage"), QString("30% of 2 CPUs"));
+        QCOMPARE(cell(0, 0, "Used Memory"), QString("75% of 4.00 GB"));
+        QCOMPARE(cell(0, 0, "Network (avg / max KBs)"), QString("3/3"));
+        QCOMPARE(cell(0, 0, "Disk"), QString("50% (5.00 GB) used of 10.00 GB total (1.00 GB allocated)"));
+        QCOMPARE(cell(0, 1, "Pool coordinator"), QString("No"));
+        for (const char* header : {"CPU Usage", "Used Memory", "Network (avg / max KBs)", "Disk", "Uptime"})
+            QCOMPARE(cell(0, 1, header), QString("-"));
+
+        QCOMPARE(rows(1).size(), 1); // without the hidden one
+        QCOMPARE(cell(1, 0, "Type"), QString("Built-in network"));
+        QCOMPARE(cell(1, 0, "VLAN"), QString("-"));
+        QCOMPARE(cell(1, 0, "Location"), QString("host 9:u1"));
+        QCOMPARE(cell(2, 0, "Location"), QString("device:/dev/sda3"));
+        QCOMPARE(cell(3, 0, "Location"), QString("-"));
+        QCOMPARE(cell(3, 1, "Location"), QString("Local"));
+
+        QCOMPARE(rows(4).size(), 1); // without the template
+        QCOMPARE(cell(4, 0, "Address"), QString("10.0.0.7, fe80::1"));
+        QCOMPARE(cell(4, 0, "MAC"), QString("cc:dd"));
+        QCOMPARE(cell(4, 0, "Running on"), QString("host 9"));
+        QCOMPARE(cell(4, 0, "Used Memory"), QString("75% of 1.00 GB"));
+        QCOMPARE(cell(4, 0, "CPU Usage"), QString("50% of 2 CPUs"));
+        QCOMPARE(cell(4, 0, "Disk"), QString("root:1.00 GB"));
+
+        QCOMPARE(rows(5).size(), 2);
+        const int card = cell(5, 0, "UUID") == "gpu-uuid" ? 0 : 1;
+        QCOMPARE(cell(5, card, "PCI Bus Path"), QString("0000:02:00.0"));
+        QCOMPARE(cell(5, card, "Temperature (\u00b0C)"), QString("61"));
+        QCOMPARE(cell(5, card, "Used Memory"), QString("-"));
+        QCOMPARE(cell(5, 1 - card, "PCI Bus Path"), QString("-"));
+
+        const QString csv = QString::fromUtf8(report.ToCsv());
+        QVERIFY(csv.startsWith("Pool:Lab\nUUID:pool-uuid\n\nServers\nName,UUID,"));
+        QVERIFY(csv.contains("\n\"web, \"\"main\"\"\",Running,vm-uuid,"));
+        QVERIFY(csv.contains(",\"two\nlines\"\n"));
+
+        ResourceReport all(&connection, source, true);
+        QVERIFY(all.Collect());
+        QCOMPARE(all.Tables().at(1).Rows.size(), 2);
+        ResourceReport stopped(&connection, source, true);
+        QVERIFY(!stopped.Collect([](int percent) { return percent == 0; }));
+    }
+
+    void workbookContainsTextAndNumbers()
+    {
+        XlsxWriter writer;
+        writer.AddSheet({"a/b", {{"Name", "Count"}, {QString("=1+1 <&>") + QChar(1), "12"}, {"12", "-"}}, {1}});
+        writer.AddSheet({"A:B", {{"x"}}, {}});
+        const QByteArray book = writer.ToByteArray(); // not compressed, so the content can be seen
+        QVERIFY(book.startsWith("PK\x03\x04"));
+        QVERIFY(book.contains("<sheet name=\"a b\""));
+        QVERIFY(book.contains("<sheet name=\"A B (2)\""));
+        QVERIFY(book.contains("r=\"A2\" t=\"inlineStr\""));
+        QVERIFY(book.contains(">=1+1 &lt;&amp;&gt;</t>"));
+        QVERIFY(!book.contains("<f>"));
+        QVERIFY(book.contains("<c r=\"B2\"><v>12</v></c>"));
+        QVERIFY(book.contains("<c r=\"A3\" t=\"inlineStr\">")); // a name stays a name
+        QVERIFY(book.contains("<c r=\"B3\" t=\"inlineStr\">"));
     }
 };
 
