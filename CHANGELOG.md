@@ -105,6 +105,14 @@ are omitted.
   XenCenter, and can't crash the program any more
 - If a server can't be shut down, the error appears in the events list like any
   other, and the server is enabled again, as in XenCenter
+- Entering maintenance mode opens the same window as in XenCenter: it lists the VMs
+  on the server, says which of them can't be migrated and why, and offers to eject
+  the CD, suspend, or shut down each one. If the server is the pool's coordinator,
+  you choose the new one. Recommendations of Workload Balancing are not included
+- Exiting maintenance mode offers to bring back the VMs that were on the server,
+  also if it entered maintenance mode with XenCenter
+- A server that is marked as being in maintenance mode but is enabled, for example
+  after a restart, is disabled again when you connect, as in XenCenter
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

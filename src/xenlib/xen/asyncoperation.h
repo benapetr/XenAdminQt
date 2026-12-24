@@ -149,6 +149,10 @@ class XENLIB_EXPORT AsyncOperation : public QObject
         //! checked against them, and if those are not enough, the user is asked for another login. An operation that
         //! gets its session from the caller is not checked.
         virtual QStringList GetApiMethodsToRoleCheck() const;
+        //! Run with this login, which the user gave for several operations at once, instead of checking the role and
+        //! asking again. The session, if there is one, is used up; without one the operation logs in by itself.
+        //! To be called before the operation is started. (C# RunAsync(SudoElevationResult))
+        void SetElevatedLogin(const ElevatedLogin& login);
         //! The operation runs with another login than the connection
         bool IsElevated() const;
         void AddApiMethodToRoleCheck(const QString& method);
@@ -349,6 +353,7 @@ class XENLIB_EXPORT AsyncOperation : public QObject
         // Session ownership
         bool m_ownsSession = false;
         bool m_elevated = false;
+        ElevatedLogin m_presetLogin;
         QString m_runningSessionId; //!< Kept for Cancel(), which can't use the session itself
 
         const std::shared_ptr<RunGuard> m_runGuard = std::make_shared<RunGuard>();

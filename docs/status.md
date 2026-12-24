@@ -17,6 +17,9 @@ revalidate them before treating them as current release guarantees or defects.
   present. Storage backends still need integration coverage.
 - VM-to-template conversion and creation from templates have commands and
   workflows.
+- Maintenance mode has the dialogs of C# for entering (VMs that can't be migrated,
+  new coordinator) and exiting (bringing VMs back), without the recommendations of
+  Workload Balancing. Tested against a fake server only.
 
 Implementation presence does not establish complete C# parity. Exercise these
 features against supported server versions and retain outstanding work as

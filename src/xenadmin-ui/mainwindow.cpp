@@ -98,7 +98,9 @@
 #include "navigation/navigationpane.h"
 #include "navigation/navigationview.h"
 #include "network/xenconnectionui.h"
+#include "xenlib/xen/actions/host/disablehostaction.h"
 #include "xenlib/xen/host.h"
+#include "xenlib/xen/role.h"
 #include "xenlib/xen/vm.h"
 #include "xenlib/xen/network/certificatemanager.h"
 #include "xenlib/xencache.h"
@@ -743,6 +745,9 @@ void MainWindow::onCachePopulated()
     if (XenLib::IqnAlert::IsIscsiUsed(connections))
         XenLib::IqnAlert::PerformCheck(connections);
 
+    for (const QSharedPointer<Host>& host : cache->GetAll<Host>(XenObjectType::Host))
+        this->checkMaintenanceMode(host);
+
     // Refresh tree now that cache has data
     if (this->m_navigationPane)
         this->m_navigationPane->RequestRefreshTreeView();
@@ -756,6 +761,26 @@ void MainWindow::onCachePopulated()
         qDebug() << "MainWindow: Starting MetricUpdater for performance metrics";
         connection->GetMetricUpdater()->start();
     }
+}
+
+void MainWindow::checkMaintenanceMode(const QSharedPointer<Host>& host)
+{
+    if (!host || !host->IsLive() || !host->MaintenanceMode() || !host->IsEnabled())
+        return;
+
+    // Nobody asked for this, so a user who may not do it isn't asked for another login
+    if (this->m_disablingHosts.contains(host->OpaqueRef()) || !Role::SessionCanPerform(host->GetConnection(), {"host.disable", "host.remove_from_other_config"}))
+        return;
+
+    const QString ref = host->OpaqueRef();
+    this->m_disablingHosts.insert(ref);
+    DisableHostAction* action = new DisableHostAction(host);
+    connect(action, &AsyncOperation::stateChanged, this, [this, action, ref]()
+    {
+        if (action->GetState() > AsyncOperation::Running)
+            this->m_disablingHosts.remove(ref);
+    });
+    action->RunAsync(true);
 }
 
 void MainWindow::onConnectionAdded(XenConnection* connection)
@@ -2757,6 +2782,9 @@ void MainWindow::onCacheObjectChanged(QSharedPointer<XenObject> object)
 
     const XenObjectType changedType = object->GetObjectType();
     const QString objectRef = object->OpaqueRef();
+
+    if (changedType == XenObjectType::Host && connection->IsConnected())
+        this->checkMaintenanceMode(object.staticCast<Host>());
 
     // If the changed object is the currently displayed one, refresh the tabs
     if (!this->m_currentObject.isNull()

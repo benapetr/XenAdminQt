@@ -31,6 +31,7 @@
 #include <QMainWindow>
 #include <QList>
 #include <QMap>
+#include <QSet>
 
 #include "tabpages/basetabpage.h"
 #include "navigation/navigationpane.h"
@@ -131,6 +132,9 @@ class MainWindow : public QMainWindow
 
         // VM > Send Ctrl+Alt+Del (C# sendCtrlAltDelToolStripMenuItem_Click)
         void sendCADToConsole();
+
+        //! A server that is marked as being in maintenance mode has to be disabled (C# CheckMaintenanceMode)
+        void checkMaintenanceMode(const QSharedPointer<class Host>& host);
 
         void onConnectionStateChanged(XenConnection *conn, bool connected);
         void onCachePopulated();
@@ -365,6 +369,7 @@ class MainWindow : public QMainWindow
 
         // Command map (matches C# CommandToolStripMenuItem pattern)
         QMap<QString, class Command*> m_commands;
+        QSet<QString> m_disablingHosts; //!< See checkMaintenanceMode()
         void initializeCommands();
         void connectMenuActions();
 

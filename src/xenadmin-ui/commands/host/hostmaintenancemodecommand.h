@@ -70,6 +70,9 @@ class HostMaintenanceModeCommand : public HostCommand
         QString MenuText() const override;
 
     private:
+        void enterMaintenanceMode(const QSharedPointer<Host>& host);
+        void exitMaintenanceMode(const QSharedPointer<Host>& host);
+
         bool m_enterMode; // true = enter maintenance mode, false = exit maintenance mode
         bool m_enterModeSpecified;
 };

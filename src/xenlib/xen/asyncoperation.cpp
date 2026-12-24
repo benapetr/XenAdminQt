@@ -300,6 +300,11 @@ void AsyncOperation::AddApiMethodToRoleCheck(const QString& method, const QStrin
     this->AddApiMethodToRoleCheck(Role::MethodWithKey(method, key));
 }
 
+void AsyncOperation::SetElevatedLogin(const ElevatedLogin& login)
+{
+    this->m_presetLogin = login;
+}
+
 bool AsyncOperation::IsElevated() const
 {
     QMutexLocker locker(&this->m_mutex);
@@ -894,9 +899,9 @@ bool AsyncOperation::acquireSession()
     // C# AsyncAction.SetSessionByRole
     if (!this->m_session && this->needsSession())
     {
-        ElevatedLogin login;
+        ElevatedLogin login = this->m_presetLogin;
         QList<QSharedPointer<Role>> allowedRoles;
-        if (!Role::SessionCanPerform(this->m_connection, this->GetApiMethodsToRoleCheck(), &allowedRoles))
+        if (login.username.isEmpty() && !Role::SessionCanPerform(this->m_connection, this->GetApiMethodsToRoleCheck(), &allowedRoles))
         {
             ElevatedLoginHandler handler;
             {
@@ -915,6 +920,20 @@ bool AsyncOperation::acquireSession()
         }
 
         this->m_session = this->createSession();
+        if (this->m_session && login.sessionId.isEmpty() && !login.username.isEmpty())
+        {
+            XenAPI::Session fresh(this->m_session->GetConnection());
+            if (!fresh.Login(login.username, login.password))
+            {
+                const QStringList description = fresh.GetLastErrorDescription();
+                this->setError(description.isEmpty() ? fresh.GetLastError() : Failure(description).message(), description);
+                this->auditLogFailure(this->m_errorMessage);
+                this->destroySession();
+                return false;
+            }
+            login.sessionId = fresh.GetSessionID();
+            fresh.SetOwnsSessionToken(false); // Handed over
+        }
         if (!login.sessionId.isEmpty())
         {
             if (!this->m_session)

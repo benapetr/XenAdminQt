@@ -64,6 +64,8 @@ SOURCES += \
     dialogs/vifdialog.cpp \
     dialogs/vmsnapshotdialog.cpp \
     dialogs/vtpmmanagementdialog.cpp \
+    dialogs/evacuatehostdialog.cpp \
+    dialogs/exitmaintenancemodedialog.cpp \
     dialogs/savesearchdialog.cpp \
     dialogs/newcustomfielddialog.cpp \
     dialogs/vdipropertiesdialog.cpp \
@@ -406,6 +408,8 @@ HEADERS += \
     dialogs/vifdialog.h \
     dialogs/vmsnapshotdialog.h \
     dialogs/vtpmmanagementdialog.h \
+    dialogs/evacuatehostdialog.h \
+    dialogs/exitmaintenancemodedialog.h \
     dialogs/savesearchdialog.h \
     dialogs/newcustomfielddialog.h \
     dialogs/vdipropertiesdialog.h \
@@ -730,6 +734,8 @@ FORMS += \
     dialogs/savesearchdialog.ui \
     dialogs/newcustomfielddialog.ui \
     dialogs/vtpmmanagementdialog.ui \
+    dialogs/evacuatehostdialog.ui \
+    dialogs/exitmaintenancemodedialog.ui \
     dialogs/vdipropertiesdialog.ui \
     dialogs/attachvirtualdiskdialog.ui \
     dialogs/attachusbdialog.ui \

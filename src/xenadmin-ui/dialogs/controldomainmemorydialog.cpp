@@ -32,6 +32,7 @@
 #include "../commands/host/hostmaintenancemodecommand.h"
 #include "../commands/host/hostntolprompt.h"
 #include "operations/multipleactionlauncher.h"
+#include "xenlib/xencache.h"
 #include "xenlib/xen/host.h"
 #include "xenlib/xen/hostmetrics.h"
 #include "xenlib/xen/pool.h"
@@ -55,6 +56,16 @@ ControlDomainMemoryDialog::ControlDomainMemoryDialog(QSharedPointer<Host> host, 
 
     this->setWindowTitle(tr("Control Domain Memory - %1").arg(this->m_host ? this->m_host->GetName() : tr("Host")));
 
+    // The server enters maintenance mode in the background
+    if (XenCache* cache = this->m_host ? this->m_host->GetCache() : nullptr)
+    {
+        connect(cache, &XenCache::itemChanged, this, [this](XenConnection*, XenObjectType type, const QString& ref)
+        {
+            if ((type == XenObjectType::Host && ref == this->m_host->OpaqueRef()) || type == XenObjectType::HostMetrics)
+                this->updateMaintenanceWarning();
+        });
+    }
+
     this->populate();
 }
 
@@ -76,7 +87,6 @@ void ControlDomainMemoryDialog::onEnterMaintenanceMode()
 
     HostMaintenanceModeCommand command(MainWindow::instance(), this->m_host, true, this);
     command.Run();
-    this->populate();
 }
 
 void ControlDomainMemoryDialog::populate()

@@ -322,11 +322,15 @@ set(XENADMIN_SOURCES
     dialogs/vmpropertiesdialog.cpp
     dialogs/vmsnapshotdialog.cpp
     dialogs/vtpmmanagementdialog.cpp
+    dialogs/evacuatehostdialog.cpp
+    dialogs/exitmaintenancemodedialog.cpp
     dialogs/savesearchdialog.cpp
     dialogs/savesearchdialog.ui
     dialogs/newcustomfielddialog.cpp
     dialogs/newcustomfielddialog.ui
     dialogs/vtpmmanagementdialog.ui
+    dialogs/evacuatehostdialog.ui
+    dialogs/exitmaintenancemodedialog.ui
     dialogs/vmsnapshotdialog.ui
     dialogs/warningdialogs/closexencenterwarningdialog.cpp
     dialogs/warningdialogs/closexencenterwarningdialog.ui

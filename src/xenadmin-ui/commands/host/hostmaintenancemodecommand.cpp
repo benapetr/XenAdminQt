@@ -26,7 +26,14 @@
  */
 
 #include "hostmaintenancemodecommand.h"
+#include "hostntolprompt.h"
+#include "../../dialogs/evacuatehostdialog.h"
+#include "../../dialogs/exitmaintenancemodedialog.h"
+#include "../../dialogs/roleelevationdialog.h"
 #include "../../mainwindow.h"
+#include "xenlib/xencache.h"
+#include "xenlib/xen/role.h"
+#include "xenlib/xen/vm.h"
 #include "xenlib/xen/network/connection.h"
 #include "xenlib/xen/host.h"
 #include "xenlib/xen/pool.h"
@@ -34,7 +41,6 @@
 #include "xenlib/xen/actions/host/evacuatehostaction.h"
 #include "xenlib/xen/actions/host/enablehostaction.h"
 #include <QMessageBox>
-#include <QTimer>
 
 HostMaintenanceModeCommand::HostMaintenanceModeCommand(MainWindow* mainWindow, QObject* parent)
     : HostCommand(mainWindow, parent),
@@ -89,142 +95,76 @@ void HostMaintenanceModeCommand::Run()
     if (!this->CanRun())
         return;
 
-    QSharedPointer<Host> host = this->getSelectedHost();
+    const QSharedPointer<Host> host = this->getSelectedHost();
     if (!host)
         return;
 
-    QString hostName = this->getSelectedObjectName();
+    if (this->m_enterModeSpecified ? this->m_enterMode : host->IsEnabled())
+        this->enterMaintenanceMode(host);
+    else
+        this->exitMaintenanceMode(host);
+}
 
-    MainWindow* mw = MainWindow::instance();
-    if (!mw)
+void HostMaintenanceModeCommand::enterMaintenanceMode(const QSharedPointer<Host>& host)
+{
+    XenConnection* connection = host->GetConnection();
+    const QSharedPointer<Pool> pool = host->GetPoolOfOne();
+    const bool isOnlyHost = connection->GetCache()->Count(XenObjectType::Host) <= 1;
+    const bool isCoordinator = host->IsMaster();
+
+    if (pool && pool->HAEnabled() && isCoordinator)
+    {
+        QMessageBox::critical(MainWindow::instance(), tr("Enter Maintenance Mode"),
+                              tr("Server '%1' cannot be placed in Maintenance Mode because it is the coordinator of an HA-enabled pool.").arg(host->GetName()));
         return;
+    }
 
-    const bool enterMode = this->m_enterModeSpecified ? this->m_enterMode : host->IsEnabled();
-    if (enterMode)
+    // Nothing to decide
+    if (!host->HasRunningVMs() && (isOnlyHost || !isCoordinator))
     {
-        // Entering maintenance mode
-        int ret = QMessageBox::question(mw, "Enter Maintenance Mode",
-                                        QString("Entering maintenance mode will disable host '%1' and migrate "
-                                                "all VMs to other hosts in the pool.\n\n"
-                                                "Are you sure you want to continue?")
-                                            .arg(hostName),
-                                        QMessageBox::Yes | QMessageBox::No);
+        EvacuateHostAction* action = new EvacuateHostAction(host, QSharedPointer<Host>(),
+            HostNtolPrompt::ForOperation(HostNtolPrompt::Operation::EnterMaintenanceMode, host), HostNtolPrompt::ForEnable());
+        action->RunAsync(true);
+        return;
+    }
 
-        if (ret == QMessageBox::Yes)
-        {
-            mw->ShowStatusMessage(QString("Entering maintenance mode for host '%1'...").arg(hostName));
-
-            if (!host->IsConnected())
-            {
-                QMessageBox::warning(mw, "Not Connected", "Not connected to XenServer");
-                return;
-            }
-
-            auto ntolPrompt = [](QSharedPointer<Pool> pool, qint64 current, qint64 target)
-            {
-                const QString poolName = pool ? pool->GetName() : QString();
-                const QString poolLabel = poolName.isEmpty() ? "pool" : QString("pool '%1'").arg(poolName);
-                const QString text = QString("HA is enabled for %1.\n\n"
-                                             "To enter maintenance mode, the pool's host failures to tolerate must be "
-                                             "reduced from %2 to %3.\n\n"
-                                             "Do you want to continue?")
-                                         .arg(poolLabel)
-                                         .arg(current)
-                                         .arg(target);
-
-                return QMessageBox::question(MainWindow::instance(),
-                                             "Adjust HA Failures to Tolerate",
-                                             text,
-                                             QMessageBox::Yes | QMessageBox::No,
-                                             QMessageBox::No) != QMessageBox::Yes;
-            };
-
-            EvacuateHostAction* action = new EvacuateHostAction(host, QSharedPointer<Host>(), ntolPrompt, nullptr, nullptr);
-
-            connect(action, &AsyncOperation::completed, mw, [mw, hostName, action]()
-            {
-                if (action->GetState() == AsyncOperation::Completed && !action->IsFailed())
-                {
-                    mw->ShowStatusMessage(QString("Host '%1' entered maintenance mode successfully").arg(hostName), 5000);
-                    QTimer::singleShot(2000, mw, &MainWindow::RefreshServerTree);
-                } else
-                {
-                    QMessageBox::warning(mw, "Enter Maintenance Mode Failed", QString("Failed to enter maintenance mode for host '%1'. Check the error log for details.").arg(hostName));
-                    mw->ShowStatusMessage("Enter maintenance mode failed", 5000);
-                }
-                action->deleteLater();
-            });
-
-            action->RunAsync();
-        }
-    } else
+    // The dialog runs several operations. If the role isn't enough, one login does for all of them.
+    AsyncOperation::ElevatedLogin login;
+    QList<QSharedPointer<Role>> allowedRoles;
+    if (!EvacuateHostDialog::IsOpenFor(host) && !Role::SessionCanPerform(connection, EvacuateHostDialog::RbacMethods(), &allowedRoles))
     {
-        // Exiting maintenance mode
-        int ret = QMessageBox::question(mw, "Exit Maintenance Mode", QString("Are you sure you want to exit maintenance mode for host '%1'?").arg(hostName), QMessageBox::Yes | QMessageBox::No);
+        RoleElevationDialog dialog(connection, allowedRoles, tr("Enter Maintenance Mode - %1").arg(host->GetName()), MainWindow::instance());
+        if (dialog.exec() != QDialog::Accepted)
+            return;
+        login = dialog.GetLogin();
+    }
+    EvacuateHostDialog::ShowForHost(host, login, MainWindow::instance());
+}
 
-        if (ret == QMessageBox::Yes)
+void HostMaintenanceModeCommand::exitMaintenanceMode(const QSharedPointer<Host>& host)
+{
+    bool restoreVMs = false;
+    const QList<QSharedPointer<VM>> vms = ExitMaintenanceModeDialog::VMsToRestore(host);
+    if (!vms.isEmpty())
+    {
+        ExitMaintenanceModeDialog dialog(host, vms, MainWindow::instance());
+        if (dialog.exec() != QDialog::Accepted)
+            return;
+        restoreVMs = dialog.RestoreVMs();
+        if (!host->IsConnected())
         {
-            mw->ShowStatusMessage(QString("Exiting maintenance mode for host '%1'...").arg(hostName));
-
-            if (!host->IsConnected())
-            {
-                QMessageBox::warning(mw, "Not Connected", "Not connected to XenServer");
-                return;
-            }
-
-            auto ntolIncreasePrompt = [](QSharedPointer<Pool> pool, QSharedPointer<Host> targetHost, qint64 current, qint64 target)
-            {
-                const QString poolName = pool ? pool->GetName() : QString();
-                const QString hostNameLocal = targetHost ? targetHost->GetName() : QString();
-                const QString poolLabel = poolName.isEmpty() ? "pool" : QString("pool '%1'").arg(poolName);
-                const QString hostLabel = hostNameLocal.isEmpty() ? "the host" : QString("host '%1'").arg(hostNameLocal);
-                const QString text = QString("HA is enabled for %1.\n\n"
-                                             "Now that %2 is enabled, the pool's host failures to tolerate can be "
-                                             "increased from %3 to %4.\n\n"
-                                             "Do you want to increase it?")
-                                         .arg(poolLabel)
-                                         .arg(hostLabel)
-                                         .arg(current)
-                                         .arg(target);
-
-                return QMessageBox::question(MainWindow::instance(),
-                                             "Increase HA Failures to Tolerate",
-                                             text,
-                                             QMessageBox::Yes | QMessageBox::No,
-                                             QMessageBox::No) == QMessageBox::Yes;
-            };
-
-            EnableHostAction* action = new EnableHostAction(host, false, ntolIncreasePrompt, nullptr);
-
-            connect(action, &AsyncOperation::completed, MainWindow::instance(), [hostName, action]()
-            {
-                if (!MainWindow::instance())
-                    return;
-
-                if (action->GetState() == AsyncOperation::Completed && !action->IsFailed())
-                {
-                    MainWindow::instance()->ShowStatusMessage(QString("Host '%1' exited maintenance mode successfully").arg(hostName), 5000);
-                    QTimer::singleShot(2000, MainWindow::instance(), &MainWindow::RefreshServerTree);
-                } else
-                {
-                    QMessageBox::warning(MainWindow::instance(), "Exit Maintenance Mode Failed", QString("Failed to exit maintenance mode for host '%1'. Check the error log for details.").arg(hostName));
-                    MainWindow::instance()->ShowStatusMessage("Exit maintenance mode failed", 5000);
-                }
-                action->deleteLater();
-            });
-
-            action->RunAsync();
+            QMessageBox::warning(MainWindow::instance(), tr("Exit Maintenance Mode"), tr("You are no longer connected to the server."));
+            return;
         }
     }
+
+    EnableHostAction* action = new EnableHostAction(host, restoreVMs, HostNtolPrompt::ForEnable());
+    action->RunAsync(true);
 }
 
 QString HostMaintenanceModeCommand::MenuText() const
 {
-    QSharedPointer<Host> host = this->getSelectedHost();
+    const QSharedPointer<Host> host = this->getSelectedHost();
     const bool enterMode = this->m_enterModeSpecified ? this->m_enterMode : !host || host->IsEnabled();
-
-    if (enterMode)
-        return "Enter Maintenance Mode";
-    else
-        return "Exit Maintenance Mode";
+    return enterMode ? tr("Enter &Maintenance Mode...") : tr("Exit &Maintenance Mode");
 }
