@@ -202,6 +202,7 @@ HEADERS += \
     xen/actions/host/reboothostaction.h \
     xen/actions/host/shutdownhostaction.h \
     xen/actions/host/restarttoolstackaction.h \
+    xen/actions/host/hostbackuprestoreaction.h \
     xen/actions/host/runpluginaction.h \
     xen/actions/nrpe/nrpehostconfiguration.h \
     xen/actions/nrpe/nrpeactions.h \
@@ -496,6 +497,7 @@ SOURCES += \
     xen/actions/host/shutdownhostaction.cpp \
     xen/actions/host/hostabstractaction.cpp \
     xen/actions/host/restarttoolstackaction.cpp \
+    xen/actions/host/hostbackuprestoreaction.cpp \
     xen/actions/host/runpluginaction.cpp \
     xen/actions/nrpe/nrpehostconfiguration.cpp \
     xen/actions/nrpe/nrpeactions.cpp \

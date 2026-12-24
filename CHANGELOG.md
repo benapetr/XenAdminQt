@@ -123,6 +123,10 @@ are omitted.
 - The resources of a pool can now be exported to an Excel (.xlsx) or CSV file from
   the Pool menu: its servers, networks, storage, virtual disks, VMs and GPUs, with
   the current load of all servers in the pool
+- Servers can now be backed up to a file, and such a file be loaded to a server,
+  from the Server menu. A backup only gets its name once the server says that it
+  is complete
+- The debug log no longer contains the session ID of file transfers
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

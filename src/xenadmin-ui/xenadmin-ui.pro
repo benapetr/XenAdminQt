@@ -197,6 +197,8 @@ SOURCES += \
     commands/host/disconnectallhostscommand.cpp \
     commands/host/destroyhostcommand.cpp \
     commands/host/restarttoolstackcommand.cpp \
+    commands/host/backuphostcommand.cpp \
+    commands/host/restorehostfrombackupcommand.cpp \
     commands/host/hostreconnectascommand.cpp \
     commands/host/hostpasswordcommand.cpp \
     commands/host/changehostpasswordcommand.cpp \
@@ -554,6 +556,8 @@ HEADERS += \
     commands/host/disconnectallhostscommand.h \
     commands/host/destroyhostcommand.h \
     commands/host/restarttoolstackcommand.h \
+    commands/host/backuphostcommand.h \
+    commands/host/restorehostfrombackupcommand.h \
     commands/host/hostreconnectascommand.h \
     commands/host/hostpasswordcommand.h \
     commands/host/changehostpasswordcommand.h \

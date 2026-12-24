@@ -29,6 +29,8 @@ set(XENADMIN_SOURCES
     commands/host/removehostcommand.cpp
     commands/host/rescanpifscommand.cpp
     commands/host/restarttoolstackcommand.cpp
+    commands/host/backuphostcommand.cpp
+    commands/host/restorehostfrombackupcommand.cpp
     commands/host/shutdownhostcommand.cpp
     commands/network/destroybondcommand.cpp
     commands/network/networkpropertiescommand.cpp

@@ -56,6 +56,7 @@ set(XENLIB_SOURCES
     xen/actions/host/installservercertificateaction.cpp
     xen/actions/host/reboothostaction.cpp
     xen/actions/host/restarttoolstackaction.cpp
+    xen/actions/host/hostbackuprestoreaction.cpp
     xen/actions/host/runpluginaction.cpp
     xen/actions/nrpe/nrpehostconfiguration.cpp
     xen/actions/nrpe/nrpeactions.cpp

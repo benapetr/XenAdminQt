@@ -414,7 +414,7 @@ bool HttpClient::putFile(const QString& localFilePath,
     qint64 fileSize = file.size();
     QUrl url = buildUri(hostname, remotePath, queryParams);
 
-    qDebug() << "HTTP PUT:" << url.toString();
+    qDebug() << "HTTP PUT:" << url.toString(QUrl::RemoveQuery); // The query contains the session
     qDebug() << "File size:" << fileSize << "bytes";
 
     // Connect to server
@@ -488,7 +488,7 @@ bool HttpClient::getFile(const QString& hostname,
     this->isDiskFull_ = false;   // Reset per-call flag before each download
     QUrl url = buildUri(hostname, remotePath, queryParams);
 
-    qDebug() << "HTTP GET:" << url.toString();
+    qDebug() << "HTTP GET:" << url.toString(QUrl::RemoveQuery); // The query contains the session
 
     // Connect to server
     QSslSocket* socket = nullptr;

@@ -127,6 +127,8 @@
 #include "commands/host/connectallhostscommand.h"
 #include "commands/host/disconnectallhostscommand.h"
 #include "commands/host/restarttoolstackcommand.h"
+#include "commands/host/backuphostcommand.h"
+#include "commands/host/restorehostfrombackupcommand.h"
 #include "commands/host/hostreconnectascommand.h"
 #include "commands/host/reboothostcommand.h"
 #include "commands/host/shutdownhostcommand.h"
@@ -3121,8 +3123,8 @@ void MainWindow::updateToolbarsAndMenus()
     this->ui->rebootAction->setEnabled(canReboot);           // Use same variable as toolbar
     this->ui->shutDownAction->setEnabled(canShutdown);       // Use same variable as toolbar
     this->ui->powerOnHostAction->setEnabled(canPowerOnHost); // Use same variable as toolbar
-    this->ui->backupToolStripMenuItem->setEnabled(false);
-    this->ui->restoreFromBackupToolStripMenuItem->setEnabled(false);
+    this->ui->backupToolStripMenuItem->setEnabled(this->m_commands["BackupHost"]->CanRun());
+    this->ui->restoreFromBackupToolStripMenuItem->setEnabled(this->m_commands["RestoreHostFromBackup"]->CanRun());
     this->ui->menuCertificate->setEnabled(this->m_commands["Certificate"]->CanRun());
     this->ui->toolStripMenuItemInstallCertificate->setEnabled(this->m_commands["InstallCertificate"]->CanRun());
     this->ui->toolStripMenuItemResetCertificate->setEnabled(this->m_commands["ResetCertificate"]->CanRun());
@@ -3915,6 +3917,8 @@ void MainWindow::initializeCommands()
     this->m_commands["ConnectAllHosts"] = new ConnectAllHostsCommand(this, this);
     this->m_commands["DisconnectAllHosts"] = new DisconnectAllHostsCommand(this, this);
     this->m_commands["RestartToolstack"] = new RestartToolstackCommand(this, this);
+    this->m_commands["BackupHost"] = new BackupHostCommand(this, this);
+    this->m_commands["RestoreHostFromBackup"] = new RestoreHostFromBackupCommand(this, this);
     this->m_commands["HostReconnectAs"] = new HostReconnectAsCommand(this, this);
     this->m_commands["RebootHost"] = new RebootHostCommand(this, this);
     this->m_commands["ShutdownHost"] = new ShutdownHostCommand(this, this);
@@ -4055,6 +4059,8 @@ void MainWindow::connectMenuActions()
     connect(this->ui->connectAllToolStripMenuItem, &QAction::triggered, this, &MainWindow::onConnectAllHosts);
     connect(this->ui->disconnectAllToolStripMenuItem, &QAction::triggered, this, &MainWindow::onDisconnectAllHosts);
     connect(this->ui->restartToolstackAction, &QAction::triggered, this, &MainWindow::onRestartToolstack);
+    connect(this->ui->backupToolStripMenuItem, &QAction::triggered, this, [this]() { this->m_commands["BackupHost"]->Run(); });
+    connect(this->ui->restoreFromBackupToolStripMenuItem, &QAction::triggered, this, [this]() { this->m_commands["RestoreHostFromBackup"]->Run(); });
     connect(this->ui->reconnectAsToolStripMenuItem, &QAction::triggered, this, &MainWindow::onReconnectAs);
     connect(this->ui->toolStripMenuItemInstallCertificate, &QAction::triggered, this, &MainWindow::onInstallCertificate);
     connect(this->ui->toolStripMenuItemResetCertificate, &QAction::triggered, this, &MainWindow::onResetCertificate);
