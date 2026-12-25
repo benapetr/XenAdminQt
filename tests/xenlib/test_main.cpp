@@ -10,6 +10,7 @@
 #include "xenlib/utils/xlsxwriter.h"
 #include "xenlib/xen/host.h"
 #include "xenlib/xen/role.h"
+#include "xenlib/utils/vhdfile.h"
 #include "xenlib/utils/vncdes.h"
 #include "xenlib/alerts/alertmanager.h"
 #include "xenlib/xen/actions/wlb/wlbrecommendations.h"
@@ -36,6 +37,7 @@
 #include "xenlib/xen/actions/vdi/creatediskaction.h"
 #include "xenlib/xen/actions/vbd/vbdcreateandplugaction.h"
 #include "xenlib/xen/actions/vdi/migratevirtualdiskaction.h"
+#include "xenlib/xen/actions/vm/exportapplianceaction.h"
 #include "xenlib/xen/actions/vm/vmimportactionbase.h"
 #include "xenlib/xen/actions/vm/vmrebootaction.h"
 #include "xenlib/xen/actions/vm/vmshutdownaction.h"
@@ -140,6 +142,32 @@ protected:
 private:
     QString m_fileName;
 };
+
+// A dynamic VHD as xapi sends it: footer, header, table, blocks, footer
+QByteArray makeVhd(int blocks)
+{
+    const auto put = [](QByteArray& data, int offset, quint64 value, int bytes)
+    {
+        for (int i = 0; i < bytes; ++i)
+            data[offset + i] = char(value >> (8 * (bytes - 1 - i)));
+    };
+    const int blockSize = 2 * 1024 * 1024;
+    QByteArray footer(512, 0), header(1024, 0), table(512, char(0xff)), data;
+    footer.replace(0, 8, "conectix");
+    put(footer, 16, 512, 8);
+    put(footer, 48, quint64(blocks + 1) * blockSize, 8);
+    put(footer, 60, 3, 4);
+    header.replace(0, 8, "cxsparse");
+    put(header, 16, 2048, 8);
+    put(header, 28, quint64(blocks + 1), 4); // the last one is not in use
+    put(header, 32, blockSize, 4);
+    for (int i = 0; i < blocks; ++i)
+    {
+        put(table, i * 4, quint64(2560 + i * (512 + blockSize)) / 512, 4);
+        data += QByteArray(512, char(0xff)) + QByteArray(blockSize, char('a' + i));
+    }
+    return footer + header + QByteArray(512, 0) + table + data + footer;
+}
 
 class BlockingTestAction : public AsyncOperation
 {
@@ -3518,6 +3546,112 @@ private slots:
                                 [&timer]() { return timer.elapsed() > 2500; }));
         QCOMPARE(client.lastError(), QString("Operation cancelled by user"));
         QVERIFY2(progress < 100, qPrintable(QString::number(progress)));
+    }
+
+    void vhdCompleteness()
+    {
+        QTemporaryDir dir;
+        const QString name = dir.filePath("disk.vhd");
+        const auto complete = [&name](const QByteArray& data)
+        {
+            QFile file(name);
+            return file.open(QIODevice::WriteOnly) && file.write(data) == data.size() && file.flush() && VhdFile::IsComplete(name);
+        };
+        const QByteArray vhd = makeVhd(2);
+        QVERIFY(complete(vhd));
+        QVERIFY(complete(makeVhd(0)));
+        QVERIFY(!complete(QByteArray()));
+        QVERIFY(!complete(vhd.left(512))); // ends with the first copy of the footer
+        QVERIFY(!complete(vhd.left(2048)));
+        QVERIFY(!complete(vhd.left(vhd.size() - 512)));
+        QVERIFY(!complete(vhd.left(vhd.size() - 1)));
+        QVERIFY(!complete(QByteArray(vhd).remove(2560, 512))); // a piece is missing in the middle
+        QByteArray fixedFooter = vhd.right(512);
+        fixedFooter[63] = 2;
+        QVERIFY(complete(QByteArray(6 * 1024 * 1024, 0) + fixedFooter));
+        QVERIFY(!complete(QByteArray(5 * 1024 * 1024, 0) + fixedFooter));
+        QVERIFY(!VhdFile::IsComplete(dir.filePath("missing.vhd")));
+    }
+
+    void applianceExportNeedsTheWholeDisk_data()
+    {
+        QTest::addColumn<bool>("whole");
+        QTest::addColumn<QString>("status");
+        QTest::addColumn<QString>("error");
+        QTest::newRow("complete") << true << "success" << QString();
+        QTest::newRow("server-failed") << false << "failure" << QString("VDI_IO_ERROR");
+        QTest::newRow("server-failed-at-the-end") << true << "failure" << QString("VDI_IO_ERROR");
+        QTest::newRow("server-gone") << false << "gone" << QString("whole disk");
+    }
+
+    void applianceExportNeedsTheWholeDisk()
+    {
+        if (!QSslSocket::supportsSsl())
+            QSKIP("TLS backend unavailable");
+        QFETCH(bool, whole);
+        QFETCH(QString, status);
+        QFETCH(QString, error);
+        const QString cert = QFINDTESTDATA("transport-testdata/server-cert.pem");
+        const QString key = QFINDTESTDATA("transport-testdata/server-key.pem");
+        TransportTestServer api(cert, key, {TransportTestServer::Login});
+        api.setKeepAlive();
+        api.setHandler([status](const QString& method, const QJsonArray&, QJsonValue& answer)
+        {
+            if (method == "task.create")
+                answer = "OpaqueRef:task";
+            else if (method == "task.get_record" && status == "gone")
+                answer = QJsonObject{{"api_error", QJsonArray{"HANDLE_INVALID", "task", "OpaqueRef:task"}}};
+            else if (method == "task.get_record")
+                answer = QJsonObject{{"status", status}, {"progress", 1.0}, {"result", ""}, {"error_info", QJsonArray{"VDI_IO_ERROR", "Device I/O errors"}}};
+            else
+                return false;
+            return true;
+        });
+        const int port = api.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected() && connection.IsConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+        const auto noSession = qScopeGuard([&connection]() { connection.SetSession(nullptr); });
+        XenCache* cache = connection.GetCache();
+        cache->Update(XenObjectType::VM, "OpaqueRef:vm", QVariantMap{{"name_label", "web"}, {"uuid", "vm-uuid"}, {"VBDs", QStringList{"OpaqueRef:vbd"}}});
+        cache->Update(XenObjectType::VBD, "OpaqueRef:vbd", QVariantMap{{"VM", "OpaqueRef:vm"}, {"VDI", "OpaqueRef:vdi"}, {"type", "Disk"}, {"userdevice", "0"}});
+        cache->Update(XenObjectType::VDI, "OpaqueRef:vdi", QVariantMap{{"name_label", "Data"}, {"uuid", "vdi-uuid"}, {"virtual_size", 6 * 1024 * 1024}});
+
+        const QByteArray vhd = makeVhd(2);
+        UploadTestServer server(cert, key, {});
+        server.setDownload(whole ? vhd : vhd.left(vhd.size() / 2));
+        const int downloadPort = server.startListening();
+        QVERIFY(downloadPort > 0);
+        QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::HttpProxy, "127.0.0.1", quint16(downloadPort)));
+        const auto noProxy = qScopeGuard([]() { QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::NoProxy)); });
+
+        // An earlier export with the same name
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkdir("backup"));
+        const QString diskPath = dir.filePath("backup/vdi-uuid.vhd");
+        QFile earlier(diskPath);
+        QVERIFY(earlier.open(QIODevice::WriteOnly) && earlier.write("earlier") == 7);
+        earlier.close();
+
+        ExportApplianceAction action({cache->ResolveObject<VM>("OpaqueRef:vm")}, dir.path(), "backup", {}, false, false,
+                                     QString(), QString(), false, false, false);
+        action.RunSync(&session);
+        QCOMPARE(action.GetState(), error.isEmpty() ? AsyncOperation::Completed : AsyncOperation::Failed);
+        QCOMPARE(action.HasError(), !error.isEmpty());
+        QVERIFY2(action.GetErrorMessage().contains(error), qPrintable(action.GetErrorMessage()));
+        QVERIFY(earlier.open(QIODevice::ReadOnly));
+        QVERIFY(earlier.readAll() == (error.isEmpty() ? vhd : QByteArray("earlier")));
+        QCOMPARE(QFile::exists(dir.filePath("backup/backup.ovf")), error.isEmpty());
+        QCOMPARE(QDir(dir.filePath("backup")).entryList({"*.part", "*.tmp"}).size(), 0);
+        QStringList methods;
+        for (const QJsonObject& request : api.recordedRequests())
+            methods.append(request.value("method").toString());
+        QVERIFY(methods.contains("task.destroy"));
     }
 
     void uploadedDiskIsKeptIfTheTaskHasIt_data()

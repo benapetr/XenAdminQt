@@ -38,6 +38,7 @@
 #include "../../network.h"
 #include "../../../xencache.h"
 #include "../../../ovf/ovfwriter.h"
+#include "../../../utils/vhdfile.h"
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -523,6 +524,10 @@ bool ExportApplianceAction::downloadVhd(const QString& vdiUuid,
         this->setError(tr("Failed to create export task: %1").arg(QString::fromStdString(e.what())));
         return false;
     }
+    this->SetRelatedTaskRef(taskRef);
+
+    // Gets its name once it is complete, so that a failure doesn't cost the file of an earlier export
+    const QString partialPath = vhdPath + QStringLiteral(".part");
 
     QMap<QString, QString> params;
     params[QStringLiteral("task_id")]    = taskRef;
@@ -535,7 +540,7 @@ bool ExportApplianceAction::downloadVhd(const QString& vdiUuid,
         hostname,
         QStringLiteral("/export_raw_vdi"),
         params,
-        vhdPath,
+        partialPath,
         [&](qint64 bytes)
         {
             // Scale progress: VM range is 0–80%, this VBD sub-ranges within one VM's slice
@@ -555,7 +560,7 @@ bool ExportApplianceAction::downloadVhd(const QString& vdiUuid,
 
     if (!ok)
     {
-        QFile::remove(vhdPath);
+        this->destroyTask(); // Nobody else ends it if the server didn't get the request
         if (this->IsCancelled())
             return false;
         this->setError(tr("Failed to download VHD for disk %1: %2")
@@ -563,5 +568,25 @@ bool ExportApplianceAction::downloadVhd(const QString& vdiUuid,
         return false;
     }
 
-    return true;
+    // The download also ends normally if the server fails in the middle; only the task tells. If the server is
+    // gone the task can't be asked, so look at the file too.
+    QString failure;
+    try
+    {
+        this->pollToCompletion(taskRef, this->GetPercentComplete(), this->GetPercentComplete());
+        if (!VhdFile::IsComplete(partialPath))
+            failure = tr("the server did not send the whole disk");
+        else if ((QFile::exists(vhdPath) && !QFile::remove(vhdPath)) || !QFile::rename(partialPath, vhdPath))
+            failure = tr("the file '%1' could not be written").arg(vhdPath);
+    } catch (const std::exception& e)
+    {
+        failure = QString::fromUtf8(e.what());
+    }
+    if (failure.isEmpty())
+        return true;
+
+    QFile::remove(partialPath);
+    if (!this->IsCancelled())
+        this->setError(tr("Failed to download VHD for disk %1: %2").arg(diskLabel, failure));
+    return false;
 }

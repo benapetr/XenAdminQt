@@ -294,6 +294,9 @@ public:
         return this->m_ready.tryAcquire(1, 3000) ? this->m_port.loadAcquire() : 0;
     }
 
+    //! What a GET request gets, whatever the mode
+    void setDownload(const QByteArray& data) { this->m_download = data; }
+
     //! What came after the headers, one for each finished transfer
     QList<QByteArray> received() const
     {
@@ -351,7 +354,17 @@ private:
             return;
 
         qint64 length = 0;
-        for (const QByteArray& line : this->readHeaders(socket).split('\n'))
+        const QByteArray headers = this->readHeaders(socket);
+        if (headers.startsWith("GET "))
+        {
+            socket.write("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n" + this->m_download);
+            while ((socket.bytesToWrite() > 0 || socket.encryptedBytesToWrite() > 0) && socket.waitForBytesWritten(2000)) {}
+            socket.disconnectFromHost();
+            if (socket.state() != QAbstractSocket::UnconnectedState)
+                socket.waitForDisconnected(2000);
+            return;
+        }
+        for (const QByteArray& line : headers.split('\n'))
         {
             if (line.toLower().startsWith("content-length:"))
                 length = line.mid(line.indexOf(':') + 1).trimmed().toLongLong();
@@ -391,6 +404,7 @@ private:
     }
 
     QVector<Mode> m_modes;
+    QByteArray m_download;
     QSslCertificate m_certificate;
     QSslKey m_key;
     QSemaphore m_ready;

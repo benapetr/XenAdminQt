@@ -27,6 +27,7 @@ set(XENLIB_SOURCES
     utils/vncdes.cpp
     utils/filelogger.cpp
     utils/misc.cpp
+    utils/vhdfile.cpp
     utils/xlsxwriter.cpp
     xen/resourcereport.cpp
     vmhelpers.cpp

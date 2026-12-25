@@ -136,6 +136,9 @@ are omitted.
 - Moving a virtual disk to another storage no longer leaves the VM without the
   disk. The original is only deleted once the copy is attached everywhere, and
   an error says where that failed
+- An OVF or OVA export no longer reports success with an incomplete disk when the
+  server fails or the connection is lost, and a failed export leaves the disks of
+  an earlier one alone
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 
