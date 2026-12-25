@@ -145,7 +145,9 @@ QString VmImportActionBase::uploadDisk(const QString& srRef,
     this->pollToCompletion(taskRef, progressStart, progressEnd, false);
     this->SetRelatedTaskRef(QString()); // clear after upload completes
 
-    if (!uploadOk)
+    // The task decides, not the transfer. It ends with the disk as its result; polling alone would also
+    // end without an error if the connection was lost.
+    if (!uploadOk && this->GetResult() != vdiRef)
     {
         const QString uploadError = http.lastError();
         // Try to clean up the VDI on upload failure

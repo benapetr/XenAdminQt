@@ -31,10 +31,12 @@
 #include "xenlib/xen/network/connection.h"
 #include "xenlib/xen/network/connectionsmanager.h"
 #include "xenlib/xen/network/heartbeat.h"
+#include "xenlib/xen/network/httpclient.h"
 #include "xenlib/xen/actions/vdi/movevirtualdiskaction.h"
 #include "xenlib/xen/actions/vdi/creatediskaction.h"
 #include "xenlib/xen/actions/vbd/vbdcreateandplugaction.h"
 #include "xenlib/xen/actions/vdi/migratevirtualdiskaction.h"
+#include "xenlib/xen/actions/vm/vmimportactionbase.h"
 #include "xenlib/xen/actions/vm/vmrebootaction.h"
 #include "xenlib/xen/actions/vm/vmshutdownaction.h"
 #include "xenlib/xensearch/group.h"
@@ -77,6 +79,7 @@
 #include "xenlib/xen/sr.h"
 #include <QTemporaryDir>
 #include <cmath>
+#include <QNetworkProxy>
 #include <QTemporaryFile>
 #include <QScopeGuard>
 #include <QSemaphore>
@@ -123,6 +126,21 @@ private:
 };
 
 //! Runs until it is told to stop. The state is shared so that it outlives the action.
+// Uploads one disk, as the imports do
+class UploadTestAction : public VmImportActionBase
+{
+public:
+    UploadTestAction(XenConnection* connection, const QString& fileName)
+        : VmImportActionBase(connection, "Upload", QString()), m_fileName(fileName) {}
+    QString Disk;
+
+protected:
+    void run() override { this->Disk = this->uploadDisk("OpaqueRef:sr", "disk", this->m_fileName, 0, 0, 100); }
+
+private:
+    QString m_fileName;
+};
+
 class BlockingTestAction : public AsyncOperation
 {
 public:
@@ -3367,6 +3385,121 @@ private slots:
         QCOMPARE(all.Tables().at(1).Rows.size(), 2);
         ResourceReport stopped(&connection, source, true);
         QVERIFY(!stopped.Collect([](int percent) { return percent == 0; }));
+    }
+
+    void uploadReadsTheAnswerBeforeTheFileIsSent()
+    {
+        if (!QSslSocket::supportsSsl())
+            QSKIP("TLS backend unavailable");
+        QTemporaryFile file;
+        QVERIFY(file.open());
+        const QByteArray data = QByteArray("0123456789abcdef").repeated(1536 * 1024); // more than the buffers hold
+        QCOMPARE(file.write(data), qint64(data.size()));
+        file.close();
+
+        using Mode = UploadTestServer::Mode;
+        UploadTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"), QFINDTESTDATA("transport-testdata/server-key.pem"),
+                                {Mode::Accept, Mode::Refuse, Mode::Silent, Mode::BreakOff, Mode::Stall});
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+        QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::HttpProxy, "127.0.0.1", quint16(port)));
+        const auto noProxy = qScopeGuard([]() { QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::NoProxy)); });
+
+        HttpClient client;
+        QVERIFY2(client.putFile(file.fileName(), "127.0.0.1", "/host_restore", {{"task_id", "t"}}), qPrintable(client.lastError()));
+        QTRY_COMPARE_WITH_TIMEOUT(server.received().size(), 1, 5000);
+        QVERIFY(server.received().at(0) == data);
+
+        QVERIFY(!client.putFile(file.fileName(), "127.0.0.1", "/host_restore", {}));
+        QVERIFY2(client.lastError().startsWith("HTTP error 403"), qPrintable(client.lastError()));
+        QTRY_COMPARE_WITH_TIMEOUT(server.received().size(), 2, 5000);
+        QCOMPARE(server.received().at(1).size(), 0); // nothing is sent after a refusal
+
+        // A server that doesn't answer can be given up
+        QElapsedTimer timer;
+        timer.start();
+        QVERIFY(!client.putFile(file.fileName(), "127.0.0.1", "/host_restore", {}, nullptr, [&timer]() { return timer.elapsed() > 1500; }));
+        QCOMPARE(client.lastError(), QString("Operation cancelled by user"));
+        QVERIFY(timer.elapsed() < 10000);
+
+        QVERIFY(!client.putFile(file.fileName(), "127.0.0.1", "/host_restore", {}));
+        QVERIFY(!client.lastError().isEmpty());
+
+        // Data that the server doesn't take is not counted as sent
+        int progress = 0;
+        timer.restart();
+        QVERIFY(!client.putFile(file.fileName(), "127.0.0.1", "/host_restore", {}, [&progress](int percent) { progress = percent; },
+                                [&timer]() { return timer.elapsed() > 2500; }));
+        QCOMPARE(client.lastError(), QString("Operation cancelled by user"));
+        QVERIFY2(progress < 100, qPrintable(QString::number(progress)));
+    }
+
+    void uploadedDiskIsKeptIfTheTaskHasIt_data()
+    {
+        QTest::addColumn<int>("mode");
+        QTest::addColumn<QString>("result");
+        QTest::addColumn<bool>("kept");
+        const QString disk = "<value>OpaqueRef:disk</value>";
+        QTest::newRow("sent") << int(UploadTestServer::Accept) << disk << true;
+        QTest::newRow("broken-off-but-complete") << int(UploadTestServer::BreakOff) << disk << true;
+        QTest::newRow("broken-off") << int(UploadTestServer::BreakOff) << QString() << false;
+    }
+
+    void uploadedDiskIsKeptIfTheTaskHasIt()
+    {
+        if (!QSslSocket::supportsSsl())
+            QSKIP("TLS backend unavailable");
+        QFETCH(int, mode);
+        QFETCH(QString, result);
+        QFETCH(bool, kept);
+        QTemporaryFile file;
+        QVERIFY(file.open());
+        file.write(QByteArray(24 * 1024 * 1024, 'x'));
+        file.close();
+
+        const QString cert = QFINDTESTDATA("transport-testdata/server-cert.pem");
+        const QString key = QFINDTESTDATA("transport-testdata/server-key.pem");
+        TransportTestServer api(cert, key, {TransportTestServer::Login});
+        api.setKeepAlive();
+        api.setHandler([result](const QString& method, const QJsonArray&, QJsonValue& answer)
+        {
+            if (method == "VDI.create")
+                answer = "OpaqueRef:disk";
+            else if (method == "task.create")
+                answer = "OpaqueRef:task";
+            else if (method == "task.get_record")
+                answer = QJsonObject{{"status", "success"}, {"progress", 1.0}, {"result", result}, {"error_info", QJsonArray()}};
+            else
+                return false;
+            return true;
+        });
+        const int port = api.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected() && connection.IsConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+        const auto noSession = qScopeGuard([&connection]() { connection.SetSession(nullptr); });
+
+        UploadTestServer server(cert, key, {UploadTestServer::Mode(mode)});
+        const int uploadPort = server.startListening();
+        QVERIFY(uploadPort > 0);
+        QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::HttpProxy, "127.0.0.1", quint16(uploadPort)));
+        const auto noProxy = qScopeGuard([]() { QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::NoProxy)); });
+
+        UploadTestAction action(&connection, file.fileName());
+        action.RunAsync();
+        QTRY_VERIFY_WITH_TIMEOUT(action.GetState() > AsyncOperation::Running, 15000);
+        QThreadPool::globalInstance()->waitForDone(5000);
+        QCOMPARE(action.GetState(), kept ? AsyncOperation::Completed : AsyncOperation::Failed);
+        QCOMPARE(action.Disk, kept ? QString("OpaqueRef:disk") : QString());
+        int destroyed = 0;
+        for (const QJsonObject& request : api.recordedRequests())
+            destroyed += request.value("method").toString() == "VDI.destroy";
+        QCOMPARE(destroyed, kept ? 0 : 1);
     }
 
     void workbookContainsTextAndNumbers()

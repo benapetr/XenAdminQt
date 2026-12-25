@@ -127,6 +127,12 @@ are omitted.
   from the Server menu. A backup only gets its name once the server says that it
   is complete
 - The debug log no longer contains the session ID of file transfers
+- Uploads to the server are no longer reported as failed after they succeeded.
+  This happened when the server confirmed the request before the whole file was
+  sent, which it always does: restoring a server showed an error, and importing
+  a disk image or OVF package deleted the disk it had just uploaded
+- Uploads through an HTTP proxy no longer break off when the server pauses, or
+  end early when the connection is slow
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

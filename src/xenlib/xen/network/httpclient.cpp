@@ -141,29 +141,69 @@ bool HttpClient::sendHttpHeaders(QSslSocket* socket, const QStringList& headers)
     return true;
 }
 
-bool HttpClient::readHttpResponse(QSslSocket* socket)
+void HttpClient::waitForActivity(QSslSocket* socket)
 {
-    // Wait for response
-    if (!socket->waitForReadyRead(HTTP_TIMEOUT_MS))
+    // Not with the socket's waitFor... functions: behind an HTTP proxy they close the connection when the time is up
+    QEventLoop loop;
+    QObject::connect(socket, &QSslSocket::readyRead, &loop, &QEventLoop::quit);
+    for (const QTcpSocket* inner : socket->findChildren<QTcpSocket*>())
+        QObject::connect(inner, &QTcpSocket::bytesWritten, &loop, &QEventLoop::quit);
+    QObject::connect(socket, &QSslSocket::stateChanged, &loop, &QEventLoop::quit);
+    QTimer::singleShot(WAIT_SLICE_MS, &loop, &QEventLoop::quit);
+    loop.exec();
+}
+
+bool HttpClient::readResponseLine(QSslSocket* socket, QByteArray& line, const CancelCallback& cancelCallback)
+{
+    QElapsedTimer timer;
+    timer.start();
+    while (!socket->canReadLine())
     {
-        this->lastError_ = "Timeout waiting for HTTP response";
-        return false;
+        if (cancelCallback && cancelCallback())
+        {
+            this->lastError_ = "Operation cancelled by user";
+            return false;
+        }
+
+        if (socket->state() != QAbstractSocket::ConnectedState)
+        {
+            this->lastError_ = QString("Connection closed while waiting for HTTP response: %1").arg(socket->errorString());
+            return false;
+        }
+
+        if (timer.elapsed() >= HTTP_TIMEOUT_MS)
+        {
+            this->lastError_ = "Timeout waiting for HTTP response";
+            return false;
+        }
+
+        waitForActivity(socket);
     }
 
+    line = socket->readLine();
+    return true;
+}
+
+bool HttpClient::readHttpResponse(QSslSocket* socket, const CancelCallback& cancelCallback)
+{
     // Read status line
-    QByteArray statusLine = socket->readLine();
+    QByteArray statusLine;
+    if (!this->readResponseLine(socket, statusLine, cancelCallback))
+        return false;
     QString statusStr = QString::fromLatin1(statusLine).trimmed();
     
     qDebug() << "HTTP response:" << statusStr;
     
     // Read headers
-    while (socket->canReadLine() || socket->waitForReadyRead(5000))
+    QByteArray line;
+    do
     {
-        QByteArray line = socket->readLine();
-        if (line.trimmed().isEmpty())
-            break;
-        qDebug() << "  Header:" << QString::fromLatin1(line).trimmed();
-    }
+        if (!this->readResponseLine(socket, line, cancelCallback))
+            return false;
+        line = line.trimmed();
+        if (!line.isEmpty())
+            qDebug() << "  Header:" << QString::fromLatin1(line);
+    } while (!line.isEmpty());
 
     // Parse status code
     QStringList parts = statusStr.split(' ');
@@ -183,15 +223,25 @@ bool HttpClient::readHttpResponse(QSslSocket* socket)
     return true;
 }
 
-bool HttpClient::waitForWriteBuffer(QAbstractSocket* socket,
+qint64 HttpClient::unsentBytes(QSslSocket* socket)
+{
+    // bytesToWrite() leaves out what is encrypted already, but still has to be sent. That is in a socket
+    // inside this one; an HTTP proxy adds another one with a buffer of its own.
+    qint64 bytes = socket->bytesToWrite();
+    for (const QTcpSocket* inner : socket->findChildren<QTcpSocket*>())
+        bytes += inner->bytesToWrite();
+    return bytes;
+}
+
+bool HttpClient::waitForWriteBuffer(QSslSocket* socket,
                                     qint64 targetBytes,
                                     CancelCallback cancelCallback)
 {
     QElapsedTimer stalledTimer;
     stalledTimer.start();
-    qint64 previousBytesToWrite = socket->bytesToWrite();
+    qint64 previousBytesToWrite = unsentBytes(socket);
 
-    while (socket->bytesToWrite() > targetBytes)
+    while (unsentBytes(socket) > targetBytes)
     {
         if (cancelCallback && cancelCallback())
         {
@@ -206,18 +256,9 @@ bool HttpClient::waitForWriteBuffer(QAbstractSocket* socket,
             return false;
         }
 
-        const bool wroteBytes = socket->waitForBytesWritten(WRITE_WAIT_SLICE_MS);
-        if (!wroteBytes &&
-            socket->error() != QAbstractSocket::UnknownSocketError &&
-            socket->error() != QAbstractSocket::SocketTimeoutError &&
-            socket->error() != QAbstractSocket::TemporaryError)
-        {
-            this->lastError_ = QString("Failed while sending data: %1")
-                                   .arg(socket->errorString());
-            return false;
-        }
+        waitForActivity(socket);
 
-        const qint64 bytesToWrite = socket->bytesToWrite();
+        const qint64 bytesToWrite = unsentBytes(socket);
         if (bytesToWrite < previousBytesToWrite)
         {
             previousBytesToWrite = bytesToWrite;
@@ -244,7 +285,7 @@ qint64 HttpClient::copyStream(QIODevice* source, QIODevice* dest,
     qint64 bytesTransferred = 0;
     QByteArray buffer(BUFFER_SIZE, Qt::Uninitialized);
     QDateTime lastUpdate = QDateTime::currentDateTime();
-    QAbstractSocket* destSocket = qobject_cast<QAbstractSocket*>(dest);
+    QSslSocket* destSocket = qobject_cast<QSslSocket*>(dest);
 
     auto reportProgress = [&]() {
         if (progressCallback && totalSize > 0)
@@ -302,7 +343,7 @@ qint64 HttpClient::copyStream(QIODevice* source, QIODevice* dest,
             bytesTransferred += bytesWritten;
 
             if (destSocket &&
-                destSocket->bytesToWrite() >= WRITE_HIGH_WATER_MARK &&
+                unsentBytes(destSocket) >= WRITE_HIGH_WATER_MARK &&
                 !this->waitForWriteBuffer(destSocket,
                                           WRITE_LOW_WATER_MARK,
                                           cancelCallback))
@@ -442,6 +483,16 @@ bool HttpClient::putFile(const QString& localFilePath,
         return false;
     }
 
+    // The server answers before it reads the file (C# HTTP.DoHttp also reads the answer first). Whether it
+    // could use the file is up to its task.
+    if (!this->readHttpResponse(socket, cancelCallback))
+    {
+        emit this->error(this->lastError_);
+        delete socket;
+        file.close();
+        return false;
+    }
+
     // Upload file content
     qint64 bytesTransferred = this->copyStream(&file, socket, fileSize,
                                                progressCallback, nullptr, cancelCallback);
@@ -463,19 +514,12 @@ bool HttpClient::putFile(const QString& localFilePath,
         return false;
     }
 
-    // Read response
-    bool success = this->readHttpResponse(socket);
-    
     socket->disconnectFromHost();
     if (socket->state() != QAbstractSocket::UnconnectedState)
         socket->waitForDisconnected(5000);
-    
+
     delete socket;
-
-    if (!success)
-        emit this->error(this->lastError_);
-
-    return success;
+    return true;
 }
 
 bool HttpClient::getFile(const QString& hostname,
@@ -513,7 +557,7 @@ bool HttpClient::getFile(const QString& hostname,
     }
 
     // Read response headers
-    if (!this->readHttpResponse(socket))
+    if (!this->readHttpResponse(socket, cancelCallback))
     {
         emit this->error(this->lastError_);
         delete socket;

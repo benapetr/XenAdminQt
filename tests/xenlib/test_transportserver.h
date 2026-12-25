@@ -254,4 +254,142 @@ private:
     QAtomicInt m_connections = 0;
 };
 
+// Takes file transfers like a real server: it answers before it reads the file. Transfers always go to
+// port 443, so this has to be set as the application's HTTP proxy. One transfer after the other.
+class UploadTestServer : public QThread
+{
+public:
+    enum Mode { Accept, Refuse, Silent, BreakOff, Stall };
+
+    UploadTestServer(const QString& certPath, const QString& keyPath, QVector<Mode> modes) : m_modes(std::move(modes))
+    {
+        qputenv("QT_SSL_USE_TEMPORARY_KEYCHAIN", "1");
+        QFile cert(certPath), key(keyPath);
+        if (cert.open(QIODevice::ReadOnly) && key.open(QIODevice::ReadOnly))
+        {
+            this->m_certificate = QSslCertificate(cert.readAll());
+            this->m_key = QSslKey(key.readAll(), QSsl::Rsa);
+        }
+    }
+
+    ~UploadTestServer() override
+    {
+        this->m_stop.storeRelease(1);
+        this->wait();
+    }
+
+    int startListening()
+    {
+        if (this->m_certificate.isNull() || this->m_key.isNull())
+            return 0;
+        this->start();
+        return this->m_ready.tryAcquire(1, 3000) ? this->m_port.loadAcquire() : 0;
+    }
+
+    //! What came after the headers, one for each finished transfer
+    QList<QByteArray> received() const
+    {
+        QMutexLocker locker(&this->m_mutex);
+        return this->m_received;
+    }
+
+protected:
+    void run() override
+    {
+        class Listener : public QTcpServer
+        {
+        public:
+            QList<qintptr> waiting;
+        protected:
+            void incomingConnection(qintptr descriptor) override { this->waiting.append(descriptor); }
+        } server;
+        if (server.listen(QHostAddress::LocalHost, 0))
+            this->m_port.storeRelease(server.serverPort());
+        this->m_ready.release();
+
+        int transfer = 0;
+        while (server.isListening() && !this->m_stop.loadAcquire())
+        {
+            server.waitForNewConnection(100);
+            while (!server.waiting.isEmpty())
+                this->serve(server.waiting.takeFirst(), this->m_modes.value(transfer++, Refuse));
+        }
+    }
+
+private:
+    QByteArray readHeaders(QSslSocket& socket)
+    {
+        QByteArray headers;
+        while (!headers.endsWith("\r\n\r\n") && !this->m_stop.loadAcquire() && socket.state() == QAbstractSocket::ConnectedState)
+        {
+            if (socket.bytesAvailable() > 0 || socket.waitForReadyRead(100))
+                headers += socket.read(1);
+        }
+        return headers;
+    }
+
+    void serve(qintptr descriptor, Mode mode)
+    {
+        QSslSocket socket;
+        socket.setLocalCertificate(this->m_certificate);
+        socket.setPrivateKey(this->m_key);
+        socket.setPeerVerifyMode(QSslSocket::VerifyNone);
+        if (!socket.setSocketDescriptor(descriptor) || !this->readHeaders(socket).startsWith("CONNECT "))
+            return;
+        socket.write("HTTP/1.1 200 OK\r\n\r\n");
+        socket.waitForBytesWritten(2000);
+        socket.startServerEncryption();
+        if (!socket.isEncrypted() && !socket.waitForEncrypted(5000))
+            return;
+
+        qint64 length = 0;
+        for (const QByteArray& line : this->readHeaders(socket).split('\n'))
+        {
+            if (line.toLower().startsWith("content-length:"))
+                length = line.mid(line.indexOf(':') + 1).trimmed().toLongLong();
+        }
+        if (mode == Refuse)
+            socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+        else if (mode != Silent)
+            socket.write("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n");
+        if (mode == BreakOff)
+            length = 1024;
+        socket.waitForBytesWritten(2000);
+        QThread::msleep(500); // so that the answer has arrived long before the file is sent
+
+        while (mode == Stall && !this->m_stop.loadAcquire())
+            QThread::msleep(50);
+
+        QByteArray data;
+        while (data.size() < length && !this->m_stop.loadAcquire() && socket.state() == QAbstractSocket::ConnectedState)
+        {
+            if (socket.bytesAvailable() > 0 || socket.waitForReadyRead(100))
+                data += socket.read(length - data.size());
+            if (mode == Refuse)
+                break;
+        }
+        {
+            QMutexLocker locker(&this->m_mutex);
+            this->m_received.append(data);
+        }
+        if (mode == BreakOff)
+        {
+            socket.abort();
+            return;
+        }
+        socket.disconnectFromHost();
+        if (socket.state() != QAbstractSocket::UnconnectedState)
+            socket.waitForDisconnected(2000);
+    }
+
+    QVector<Mode> m_modes;
+    QSslCertificate m_certificate;
+    QSslKey m_key;
+    QSemaphore m_ready;
+    mutable QMutex m_mutex;
+    QList<QByteArray> m_received;
+    QAtomicInt m_stop = 0;
+    QAtomicInt m_port = 0;
+};
+
 #endif

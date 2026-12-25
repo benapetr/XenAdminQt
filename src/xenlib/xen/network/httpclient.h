@@ -56,7 +56,7 @@ class XENLIB_EXPORT HttpClient : public QObject
         static const int HTTP_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes
         static const qint64 WRITE_HIGH_WATER_MARK = 1024 * 1024;
         static const qint64 WRITE_LOW_WATER_MARK = 256 * 1024;
-        static const int WRITE_WAIT_SLICE_MS = 250;
+        static const int WAIT_SLICE_MS = 250;
 
         explicit HttpClient(QObject* parent = nullptr);
         ~HttpClient();
@@ -69,7 +69,7 @@ class XENLIB_EXPORT HttpClient : public QObject
         * @param queryParams Query string parameters (task_id, session_id, etc.)
         * @param progressCallback Called with percent complete
         * @param cancelCallback Called to check if operation should be cancelled
-        * @return true on success
+        * @return true if the server accepted the request and got the whole file. The task tells whether it could use it.
         */
         bool putFile(const QString& localFilePath,
                      const QString& hostname,
@@ -117,8 +117,11 @@ class XENLIB_EXPORT HttpClient : public QObject
     private:
         bool connectToHost(const QUrl& url, QSslSocket*& socket);
         bool sendHttpHeaders(QSslSocket* socket, const QStringList& headers);
-        bool readHttpResponse(QSslSocket* socket);
-        bool waitForWriteBuffer(QAbstractSocket* socket, qint64 targetBytes, CancelCallback cancelCallback);
+        bool readResponseLine(QSslSocket* socket, QByteArray& line, const CancelCallback& cancelCallback);
+        bool readHttpResponse(QSslSocket* socket, const CancelCallback& cancelCallback);
+        static void waitForActivity(QSslSocket* socket);
+        static qint64 unsentBytes(QSslSocket* socket);
+        bool waitForWriteBuffer(QSslSocket* socket, qint64 targetBytes, CancelCallback cancelCallback);
         qint64 copyStream(QIODevice* source, QIODevice* dest,
                           qint64 totalSize,
                           ProgressCallback progressCallback,
