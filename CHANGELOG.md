@@ -133,6 +133,9 @@ are omitted.
   a disk image or OVF package deleted the disk it had just uploaded
 - Uploads through an HTTP proxy no longer break off when the server pauses, or
   end early when the connection is slow
+- Moving a virtual disk to another storage no longer leaves the VM without the
+  disk. The original is only deleted once the copy is attached everywhere, and
+  an error says where that failed
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

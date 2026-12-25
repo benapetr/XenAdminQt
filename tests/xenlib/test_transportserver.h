@@ -57,6 +57,7 @@ public:
     //! Answers requests by what they ask for. Returns false for those that get the next of the replies. Called on the
     //! server's threads. To be set before startListening().
     using Handler = std::function<bool(const QString& method, const QJsonArray& params, QJsonValue& result)>;
+    //! An object with only "api_error", a list, makes the call fail
     void setHandler(const Handler& handler) { this->m_handler = handler; }
 
     int startListening()
@@ -173,6 +174,13 @@ private:
             if (isHandled)
                 body = QJsonDocument(QJsonObject{{"jsonrpc", "2.0"}, {"id", request.value("id")},
                     {"result", handled}}).toJson(QJsonDocument::Compact);
+            if (isHandled && handled.toObject().contains("api_error"))
+            {
+                QJsonArray data = handled.toObject().value("api_error").toArray();
+                const QJsonValue message = data.takeAt(0);
+                body = QJsonDocument(QJsonObject{{"jsonrpc", "2.0"}, {"id", request.value("id")},
+                    {"error", QJsonObject{{"code", 1}, {"message", message}, {"data", data}}}}).toJson(QJsonDocument::Compact);
+            }
             if (reply == Malformed)
                 body = "not JSON";
             if (reply == Login)

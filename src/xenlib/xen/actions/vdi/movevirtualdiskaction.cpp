@@ -29,6 +29,7 @@
 #include "xen/network/connection.h"
 #include "xencache.h"
 #include "xen/vdi.h"
+#include "xen/vm.h"
 #include "xen/sr.h"
 #include "xen/xenapi/xenapi_VDI.h"
 #include "xen/xenapi/xenapi_VM.h"
@@ -78,7 +79,7 @@ void MoveVirtualDiskAction::run()
         // Get VDI information
         QVariantMap vdiRecord = XenAPI::VDI::get_record(session, this->m_vdiRef);
         QString vdiType = vdiRecord.value("type").toString();
-        QString vdiUuid = vdiRecord.value("uuid").toString();
+        const QString vdiName = this->getVDIName(); // Not known any more once the disk is deleted
         QVariantList vbdRefs = vdiRecord.value("VBDs").toList();
 
         this->SetPercentComplete(10);
@@ -129,98 +130,52 @@ void MoveVirtualDiskAction::run()
 
         this->SetPercentComplete(60);
 
-        // Step 3: Recreate all VBDs pointing to the new VDI
-        this->SetDescription(QString("Updating disk attachments..."));
-        QList<QVariantMap> newVbds;
-
+        // Step 3: Attach the new disk wherever the old one was. C# deletes the old disk first, but then a VM
+        // could end up without any.
+        this->SetDescription(tr("Updating disk attachments..."));
+        QStringList failures;
         for (const QVariant& vbdRefVar : vbdRefs)
         {
-            QString vbdRef = vbdRefVar.toString();
-            QVariantMap oldVbd = XenAPI::VBD::get_record(session, vbdRef);
-
-            if (oldVbd.isEmpty())
-            {
-                qWarning() << "Could not resolve VBD:" << vbdRef;
-                continue;
-            }
-
-            // Create new VBD record pointing to new VDI
-            QVariantMap newVbd;
-            newVbd["userdevice"] = oldVbd.value("userdevice");
-            newVbd["bootable"] = oldVbd.value("bootable");
-            newVbd["mode"] = oldVbd.value("mode");
-            newVbd["type"] = oldVbd.value("type");
-            newVbd["unpluggable"] = oldVbd.value("unpluggable");
-            newVbd["other_config"] = oldVbd.value("other_config");
-            newVbd["VDI"] = newVdiRef;
-            newVbd["VM"] = oldVbd.value("VM");
-
-            // Check if owner flag is set
-            QVariantMap otherConfig = oldVbd.value("other_config").toMap();
-            if (otherConfig.value("owner", false).toBool())
-            {
-                QVariantMap newOtherConfig = newVbd.value("other_config").toMap();
-                newOtherConfig["owner"] = true;
-                newVbd["other_config"] = newOtherConfig;
-            }
-
-            newVbds.append(newVbd);
-
-            // Unplug and destroy old VBD
+            const QString vbdRef = vbdRefVar.toString();
+            QString vmRef;
             try
             {
-                bool currentlyAttached = oldVbd.value("currently_attached", false).toBool();
-                QVariantList allowedOps = oldVbd.value("allowed_operations").toList();
-                bool canUnplug = false;
+                const QVariantMap oldVbd = XenAPI::VBD::get_record(session, vbdRef);
+                vmRef = oldVbd.value("VM").toString();
 
-                for (const QVariant& op : allowedOps)
-                {
-                    if (op.toString() == "unplug")
-                    {
-                        canUnplug = true;
-                        break;
-                    }
-                }
+                // The server refuses a record without the last three
+                QVariantMap newVbd;
+                for (const char* field : {"VM", "userdevice", "bootable", "mode", "type", "unpluggable", "other_config",
+                                          "empty", "qos_algorithm_type", "qos_algorithm_params"})
+                    newVbd[field] = oldVbd.value(field);
+                newVbd["VDI"] = newVdiRef;
 
-                if (currentlyAttached && canUnplug)
-                {
+                if (oldVbd.value("currently_attached").toBool())
                     XenAPI::VBD::unplug(session, vbdRef);
-                }
+                XenAPI::VBD::destroy(session, vbdRef); // A VM can't have two disks with the same device number
+                XenAPI::VBD::create(session, newVbd);
             } catch (const std::exception& e)
             {
-                qWarning() << "Failed to unplug VBD" << vbdRef << ":" << e.what();
+                qWarning() << "Failed to move VBD" << vbdRef << ":" << e.what();
+                failures.append(tr("%1: %2").arg(this->getVMName(vmRef), QString::fromUtf8(e.what())));
             }
+        }
 
-            // Always destroy the old VBD if it's not attached
-            bool currentlyAttached = oldVbd.value("currently_attached", false).toBool();
-            if (!currentlyAttached)
-            {
-                XenAPI::VBD::destroy(session, vbdRef);
-            }
+        if (!failures.isEmpty())
+        {
+            throw std::runtime_error(tr("'%1' was copied to '%2', but the copy could not be attached to every VM. "
+                                        "The original disk was not deleted.\n%3")
+                                         .arg(vdiName, this->getSRName(this->m_srRef), failures.join('\n')).toStdString());
         }
 
         this->SetPercentComplete(80);
 
         // Step 4: Destroy original VDI
-        this->SetDescription(QString("Removing old disk..."));
+        this->SetDescription(tr("Removing old disk..."));
         XenAPI::VDI::destroy(session, this->m_vdiRef);
         qDebug() << "Original VDI destroyed:" << this->m_vdiRef;
 
-        // Step 5: Create new VBDs
-        this->SetDescription(QString("Creating new disk attachments..."));
-        for (const QVariantMap& newVbd : newVbds)
-        {
-            QString createdVbdRef = XenAPI::VBD::create(session, newVbd);
-            if (createdVbdRef.isEmpty())
-            {
-                qWarning() << "Failed to create VBD";
-            } else
-            {
-                qDebug() << "Created new VBD:" << createdVbdRef;
-            }
-        }
-
-        this->SetDescription(QString("'%1' moved successfully").arg(this->getVDIName()));
+        this->SetDescription(QString("'%1' moved successfully").arg(vdiName));
         this->SetPercentComplete(100);
 
         qDebug() << "VDI moved successfully";
@@ -239,6 +194,15 @@ QString MoveVirtualDiskAction::getVDIName() const
         ? connection->GetCache()->ResolveObject<::VDI>(this->m_vdiRef)
         : QSharedPointer<::VDI>();
     return vdi && !vdi->GetName().isEmpty() ? vdi->GetName() : this->m_vdiRef;
+}
+
+QString MoveVirtualDiskAction::getVMName(const QString& vmRef) const
+{
+    XenConnection* connection = this->GetConnection();
+    const auto vm = connection && connection->GetCache()
+        ? connection->GetCache()->ResolveObject<::VM>(vmRef)
+        : QSharedPointer<::VM>();
+    return vm && !vm->GetName().isEmpty() ? vm->GetName() : tr("Unknown VM");
 }
 
 QString MoveVirtualDiskAction::getSRName(const QString& srRef) const

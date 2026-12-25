@@ -3017,6 +3017,92 @@ private slots:
         QVERIFY(move.GetApiMethodsToRoleCheck().contains("vm.set_suspend_VDI"));
     }
 
+    void movedDiskReplacesTheOriginal_data()
+    {
+        QTest::addColumn<QString>("refusedVm");
+        QTest::newRow("moved") << QString();
+        QTest::newRow("one-vm-refused") << QString("OpaqueRef:vm1");
+    }
+
+    void movedDiskReplacesTheOriginal()
+    {
+        if (!QSslSocket::supportsSsl())
+            QSKIP("TLS backend unavailable");
+        QFETCH(QString, refusedVm);
+        TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"),
+                                   QFINDTESTDATA("transport-testdata/server-key.pem"), {TransportTestServer::Login});
+        server.setKeepAlive();
+        server.setHandler([refusedVm](const QString& method, const QJsonArray& params, QJsonValue& answer)
+        {
+            const QString ref = params.at(1).toString();
+            if (method == "VDI.get_record")
+                answer = QJsonObject{{"type", "user"}, {"VBDs", QJsonArray{"OpaqueRef:vbd1", "OpaqueRef:vbd2"}}};
+            else if (method == "Async.VDI.copy")
+                answer = "OpaqueRef:task";
+            else if (method == "task.get_record")
+                answer = QJsonObject{{"status", "success"}, {"progress", 1.0}, {"result", "<value>OpaqueRef:copy</value>"}};
+            else if (method == "VBD.get_record")
+                answer = QJsonObject{{"VM", ref == "OpaqueRef:vbd1" ? "OpaqueRef:vm1" : "OpaqueRef:vm2"}, {"VDI", "OpaqueRef:disk"},
+                                     {"userdevice", "3"}, {"bootable", true}, {"mode", "RW"}, {"type", "Disk"}, {"unpluggable", true},
+                                     {"empty", false}, {"other_config", QJsonObject{{"owner", "true"}}}, {"currently_attached", false},
+                                     {"qos_algorithm_type", "ionice"}, {"qos_algorithm_params", QJsonObject{{"class", "7"}}}};
+            else if (method == "VBD.create" && params.at(1).toObject().value("VM").toString() == refusedVm)
+                answer = QJsonObject{{"api_error", QJsonArray{"DEVICE_ALREADY_EXISTS", "3"}}};
+            else if (method == "VBD.create")
+                answer = "OpaqueRef:new-vbd";
+            else
+                return false;
+            return true;
+        });
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected() && connection.IsConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+        const auto noSession = qScopeGuard([&connection]() { connection.SetSession(nullptr); });
+        XenCache* cache = connection.GetCache();
+        cache->Update(XenObjectType::VDI, "OpaqueRef:disk", QVariantMap{{"name_label", "Data"}});
+        cache->Update(XenObjectType::SR, "OpaqueRef:sr", QVariantMap{{"name_label", "New storage"}});
+        cache->Update(XenObjectType::VM, "OpaqueRef:vm1", QVariantMap{{"name_label", "web"}});
+
+        MoveVirtualDiskAction action(&connection, "OpaqueRef:disk", "OpaqueRef:sr");
+        action.RunSync(&session);
+
+        QStringList steps;
+        for (const QJsonObject& request : server.recordedRequests())
+        {
+            const QString method = request.value("method").toString();
+            const QJsonArray params = request.value("params").toArray();
+            if (method == "VBD.create")
+            {
+                const QJsonObject vbd = params.at(1).toObject();
+                steps.append("create " + vbd.value("VM").toString());
+                QCOMPARE(vbd.value("VDI").toString(), QString("OpaqueRef:copy"));
+                QCOMPARE(vbd.value("userdevice").toString(), QString("3"));
+                QCOMPARE(vbd.value("empty"), QJsonValue(false));
+                QCOMPARE(vbd.value("qos_algorithm_type"), QJsonValue("ionice"));
+                QCOMPARE(vbd.value("qos_algorithm_params"), QJsonValue(QJsonObject{{"class", "7"}}));
+                QCOMPARE(vbd.value("other_config"), QJsonValue(QJsonObject{{"owner", "true"}}));
+            } else if (method == "VBD.destroy" || method == "VDI.destroy")
+                steps.append("destroy " + params.at(1).toString());
+        }
+        QStringList expected{"destroy OpaqueRef:vbd1", "create OpaqueRef:vm1", "destroy OpaqueRef:vbd2", "create OpaqueRef:vm2"};
+        if (refusedVm.isEmpty())
+            expected.append("destroy OpaqueRef:disk"); // Only after the copy is in use
+        QCOMPARE(steps, expected);
+        QCOMPARE(action.HasError(), !refusedVm.isEmpty());
+        if (!refusedVm.isEmpty())
+        {
+            for (const char* text : {"'Data'", "'New storage'", "not deleted", "web: "})
+                QVERIFY2(action.GetErrorMessage().contains(text), qPrintable(action.GetErrorMessage()));
+        } else
+            QVERIFY(action.GetDescription().contains("'Data'"));
+    }
+
     void diskActionMetadataFallsBackToReferences()
     {
         MoveVirtualDiskAction move(nullptr, "missing-vdi", "missing-sr");

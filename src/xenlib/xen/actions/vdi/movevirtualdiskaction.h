@@ -44,8 +44,8 @@ class XenConnection;
  * Steps:
  * 1. Copy VDI to target SR (VDI.async_copy)
  * 2. Update suspend_VDI reference if this is a suspend VDI
- * 3. Recreate all VBDs pointing to the new VDI
- * 4. Destroy original VDI
+ * 3. Replace all VBDs with ones pointing to the new VDI
+ * 4. Destroy original VDI, unless one of the VBDs couldn't be replaced
  *
  * C# reference: XenModel/Actions/VDI/MoveVirtualDiskAction.cs
  */
@@ -72,6 +72,7 @@ class MoveVirtualDiskAction : public AsyncOperation
         QString m_srRef;
 
         QString getVDIName() const;
+        QString getVMName(const QString& vmRef) const;
         QString getSRName(const QString& srRef) const;
 };
 
