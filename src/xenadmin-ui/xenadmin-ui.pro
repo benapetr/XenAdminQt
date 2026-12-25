@@ -345,6 +345,7 @@ SOURCES += \
     network/httpconnect.cpp \
     network/xenconnectionui.cpp \
     ConsoleView/ConsoleKeyHandler.cpp \
+    ConsoleView/sshcommand.cpp \
     ConsoleView/VNCGraphicsClient.cpp \
     ConsoleView/RdpClient.cpp \
     ConsoleView/XSVNCScreen.cpp \
@@ -704,6 +705,7 @@ HEADERS += \
     navigation/navigationhistory.h \
     ConsoleView/IRemoteConsole.h \
     ConsoleView/ConsoleKeyHandler.h \
+    ConsoleView/sshcommand.h \
     ConsoleView/VNCGraphicsClient.h \
     ConsoleView/RdpClient.h \
     ConsoleView/XSVNCScreen.h \

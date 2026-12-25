@@ -130,6 +130,7 @@ set(XENADMIN_SOURCES
     commands/vm/vmrecoverymodecommand.cpp
     connectionprofile.cpp
     ConsoleView/ConsoleKeyHandler.cpp
+    ConsoleView/sshcommand.cpp
     ConsoleView/ConsolePanel.cpp
     ConsoleView/ConsolePanel.ui
     ConsoleView/RdpClient.cpp

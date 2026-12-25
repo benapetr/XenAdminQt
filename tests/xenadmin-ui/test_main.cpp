@@ -1,4 +1,5 @@
 #include <QtTest>
+#include "xenadmin-ui/ConsoleView/sshcommand.h"
 #include "xenlib/xencache.h"
 #include "xenlib/xen/vm.h"
 #include "xenlib/xen/network/connection.h"
@@ -1305,6 +1306,21 @@ private slots:
         title.SetTitle("vm", QIcon(), &connection);
         title.Clear();
         QVERIFY(loggedIn->isHidden());
+    }
+
+    void sshCommandOnlyTakesAddresses()
+    {
+        QCOMPARE(SshCommand::PickAddress({"fe80::1", "2001:db8::5", "10.0.0.5", "10.0.0.6"}), QString("10.0.0.5"));
+        QCOMPARE(SshCommand::PickAddress({"", "0.0.0.0", "::", "2001:db8::5", "2001:db8::6"}), QString("2001:db8::5"));
+        QCOMPARE(SshCommand::PickAddress({"x;touch /tmp/x", "10.0.0.5"}), QString("10.0.0.5"));
+        for (const char* text : {"", "0.0.0.0", "x;touch /tmp/x", "10.0.0.5;touch /tmp/x", "$(touch /tmp/x)", "-oProxyCommand=x", "host.example"})
+            QCOMPARE(SshCommand::PickAddress({text}), QString());
+        QCOMPARE(SshCommand::PickAddress({"fe80::1%;touch /tmp/x"}), QString("fe80::1")); // any text is a valid scope
+
+        // Never one argument that a terminal could give to a shell
+        for (const char* terminal : {"x-terminal-emulator", "gnome-terminal", "konsole", "xfce4-terminal", "xterm"})
+            QCOMPARE(SshCommand::TerminalArguments(terminal, "root@10.0.0.5").mid(1), QStringList({"ssh", "root@10.0.0.5"}));
+        QVERIFY(SshCommand::TerminalArguments("other", "root@10.0.0.5").isEmpty());
     }
 };
 

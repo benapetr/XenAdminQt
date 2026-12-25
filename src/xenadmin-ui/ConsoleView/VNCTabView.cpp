@@ -29,6 +29,7 @@
 #include "ui_VNCTabView.h"
 #include "XSVNCScreen.h"
 #include "FullScreenForm.h"
+#include "sshcommand.h"
 #include "../widgets/isodropdownbox.h"
 #include "xenlib/xen/host.h"
 #include "xenlib/xen/vm.h"
@@ -63,7 +64,6 @@
 #include <QSettings>
 #include <QProcess>
 #include <QStandardPaths>
-#include <QRegularExpression>
 #include <QtCore/QTimer>
 
 // Forward declare VNCView (will be implemented later)
@@ -937,21 +937,13 @@ void VNCTabView::onSSHButtonClicked()
 
 #ifdef Q_OS_LINUX
         // For Linux terminals, we need to wrap the SSH command
-        // e.g., gnome-terminal -- ssh user@host
-        if (sshClientPath == "gnome-terminal" || sshClientPath == "xfce4-terminal")
-        {
-            arguments << "--" << "ssh" << QString("%1@%2").arg(username, ipAddress);
-        } else if (sshClientPath == "konsole")
-        {
-            arguments << "-e" << "ssh" << QString("%1@%2").arg(username, ipAddress);
-        } else if (sshClientPath == "x-terminal-emulator" || sshClientPath == "xterm")
-        {
-            arguments << "-e" << QString("ssh %1@%2").arg(username, ipAddress);
-        } else
+        const QString target = QString("%1@%2").arg(username, ipAddress);
+        arguments = SshCommand::TerminalArguments(sshClientPath, target);
+        if (arguments.isEmpty())
         {
             // Direct SSH command (might not work without terminal)
             sshClientPath = "ssh";
-            arguments << QString("%1@%2").arg(username, ipAddress);
+            arguments << target;
         }
 #else
         // Windows/Mac: direct SSH
@@ -2428,26 +2420,10 @@ QString VNCTabView::getVMIPAddressForSSH() const
             QVariantMap networks = metrics->GetNetworks();
             for (auto it = networks.begin(); it != networks.end(); ++it)
             {
-                QString value = it.value().toString();
-                if (!value.isEmpty() && value != "0.0.0.0")
-                {
-                    ipAddresses.append(value);
-                }
+                ipAddresses.append(it.value().toString());
             }
         }
     }
 
-    if (this->m_vm->IsControlDomain() && ipAddresses.isEmpty())
-        return QString();
-
-    QRegularExpression ipv4Regex("^\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}$");
-    for (const QString& ip : ipAddresses)
-    {
-        if (ipv4Regex.match(ip).hasMatch())
-        {
-            return ip;
-        }
-    }
-
-    return ipAddresses.isEmpty() ? QString() : ipAddresses.first();
+    return SshCommand::PickAddress(ipAddresses);
 }
