@@ -563,6 +563,9 @@ void NewSRWizard::collectConfiguration()
     if (this->m_forceReattach && this->m_srToReattach)
     {
         this->m_selectedSRUuid = this->m_srToReattach ? this->m_srToReattach->GetUUID() : QString();
+    } else if (this->m_selectedSRType == SRType::iSCSI)
+    {
+        // Keep the SR that evaluateIscsiProbeDecision() found and the user chose to reattach
     } else if (this->ui->reattachExistingSRRadio->isChecked() && this->ui->existingSRsList->currentItem())
     {
         this->m_selectedSRUuid = this->ui->existingSRsList->currentItem()->data(Qt::UserRole).toString();
@@ -1987,6 +1990,17 @@ bool NewSRWizard::evaluateIscsiProbeDecision()
         return false;
     }
 
+    // An SR that is reattached keeps its type (C# ExamineIscsiProbeResults), a new one gets the type that was asked for
+    const auto selectFoundType = [this, &usedSrType]()
+    {
+        QSignalBlocker blockStd(this->m_standardProvisioningRadio);
+        QSignalBlocker blockGfs2(this->m_gfs2ProvisioningRadio);
+        if (usedSrType == "gfs2")
+            this->m_gfs2ProvisioningRadio->setChecked(true);
+        else
+            this->m_standardProvisioningRadio->setChecked(true);
+    };
+
     if (this->m_forceReattach && this->m_srToReattach)
     {
         const QString expectedUuid = this->m_srToReattach->GetUUID();
@@ -1996,6 +2010,7 @@ bool NewSRWizard::evaluateIscsiProbeDecision()
             {
                 this->m_selectedSRUuid = expectedUuid;
                 this->m_iscsiProbeSelectedConfig = normalizeProbeConfig(match.value("configuration").toMap());
+                selectFoundType();
                 this->m_hasEvaluatedProbeDecisions = true;
                 return true;
             }
@@ -2065,21 +2080,11 @@ bool NewSRWizard::evaluateIscsiProbeDecision()
     {
         this->m_selectedSRUuid = existingUuid;
         this->m_iscsiProbeSelectedConfig = existingConfig;
+        selectFoundType();
     } else
     {
         this->m_selectedSRUuid.clear();
         this->m_iscsiProbeSelectedConfig.clear();
-    }
-
-    // Keep selected backend aligned with probe result (C# probe can flip between gfs2/lvmoiscsi).
-    if (this->m_gfs2ProvisioningRadio && this->m_standardProvisioningRadio)
-    {
-        QSignalBlocker blockStd(this->m_standardProvisioningRadio);
-        QSignalBlocker blockGfs2(this->m_gfs2ProvisioningRadio);
-        if (usedSrType == "gfs2")
-            this->m_gfs2ProvisioningRadio->setChecked(true);
-        else
-            this->m_standardProvisioningRadio->setChecked(true);
     }
 
     this->m_hasEvaluatedProbeDecisions = true;
@@ -2307,7 +2312,16 @@ QList<NewSRWizard::PlannedAction> NewSRWizard::buildPlannedActions(const QShared
         return plans;
     }
 
-    if (!this->m_selectedSRUuid.isEmpty())
+    if (this->m_selectedSRType == SRType::iSCSI)
+    {
+        // Creating an SR erases the LUN, so never do that without the user's answer to what is on it
+        if (!this->m_hasEvaluatedProbeDecisions)
+        {
+            error = tr("The LUN has to be checked for an existing storage repository first. Go back to the previous page and try again.");
+            return plans;
+        }
+        appendPlan(this->m_selectedSRUuid, this->getProbeConfig(defaultDeviceConfig, defaultType), defaultSmConfig);
+    } else if (!this->m_selectedSRUuid.isEmpty())
     {
         appendPlan(this->m_selectedSRUuid, defaultDeviceConfig, defaultSmConfig);
     } else
@@ -2649,16 +2663,9 @@ QVariantMap NewSRWizard::getDeviceConfig() const
             break;
         }
         case SRType::iSCSI:
-            if (!this->m_iscsiProbeSelectedConfig.isEmpty() && !this->m_selectedSRUuid.isEmpty())
-            {
-                config = normalizeProbeConfig(this->m_iscsiProbeSelectedConfig);
-                if (this->m_iscsiUseChap)
-                {
-                    config["chapuser"] = this->m_iscsiChapUsername;
-                    config["chappassword"] = this->m_iscsiChapPassword;
-                }
-                break;
-            }
+            // What the probe found, if anything, and over it what the user selected (C# LVMoISCSI.GetDeviceConfig)
+            if (!this->m_selectedSRUuid.isEmpty())
+                config = this->m_iscsiProbeSelectedConfig;
             config["target"] = this->m_iscsiTarget;
             config["targetIQN"] = this->m_iscsiTargetIQN;
             if (this->m_iscsiTarget.contains(":"))

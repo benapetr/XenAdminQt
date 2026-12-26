@@ -151,6 +151,8 @@ are omitted.
   LUNs of different types selected together keep their own type
 - The new storage wizard no longer offers to format a LUN if it couldn't find out
   what is on it, because the second check of the LUN failed or was cancelled
+- Choosing to reattach the SR found on an iSCSI LUN no longer creates a new SR,
+  which would have erased the LUN
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 
