@@ -74,7 +74,7 @@ IAcceptGroups* TreeNodeGroupAcceptor::Add(Grouping* grouping,
         this->index_++;
     }
 
-    return new TreeNodeGroupAcceptor(node, QVariant());
+    return this->createChildAdapter<TreeNodeGroupAcceptor>(node, QVariant());
 }
 
 void TreeNodeGroupAcceptor::FinishedInThisGroup(bool defaultExpand)

@@ -5,6 +5,9 @@
 #include "xenlib/xen/network/connection.h"
 #include "iconmanager.h"
 #include "dialogs/savesearchdialog.h"
+#include "dialogs/debugwindow.h"
+#include <QTextEdit>
+#include <QTextDocument>
 #include "settingspanels/perfmonalertoptionspage.h"
 #include "settingspanels/customfieldsdisplaypage.h"
 #include "dialogs/newcustomfielddialog.h"
@@ -153,6 +156,75 @@ private slots:
         // Keep SettingsManager (used by the VNC client) away from the real settings
         QVERIFY(this->m_configDir.isValid());
         SettingsManager::SetConfigDir(this->m_configDir.path());
+    }
+
+    void debugHistoryKeepsOnlyRecentLines()
+    {
+        SettingsManager& settings = SettingsManager::instance();
+        const int previousLimit = settings.GetDebugConsoleMaxLines();
+        const auto restoreLimit = qScopeGuard([&settings, previousLimit]() { settings.SetDebugConsoleMaxLines(previousLimit); });
+        settings.SetDebugConsoleMaxLines(10000);
+        DebugWindow window;
+        window.toggleAutoScroll(false);
+        QTextEdit* log = window.findChild<QTextEdit*>("logTextEdit");
+        QLabel* counter = window.findChild<QLabel*>("messageCountLabel");
+        QVERIFY(log);
+        QVERIFY(counter);
+        const int limit = log->document()->maximumBlockCount();
+        QCOMPARE(limit, 10000);
+
+        for (int i = 0; i < limit + 3; ++i)
+            window.appendMessage(QString("line %1").arg(i));
+
+        QCOMPARE(log->document()->blockCount(), limit);
+        QVERIFY(log->toPlainText().startsWith("line 3\n"));
+        QVERIFY(log->toPlainText().endsWith(QString("line %1").arg(limit + 2)));
+        QCOMPARE(counter->text(), QString("Messages: %1 (last %2 lines)").arg(limit + 3).arg(limit));
+
+        // Multi-line messages must obey the same line limit.
+        window.appendMessage("a\nb\nc");
+        QCOMPARE(log->document()->blockCount(), limit);
+        QVERIFY(log->toPlainText().endsWith("a\nb\nc"));
+
+        // Changes apply immediately to an existing window and trim old lines.
+        settings.SetDebugConsoleMaxLines(3);
+        QCOMPARE(log->document()->maximumBlockCount(), 3);
+        QCOMPARE(log->toPlainText(), QString("a\nb\nc"));
+        QVERIFY(counter->text().endsWith("(last 3 lines)"));
+
+        settings.SetDebugConsoleMaxLines(0);
+        QCOMPARE(log->document()->maximumBlockCount(), 0);
+        for (int i = 0; i < 10; ++i)
+            window.appendMessage(QString("unlimited %1").arg(i));
+        QCOMPARE(log->document()->blockCount(), 13);
+        QVERIFY(!counter->text().contains("last"));
+
+        settings.SetDebugConsoleMaxLines(2);
+        QCOMPARE(log->document()->blockCount(), 2);
+        QCOMPARE(log->toPlainText(), QString("unlimited 8\nunlimited 9"));
+
+        window.clearLog();
+        QVERIFY(log->toPlainText().isEmpty());
+        QCOMPARE(counter->text(), QString("Messages: 0"));
+    }
+
+    void debugHistoryLimitIsSaved()
+    {
+        SettingsManager& settings = SettingsManager::instance();
+        const int previousLimit = settings.GetDebugConsoleMaxLines();
+        const auto restoreLimit = qScopeGuard([&settings, previousLimit]()
+        {
+            settings.SetDebugConsoleMaxLines(previousLimit);
+            settings.Sync();
+        });
+        settings.SetDebugConsoleMaxLines(321);
+        settings.Sync();
+        QSettings stored(settings.GetFileName(), QSettings::IniFormat);
+        QCOMPARE(stored.value("Debug/maxLines").toInt(), 321);
+
+        settings.SetDebugConsoleMaxLines(0);
+        settings.Load();
+        QCOMPARE(settings.GetDebugConsoleMaxLines(), 321);
     }
 
     void vncPasswordsAreRememberedPerVm()

@@ -31,6 +31,9 @@
 #define IACCEPTGROUPS_H
 
 #include <QVariant>
+#include <memory>
+#include <utility>
+#include <vector>
 
 // Forward declarations
 class Grouping;
@@ -68,7 +71,9 @@ class IAcceptGroups
         * @param objectData Full object data map (for leaf items). Empty for group headers.
         * @param indent Indentation level (0=top level, 1=first child, etc.)
         * @param xenLib XenLib instance for resolving object data
-        * @return New IAcceptGroups instance for adding children, or nullptr if no children
+        * @return Borrowed adapter for adding children, or nullptr if no children.
+        * Newly created adapters are owned by the adapter that created them;
+        * implementations may also return this. Callers must not delete the result.
         */
         virtual IAcceptGroups* Add(Grouping* grouping, const QVariant& group, 
                                 const QString& objectType, const QVariantMap& objectData,
@@ -82,6 +87,21 @@ class IAcceptGroups
         * @param defaultExpand True if this group should be expanded by default
         */
         virtual void FinishedInThisGroup(bool defaultExpand) = 0;
+
+    protected:
+        // Temporary adapters live until their root adapter is destroyed. They do
+        // not own the tree items they populate, which outlive the adapters.
+        template<typename T, typename... Args>
+        T* createChildAdapter(Args&&... args)
+        {
+            auto child = std::make_unique<T>(std::forward<Args>(args)...);
+            T* result = child.get();
+            this->m_childAdapters.push_back(std::move(child));
+            return result;
+        }
+
+    private:
+        std::vector<std::unique_ptr<IAcceptGroups>> m_childAdapters;
 };
 
 #endif // IACCEPTGROUPS_H

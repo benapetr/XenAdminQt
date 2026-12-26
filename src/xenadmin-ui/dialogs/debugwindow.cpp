@@ -37,6 +37,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QTextEdit>
+#include <QTextDocument>
 #include <QPushButton>
 #include <QShortcut>
 #include <QKeySequence>
@@ -49,6 +50,12 @@ QMutex DebugWindow::s_mutex;
 DebugWindow::DebugWindow(QWidget* parent) : QDialog(parent), ui(new Ui::DebugWindow)
 {
     this->ui->setupUi(this);
+    this->updateHistoryLimit();
+    connect(&SettingsManager::instance(), &SettingsManager::settingsChanged, this, [this](const QString& key)
+    {
+        if (key == "Debug/maxLines")
+            this->updateHistoryLimit();
+    });
 
     // Configure dialog properties
     this->setModal(false);                            // Non-modal so it can stay open while using the main app
@@ -213,13 +220,28 @@ void DebugWindow::applyLogFontSize(int pointSize)
     SettingsManager::instance().SetDebugConsoleFontSize(this->m_logFontSize);
 }
 
+void DebugWindow::updateHistoryLimit()
+{
+    this->ui->logTextEdit->document()->setMaximumBlockCount(SettingsManager::instance().GetDebugConsoleMaxLines());
+    this->updateMessageCount();
+}
+
+void DebugWindow::updateMessageCount()
+{
+    const int limit = this->ui->logTextEdit->document()->maximumBlockCount();
+    const QString countText = limit > 0 && this->m_messageCount > 0 && this->ui->logTextEdit->document()->blockCount() >= limit
+        ? tr("Messages: %1 (last %2 lines)").arg(this->m_messageCount).arg(limit)
+        : tr("Messages: %1").arg(this->m_messageCount);
+    this->ui->messageCountLabel->setText(countText);
+}
+
 void DebugWindow::appendMessage(const QString& message)
 {
     if (this->ui->logTextEdit)
     {
         this->ui->logTextEdit->append(message);
         this->m_messageCount++;
-        this->ui->messageCountLabel->setText(QString("Messages: %1").arg(this->m_messageCount));
+        this->updateMessageCount();
 
         if (this->m_autoScroll)
         {
@@ -235,7 +257,7 @@ void DebugWindow::clearLog()
     {
         this->ui->logTextEdit->clear();
         this->m_messageCount = 0;
-        this->ui->messageCountLabel->setText("Messages: 0");
+        this->updateMessageCount();
     }
 }
 

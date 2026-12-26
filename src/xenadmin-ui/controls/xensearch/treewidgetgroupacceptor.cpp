@@ -87,7 +87,7 @@ IAcceptGroups* TreeWidgetGroupAcceptor::Add(Grouping* grouping, const QVariant& 
     }
 
     // Return new adapter for adding children to this item
-    return new TreeWidgetGroupAcceptor(item, this->queryPanel_);
+    return this->createChildAdapter<TreeWidgetGroupAcceptor>(item, this->queryPanel_);
 }
 
 void TreeWidgetGroupAcceptor::FinishedInThisGroup(bool defaultExpand)

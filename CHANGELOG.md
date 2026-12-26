@@ -9,6 +9,10 @@ are omitted.
 
 ### Fixed
 
+- Fixed steadily increasing memory use during background tree refreshes by
+  releasing temporary navigation and search-tree helpers. The debug window now
+  has a configurable history limit in Logging options, defaulting to the latest
+  10,000 lines instead of retaining the entire session log.
 - VM memory bars now show the original min/max arrow markers and use the same
   ballooning-support check as the memory controls.
 - Completed host Memory tab group headers with VM names and icons, Show all/Hide,

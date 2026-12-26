@@ -225,6 +225,8 @@ class SettingsManager : public QObject
         void SetLogLevel(int level);
         int GetDebugConsoleFontSize() const;
         void SetDebugConsoleFontSize(int pointSize);
+        int GetDebugConsoleMaxLines() const;
+        void SetDebugConsoleMaxLines(int maxLines);
 
         // Application log file (C# log4net RollingFileAppender)
         bool GetFileLoggingEnabled() const;
@@ -355,6 +357,7 @@ class SettingsManager : public QObject
         bool m_debugConsoleVisible;
         int m_logLevel;
         int m_debugConsoleFontSize;
+        int m_debugConsoleMaxLines;
         bool m_fileLoggingEnabled;
         bool m_fileLoggingVerbose;
         int m_fileLoggingMaxSizeMB;

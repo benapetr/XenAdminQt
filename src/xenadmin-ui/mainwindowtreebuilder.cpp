@@ -123,83 +123,82 @@ void MainWindowTreeBuilder::expandSelection()
 
 QTreeWidgetItem* MainWindowTreeBuilder::CreateNewRootNode(Search* search, NavigationMode mode, XenConnection* conn)
 {
-    MainWindowTreeNodeGroupAcceptor* groupAcceptor = nullptr;
-    QTreeWidgetItem* newRootNode = nullptr;
+    std::unique_ptr<QTreeWidgetItem> newRootNode;
+    std::unique_ptr<MainWindowTreeNodeGroupAcceptor> groupAcceptor;
     
     switch (mode)
     {
         case NavigationMode::Objects:
             Q_ASSERT(search);
-            newRootNode = new QTreeWidgetItem();
+            newRootNode = std::make_unique<QTreeWidgetItem>();
             newRootNode->setText(0, "Objects");
-            groupAcceptor = this->createGroupAcceptor(newRootNode);
-            search->PopulateAdapters(conn, QList<IAcceptGroups*>() << groupAcceptor);
+            groupAcceptor = this->createGroupAcceptor(newRootNode.get());
+            search->PopulateAdapters(conn, QList<IAcceptGroups*>() << groupAcceptor.get());
             break;
             
         case NavigationMode::Tags:
-            newRootNode = new QTreeWidgetItem();
+            newRootNode = std::make_unique<QTreeWidgetItem>();
             newRootNode->setText(0, "Tags");
             if (search && search->GetGrouping())
                 newRootNode->setData(0, Qt::UserRole + 3, GroupingTag::ToVariant(new GroupingTag(search->GetGrouping(), QVariant(), QVariant("Tags"))));
-            groupAcceptor = this->createGroupAcceptor(newRootNode);
+            groupAcceptor = this->createGroupAcceptor(newRootNode.get());
             if (search)
-                search->PopulateAdapters(conn, QList<IAcceptGroups*>() << groupAcceptor);
+                search->PopulateAdapters(conn, QList<IAcceptGroups*>() << groupAcceptor.get());
             break;
             
         case NavigationMode::Folders:
-            newRootNode = new QTreeWidgetItem();
+            newRootNode = std::make_unique<QTreeWidgetItem>();
             newRootNode->setText(0, "Folders");
             if (search && search->GetGrouping())
                 newRootNode->setData(0, Qt::UserRole + 3, GroupingTag::ToVariant(new GroupingTag(search->GetGrouping(), QVariant(), QVariant("Folders"))));
-            groupAcceptor = this->createGroupAcceptor(newRootNode);
+            groupAcceptor = this->createGroupAcceptor(newRootNode.get());
             if (search)
-                search->PopulateAdapters(conn, QList<IAcceptGroups*>() << groupAcceptor);
+                search->PopulateAdapters(conn, QList<IAcceptGroups*>() << groupAcceptor.get());
             break;
             
         case NavigationMode::CustomFields:
-            newRootNode = new QTreeWidgetItem();
+            newRootNode = std::make_unique<QTreeWidgetItem>();
             newRootNode->setText(0, "Custom Fields");
             if (search && search->GetGrouping())
                 newRootNode->setData(0, Qt::UserRole + 3, GroupingTag::ToVariant(new GroupingTag(search->GetGrouping(), QVariant(), QVariant("Custom Fields"))));
-            groupAcceptor = this->createGroupAcceptor(newRootNode);
+            groupAcceptor = this->createGroupAcceptor(newRootNode.get());
             if (search)
-                search->PopulateAdapters(conn, QList<IAcceptGroups*>() << groupAcceptor);
+                search->PopulateAdapters(conn, QList<IAcceptGroups*>() << groupAcceptor.get());
             break;
             
         case NavigationMode::vApps:
-            newRootNode = new QTreeWidgetItem();
+            newRootNode = std::make_unique<QTreeWidgetItem>();
             newRootNode->setText(0, "vApps");
             if (search && search->GetGrouping())
                 newRootNode->setData(0, Qt::UserRole + 3, GroupingTag::ToVariant(new GroupingTag(search->GetGrouping(), QVariant(), QVariant("vApps"))));
-            groupAcceptor = this->createGroupAcceptor(newRootNode);
+            groupAcceptor = this->createGroupAcceptor(newRootNode.get());
             if (search)
-                search->PopulateAdapters(conn, QList<IAcceptGroups*>() << groupAcceptor);
+                search->PopulateAdapters(conn, QList<IAcceptGroups*>() << groupAcceptor.get());
             break;
             
         case NavigationMode::SavedSearch:
             Q_ASSERT(search);
-            newRootNode = new QTreeWidgetItem();
+            newRootNode = std::make_unique<QTreeWidgetItem>();
             newRootNode->setText(0, search->GetName());
-            groupAcceptor = this->createGroupAcceptor(newRootNode);
-            search->PopulateAdapters(conn, QList<IAcceptGroups*>() << groupAcceptor);
+            groupAcceptor = this->createGroupAcceptor(newRootNode.get());
+            search->PopulateAdapters(conn, QList<IAcceptGroups*>() << groupAcceptor.get());
             break;
             
         default: // Infrastructure and Notifications
             Q_ASSERT(search);
-            newRootNode = new QTreeWidgetItem();
+            newRootNode = std::make_unique<QTreeWidgetItem>();
             newRootNode->setText(0, XENADMIN_BRANDING_NAME); // TODO: Use BrandManager
-            groupAcceptor = this->createGroupAcceptor(newRootNode);
-            search->PopulateAdapters(conn, QList<IAcceptGroups*>() << groupAcceptor);
+            groupAcceptor = this->createGroupAcceptor(newRootNode.get());
+            search->PopulateAdapters(conn, QList<IAcceptGroups*>() << groupAcceptor.get());
             break;
     }
     
-    delete groupAcceptor;
-    return newRootNode;
+    return newRootNode.release();
 }
 
-MainWindowTreeNodeGroupAcceptor* MainWindowTreeBuilder::createGroupAcceptor(QTreeWidgetItem* parent)
+std::unique_ptr<MainWindowTreeNodeGroupAcceptor> MainWindowTreeBuilder::createGroupAcceptor(QTreeWidgetItem* parent)
 {
-    return new MainWindowTreeNodeGroupAcceptor(this->highlightedDragTarget_, this->treeViewForeColor_, this->treeViewBackColor_, parent);
+    return std::make_unique<MainWindowTreeNodeGroupAcceptor>(this->highlightedDragTarget_, this->treeViewForeColor_, this->treeViewBackColor_, parent);
 }
 
 QList<MainWindowTreeBuilder::PersistenceInfo>& MainWindowTreeBuilder::assignList(NavigationMode mode)
@@ -599,7 +598,7 @@ IAcceptGroups* MainWindowTreeNodeGroupAcceptor::Add(Grouping* grouping,
     }
     
     if (node)
-        return new MainWindowTreeNodeGroupAcceptor(this->highlightedDragTarget_, this->treeViewForeColor_, this->treeViewBackColor_, node);
+        return this->createChildAdapter<MainWindowTreeNodeGroupAcceptor>(this->highlightedDragTarget_, this->treeViewForeColor_, this->treeViewBackColor_, node);
     
     return nullptr;
 }

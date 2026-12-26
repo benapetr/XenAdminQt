@@ -57,7 +57,7 @@ QString LoggingOptionsPage::GetText() const
 
 QString LoggingOptionsPage::GetSubText() const
 {
-    return tr("Configure the application log file");
+    return tr("Configure application logs and debug history");
 }
 
 QIcon LoggingOptionsPage::GetImage() const
@@ -71,6 +71,7 @@ void LoggingOptionsPage::Build()
     this->ui->EnableCheckBox->setChecked(settings.GetFileLoggingEnabled());
     this->ui->LevelComboBox->setCurrentIndex(settings.GetFileLoggingVerbose() ? 1 : 0);
     this->ui->MaxSizeSpinBox->setValue(settings.GetFileLoggingMaxSizeMB());
+    this->ui->DebugHistorySpinBox->setValue(settings.GetDebugConsoleMaxLines());
     this->ui->LocationValueLabel->setText(QDir::toNativeSeparators(settings.GetLogDirectory()));
     this->updateEnabledState();
 }
@@ -112,5 +113,6 @@ void LoggingOptionsPage::Save()
     settings.SetFileLoggingEnabled(this->ui->EnableCheckBox->isChecked());
     settings.SetFileLoggingVerbose(this->ui->LevelComboBox->currentIndex() == 1);
     settings.SetFileLoggingMaxSizeMB(this->ui->MaxSizeSpinBox->value());
+    settings.SetDebugConsoleMaxLines(this->ui->DebugHistorySpinBox->value());
     settings.ApplyFileLoggingSettings();
 }

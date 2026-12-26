@@ -6,6 +6,7 @@ TARGET = xenadmin-ui-tests
 
 SOURCES += \
     test_main.cpp \
+    ../../src/xenadmin-ui/dialogs/debugwindow.cpp \
     ../../src/xenadmin-ui/iconmanager.cpp \
     ../../src/xenadmin-ui/titlebar.cpp \
     ../../src/xenadmin-ui/controls/dropdownbutton.cpp \
@@ -44,6 +45,7 @@ SOURCES += \
 
 # Search editor widgets (moc)
 HEADERS += \
+    ../../src/xenadmin-ui/dialogs/debugwindow.h \
     ../../src/xenadmin-ui/iconmanager.h \
     ../../src/xenadmin-ui/titlebar.h \
     ../../src/xenadmin-ui/controls/dropdownbutton.h \
@@ -80,6 +82,7 @@ HEADERS += \
     ../../src/xenadmin-ui/dialogs/warningdialogs/warningdialog.h
 
 FORMS += \
+    ../../src/xenadmin-ui/dialogs/debugwindow.ui \
     ../../src/xenadmin-ui/dialogs/customsearchdialog.ui \
     ../../src/xenadmin-ui/dialogs/savesearchdialog.ui \
     ../../src/xenadmin-ui/settingspanels/perfmonalertoptionspage.ui \

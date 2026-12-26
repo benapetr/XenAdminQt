@@ -35,6 +35,7 @@
 #include <QIcon>
 #include <QObject>
 #include <QSharedPointer>
+#include <memory>
 #include "../xenlib/xensearch/iacceptgroups.h"
 
 class Search;
@@ -113,7 +114,7 @@ class MainWindowTreeBuilder : public QObject
         void restoreExpandedNodes(const QString& searchText, NavigationMode searchMode);
         void expandSelection();
         QList<PersistenceInfo>& assignList(NavigationMode mode);
-        MainWindowTreeNodeGroupAcceptor* createGroupAcceptor(QTreeWidgetItem* parent);
+        std::unique_ptr<MainWindowTreeNodeGroupAcceptor> createGroupAcceptor(QTreeWidgetItem* parent);
         QList<QTreeWidgetItem*> allNodes() const;
         QVariant nodeTag(QTreeWidgetItem* node) const;
         bool tagsEqual(const QVariant& left, const QVariant& right) const;

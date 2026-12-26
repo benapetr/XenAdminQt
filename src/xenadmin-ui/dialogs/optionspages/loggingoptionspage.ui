@@ -114,6 +114,30 @@
     </layout>
    </item>
    <item>
+    <widget class="QGroupBox" name="DebugHistoryGroupBox">
+     <property name="title"><string>Debug window</string></property>
+     <layout class="QFormLayout" name="debugHistoryLayout">
+      <item row="0" column="0">
+       <widget class="QLabel" name="DebugHistoryLabel">
+        <property name="text"><string>History &amp;limit:</string></property>
+        <property name="buddy"><cstring>DebugHistorySpinBox</cstring></property>
+       </widget>
+      </item>
+      <item row="0" column="1">
+       <widget class="QSpinBox" name="DebugHistorySpinBox">
+        <property name="toolTip"><string>Keep the most recent lines in the debug window. Unlimited retains all messages until cleared.</string></property>
+        <property name="specialValueText"><string>Unlimited</string></property>
+        <property name="suffix"><string> lines</string></property>
+        <property name="minimum"><number>0</number></property>
+        <property name="maximum"><number>2147483647</number></property>
+        <property name="singleStep"><number>1000</number></property>
+        <property name="value"><number>10000</number></property>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
     <spacer name="verticalSpacer">
      <property name="orientation">
       <enum>Qt::Vertical</enum>

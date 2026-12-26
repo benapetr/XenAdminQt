@@ -161,6 +161,7 @@ void SettingsManager::Load()
     this->m_debugConsoleVisible = this->m_settings->value("Debug/consoleVisible", false).toBool();
     this->m_logLevel = this->m_settings->value("Debug/logLevel", 2).toInt();
     this->m_debugConsoleFontSize = this->m_settings->value("Debug/fontSize", 9).toInt();
+    this->m_debugConsoleMaxLines = qMax(0, this->m_settings->value("Debug/maxLines", 10000).toInt());
     this->m_fileLoggingEnabled = this->m_settings->value("Logging/enabled", true).toBool();
     this->m_fileLoggingVerbose = this->m_settings->value("Logging/verbose", false).toBool();
     this->m_fileLoggingMaxSizeMB = this->m_settings->value("Logging/maxSizeMB", 10).toInt();
@@ -235,6 +236,7 @@ void SettingsManager::Save()
     this->m_settings->setValue("Debug/consoleVisible", this->m_debugConsoleVisible);
     this->m_settings->setValue("Debug/logLevel", this->m_logLevel);
     this->m_settings->setValue("Debug/fontSize", this->m_debugConsoleFontSize);
+    this->m_settings->setValue("Debug/maxLines", this->m_debugConsoleMaxLines);
     this->m_settings->setValue("Logging/enabled", this->m_fileLoggingEnabled);
     this->m_settings->setValue("Logging/verbose", this->m_fileLoggingVerbose);
     this->m_settings->setValue("Logging/maxSizeMB", this->m_fileLoggingMaxSizeMB);
@@ -1100,6 +1102,20 @@ void SettingsManager::SetDebugConsoleFontSize(int pointSize)
 {
     this->m_debugConsoleFontSize = pointSize;
     emit settingsChanged("Debug/fontSize");
+}
+
+int SettingsManager::GetDebugConsoleMaxLines() const
+{
+    return this->m_debugConsoleMaxLines;
+}
+
+void SettingsManager::SetDebugConsoleMaxLines(int maxLines)
+{
+    const int limit = qMax(0, maxLines);
+    if (this->m_debugConsoleMaxLines == limit)
+        return;
+    this->m_debugConsoleMaxLines = limit;
+    emit settingsChanged("Debug/maxLines");
 }
 
 bool SettingsManager::GetFileLoggingEnabled() const

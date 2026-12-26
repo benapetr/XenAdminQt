@@ -44,6 +44,7 @@
 #include "xenlib/xen/actions/vm/vmrebootaction.h"
 #include "xenlib/xen/actions/vm/vmshutdownaction.h"
 #include "xenlib/xensearch/group.h"
+#include "xenlib/xensearch/iacceptgroups.h"
 #include "xenlib/xensearch/queries.h"
 #include "xenlib/xensearch/grouping.h"
 #include "xenlib/xensearch/groupingtag.h"
@@ -1540,6 +1541,73 @@ private slots:
         cache->Update(XenObjectType::Host, "OpaqueRef:host", hostData);
         QCOMPARE(host->ControlDomainZero()->OpaqueRef(), QString("OpaqueRef:dom0"));
         QCOMPARE(host->OtherControlDomains().first()->OpaqueRef(), QString("OpaqueRef:driver"));
+    }
+
+    void groupAdaptersReleaseChildrenWithTheirRoot()
+    {
+        class CountingAdapter : public IAcceptGroups
+        {
+            public:
+                CountingAdapter(int& live, int& destroyed) : m_live(live), m_destroyed(destroyed)
+                {
+                    ++this->m_live;
+                }
+
+                ~CountingAdapter() override
+                {
+                    --this->m_live;
+                    ++this->m_destroyed;
+                }
+
+                IAcceptGroups* Add(Grouping*, const QVariant& group, const QString&, const QVariantMap&, int, XenConnection*) override
+                {
+                    if (!group.isValid())
+                        return this;
+                    return this->createChildAdapter<CountingAdapter>(this->m_live, this->m_destroyed);
+                }
+
+                void FinishedInThisGroup(bool) override {}
+
+            private:
+                int& m_live;
+                int& m_destroyed;
+        };
+
+        int live = 0;
+        int destroyed = 0;
+        for (int refresh = 0; refresh < 32; ++refresh)
+        {
+            {
+                CountingAdapter root(live, destroyed);
+                // Add() may return the same adapter; that pointer is borrowed.
+                QCOMPARE(root.Add(nullptr, QVariant(), QString(), QVariantMap(), 0, nullptr), static_cast<IAcceptGroups*>(&root));
+                for (int i = 0; i < 50; ++i)
+                {
+                    IAcceptGroups* child = root.Add(nullptr, true, QString(), QVariantMap(), 0, nullptr);
+                    for (int j = 0; j < 3; ++j)
+                    {
+                        IAcceptGroups* leaf = child->Add(nullptr, true, QString(), QVariantMap(), 1, nullptr);
+                        leaf->FinishedInThisGroup(false);
+                    }
+                    child->FinishedInThisGroup(true);
+                }
+                QCOMPARE(live, 201);
+            }
+            QCOMPARE(live, 0);
+            QCOMPARE(destroyed, (refresh + 1) * 201);
+        }
+
+        // A failed population must reclaim its children during stack unwinding.
+        try
+        {
+            auto root = std::make_unique<CountingAdapter>(live, destroyed);
+            root->Add(nullptr, true, QString(), QVariantMap(), 0, nullptr);
+            throw 1;
+        } catch (int)
+        {
+        }
+        QCOMPARE(live, 0);
+        QCOMPARE(destroyed, 32 * 201 + 2);
     }
 
     void groupingTagIsFreedWithTheLastReference()

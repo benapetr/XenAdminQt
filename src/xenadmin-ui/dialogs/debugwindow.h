@@ -77,11 +77,13 @@ class DebugWindow : public QDialog
         QString formatMessage(QtMsgType type, const QMessageLogContext& context, const QString& msg);
         void setupFontControls();
         void applyLogFontSize(int pointSize);
+        void updateHistoryLimit();
+        void updateMessageCount();
 
         Ui::DebugWindow* ui;
 
         bool m_autoScroll = true;
-        int m_messageCount = 0;
+        quint64 m_messageCount = 0;
         int m_currentLogLevel = 0; // 0=Debug, 1=Info, 2=Warning, 3=Critical
         int m_logFontSize = 9;
 };
