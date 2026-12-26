@@ -68,6 +68,7 @@
 #include "xenlib/xen/xenapi/xenapi_SR.h"
 #include "xenlib/xen/network/connectionsmanager.h"
 #include "xenlib/alerts/iqnalert.h"
+#include "xenlib/utils/misc.h"
 
 namespace
 {
@@ -224,7 +225,7 @@ void NewSRWizard::initializeConfigurationPage()
     this->connect(this->ui->createNewSRRadio, &QRadioButton::toggled, this, &NewSRWizard::onCreateNewSRToggled);
     this->connect(this->ui->existingSRsList, &QListWidget::itemSelectionChanged, this, &NewSRWizard::onExistingSRSelected);
 
-    this->connect(this->ui->iscsiTargetLineEdit, &QLineEdit::textChanged, this, &NewSRWizard::onConfigurationChanged);
+    this->connect(this->ui->iscsiTargetLineEdit, &QLineEdit::textChanged, this, &NewSRWizard::onIscsiTargetChanged);
     this->connect(this->ui->scanISCSIButton, &QPushButton::clicked, this, &NewSRWizard::onScanISCSITarget);
     this->connect(this->ui->iscsiIqnComboBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &NewSRWizard::onISCSIIqnSelected);
     this->connect(this->ui->iscsiLunComboBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &NewSRWizard::onISCSILunSelected);
@@ -514,14 +515,9 @@ void NewSRWizard::collectNameAndDescription()
                 break;
             case SRType::iSCSI:
             {
-                const int iqnIndex = this->ui->iscsiIqnComboBox->currentIndex();
-                if (iqnIndex >= 0 && iqnIndex < this->m_discoveredIqns.size())
-                {
-                    const ISCSIIqnInfo& iqn = this->m_discoveredIqns.at(iqnIndex);
-                    const QString lunText = this->ui->iscsiLunComboBox->currentText().trimmed();
-                    if (!iqn.ipAddress.isEmpty() && !iqn.targetIQN.isEmpty() && !lunText.isEmpty())
-                        this->m_srDescription = QString("%1, %2, %3").arg(iqn.ipAddress, iqn.targetIQN, lunText);
-                }
+                const IscsiIqnInfo* iqn = this->selectedIscsiIqn();
+                if (iqn && this->selectedIscsiLun())
+                    this->m_srDescription = QString("%1, %2, %3").arg(iqn->ipAddress, iqn->targetIQN, this->ui->iscsiLunComboBox->currentText());
                 break;
             }
             case SRType::HBA:
@@ -542,19 +538,13 @@ void NewSRWizard::collectConfiguration()
     this->m_localPath = this->ui->localPathLineEdit->text().trimmed();
     this->m_localFilesystem = this->ui->filesystemComboBox->currentText();
 
-    this->m_iscsiTarget = this->ui->iscsiTargetLineEdit->text().trimmed();
-
-    int iqnIndex = this->ui->iscsiIqnComboBox->currentIndex();
-    if (iqnIndex >= 0 && iqnIndex < this->m_discoveredIqns.size())
-        this->m_iscsiTargetIQN = this->m_discoveredIqns[iqnIndex].targetIQN;
-    else
-        this->m_iscsiTargetIQN.clear();
-
-    int lunIndex = this->ui->iscsiLunComboBox->currentIndex();
-    if (lunIndex >= 0 && lunIndex < this->m_discoveredLuns.size())
-        this->m_iscsiLUN = QString::number(this->m_discoveredLuns[lunIndex].lunId);
-    else
-        this->m_iscsiLUN.clear();
+    const IscsiIqnInfo* iqn = this->selectedIscsiIqn();
+    this->m_iscsiTarget = iqn ? iqn->ipAddress : QString();
+    this->m_iscsiPort = iqn ? iqn->port : IscsiTarget::DEFAULT_PORT;
+    this->m_iscsiTargetIQN = iqn ? iqn->targetIQN : QString();
+    const IscsiLunInfo* lun = this->selectedIscsiLun();
+    this->m_iscsiLUN = lun ? this->ui->iscsiLunComboBox->currentText() : QString();
+    this->m_iscsiScsiId = lun ? lun->scsiId : QString();
 
     this->m_iscsiUseChap = this->ui->iscsiChapCheckBox->isChecked();
     this->m_iscsiChapUsername = this->ui->iscsiChapUsernameLineEdit->text().trimmed();
@@ -767,18 +757,7 @@ bool NewSRWizard::validateISCSIConfig() const
     if (!this->ui->iscsiConfigGroup->isVisible())
         return false;
 
-    if (this->ui->iscsiTargetLineEdit->text().trimmed().isEmpty())
-        return false;
-
-    bool hasValidIqn = this->ui->iscsiIqnComboBox->isEnabled() &&
-                       this->ui->iscsiIqnComboBox->currentIndex() >= 0 &&
-                       this->ui->iscsiIqnComboBox->currentIndex() < this->m_discoveredIqns.size();
-
-    bool hasValidLun = this->ui->iscsiLunComboBox->isEnabled() &&
-                       this->ui->iscsiLunComboBox->currentIndex() >= 0 &&
-                       this->ui->iscsiLunComboBox->currentIndex() < this->m_discoveredLuns.size();
-
-    return hasValidIqn && hasValidLun;
+    return this->selectedIscsiIqn() && this->selectedIscsiLun();
 }
 
 bool NewSRWizard::validateLocalConfig() const
@@ -802,22 +781,13 @@ bool NewSRWizard::validateFibreConfig() const
 
 void NewSRWizard::resetISCSIState()
 {
-    this->ui->iscsiIqnComboBox->clear();
-    this->ui->iscsiIqnComboBox->addItem(tr("Click 'Scan Target' to discover IQNs"));
-    this->ui->iscsiIqnComboBox->setEnabled(false);
-
-    this->ui->iscsiLunComboBox->clear();
-    this->ui->iscsiLunComboBox->addItem(tr("Select an IQN first"));
-    this->ui->iscsiLunComboBox->setEnabled(false);
+    this->resetIscsiIqns(tr("Click 'Scan Target' to discover IQNs"));
 
     this->ui->iscsiChapCheckBox->setChecked(false);
     this->ui->iscsiChapUsernameLineEdit->setEnabled(false);
     this->ui->iscsiChapUsernameLineEdit->clear();
     this->ui->iscsiChapPasswordLineEdit->setEnabled(false);
     this->ui->iscsiChapPasswordLineEdit->clear();
-
-    this->m_discoveredIqns.clear();
-    this->m_discoveredLuns.clear();
 }
 
 void NewSRWizard::resetFibreState()
@@ -1226,223 +1196,170 @@ bool NewSRWizard::runSrProbeWithProgress(const QString& title,
     return true;
 }
 
-void NewSRWizard::onScanISCSITarget()
+void NewSRWizard::onIscsiTargetChanged()
 {
-    this->clearPlannedProbeSelections();
-    QString target = this->ui->iscsiTargetLineEdit->text().trimmed();
-    if (target.isEmpty())
-    {
-        QMessageBox::warning(this, tr("Invalid Target"), tr("Please enter an iSCSI target address."));
-        return;
-    }
-
-    QString host = target;
-    quint16 port = 3260;
-    if (target.contains(":"))
-    {
-        const QStringList parts = target.split(":");
-        if (parts.size() == 2)
-        {
-            host = parts[0];
-            port = parts[1].toUShort();
-        }
-    }
-
-    QVariantMap deviceConfig;
-    deviceConfig["target"] = host;
-    deviceConfig["port"] = port;
-
-    if (this->ui->iscsiChapCheckBox->isChecked())
-    {
-        QString chapUser = this->ui->iscsiChapUsernameLineEdit->text().trimmed();
-        if (chapUser.isEmpty())
-        {
-            QMessageBox::warning(this, tr("Invalid CHAP"), tr("Please enter a CHAP username or disable CHAP authentication."));
-            return;
-        }
-        deviceConfig["chapuser"] = chapUser;
-        deviceConfig["chappassword"] = this->ui->iscsiChapPasswordLineEdit->text();
-    }
-
-    this->ui->scanISCSIButton->setEnabled(false);
-    this->ui->iscsiTargetLineEdit->setEnabled(false);
-    this->ui->scanISCSIButton->setText(tr("Scanning..."));
-
-    QList<QVariantMap> pools = this->m_connection->GetCache()->GetAllData("pool");
-    if (pools.isEmpty())
-    {
-        this->ui->scanISCSIButton->setEnabled(true);
-        this->ui->iscsiTargetLineEdit->setEnabled(true);
-        this->ui->scanISCSIButton->setText(tr("Scan Target"));
-        QMessageBox::critical(this, tr("Scan Failed"), tr("Failed to scan iSCSI target:\n\nNo pool found"));
-        return;
-    }
-    const QString masterRef = pools.first().value("master").toString();
-
-    QVariantList probeResult;
-    QString probeError;
-    if (this->runProbeExtWithProgress(tr("Scanning iSCSI Target"),
-                                      masterRef,
-                                      deviceConfig,
-                                      this->getSelectedBlockSrType(),
-                                      probeResult,
-                                      probeError))
-    {
-        this->m_discoveredIqns.clear();
-        this->ui->iscsiIqnComboBox->clear();
-
-        for (const QVariant& resultVar : probeResult)
-        {
-            QVariantMap result = resultVar.toMap();
-            QVariantMap config = result.value("configuration").toMap();
-
-            ISCSIIqnInfo info;
-            info.targetIQN = config.value("targetIQN").toString();
-            info.ipAddress = config.value("target").toString();
-            info.port = config.value("port", port).toUInt();
-            info.index = this->m_discoveredIqns.size();
-
-            if (info.ipAddress.isEmpty())
-                info.ipAddress = host;
-
-            if (!info.targetIQN.isEmpty())
-            {
-                this->m_discoveredIqns.append(info);
-                this->ui->iscsiIqnComboBox->addItem(QString("%1 (%2:%3)").arg(info.targetIQN).arg(info.ipAddress).arg(info.port));
-            }
-        }
-
-        if (this->m_discoveredIqns.isEmpty())
-        {
-            this->ui->iscsiIqnComboBox->addItem(tr("No IQNs found on target"));
-            this->ui->iscsiIqnComboBox->setEnabled(false);
-            QMessageBox::information(this, tr("No IQNs Found"),
-                                     tr("No iSCSI targets were found on %1:%2.\n\nPlease verify the target address and network connectivity.")
-                                         .arg(host)
-                                         .arg(port));
-        } else
-        {
-            this->ui->iscsiIqnComboBox->setEnabled(true);
-            if (this->m_discoveredIqns.size() == 1)
-                this->ui->iscsiIqnComboBox->setCurrentIndex(0);
-        }
-    } else
-    {
-        this->ui->iscsiIqnComboBox->clear();
-        this->ui->iscsiIqnComboBox->addItem(tr("Scan failed"));
-        this->ui->iscsiIqnComboBox->setEnabled(false);
-        QMessageBox::critical(this, tr("Scan Failed"), tr("Failed to scan iSCSI target:\n\n%1").arg(probeError));
-    }
-
-    this->ui->scanISCSIButton->setEnabled(true);
-    this->ui->iscsiTargetLineEdit->setEnabled(true);
-    this->ui->scanISCSIButton->setText(tr("Scan Target"));
+    // What was found belongs to the old target
+    this->resetIscsiIqns(tr("Click 'Scan Target' to discover IQNs"));
     this->onConfigurationChanged();
 }
 
-void NewSRWizard::onISCSIIqnSelected(int index)
+bool NewSRWizard::readIscsiTarget(IscsiTarget& target)
 {
-    this->clearPlannedProbeSelections();
-    if (index < 0 || index >= this->m_discoveredIqns.size())
+    if (!IscsiTarget::Parse(this->ui->iscsiTargetLineEdit->text(), target.host, target.port))
     {
-        this->ui->iscsiLunComboBox->clear();
-        this->ui->iscsiLunComboBox->addItem(tr("Select an IQN first"));
-        this->ui->iscsiLunComboBox->setEnabled(false);
-        this->onConfigurationChanged();
-        return;
+        QMessageBox::warning(this, tr("Invalid Target"), tr("Please enter an iSCSI target address."));
+        return false;
     }
-
-    const ISCSIIqnInfo& iqnInfo = this->m_discoveredIqns[index];
-
-    QVariantMap deviceConfig;
-    deviceConfig["target"] = iqnInfo.ipAddress;
-    deviceConfig["port"] = iqnInfo.port;
-    deviceConfig["targetIQN"] = iqnInfo.targetIQN;
 
     if (this->ui->iscsiChapCheckBox->isChecked())
     {
-        deviceConfig["chapuser"] = this->ui->iscsiChapUsernameLineEdit->text().trimmed();
-        deviceConfig["chappassword"] = this->ui->iscsiChapPasswordLineEdit->text();
+        target.chapUsername = this->ui->iscsiChapUsernameLineEdit->text().trimmed();
+        target.chapPassword = this->ui->iscsiChapPasswordLineEdit->text();
+        if (target.chapUsername.isEmpty())
+        {
+            QMessageBox::warning(this, tr("Invalid CHAP"), tr("Please enter a CHAP username or disable CHAP authentication."));
+            return false;
+        }
     }
+    return true;
+}
 
-    this->ui->iscsiIqnComboBox->setEnabled(false);
-    this->ui->scanISCSIButton->setEnabled(false);
+void NewSRWizard::onScanISCSITarget()
+{
+    this->clearPlannedProbeSelections();
+    IscsiTarget target;
+    if (!this->readIscsiTarget(target))
+        return;
 
-    QList<QVariantMap> pools = this->m_connection->GetCache()->GetAllData("pool");
-    if (pools.isEmpty())
+    this->resetIscsiIqns(tr("Scanning..."));
+    this->onConfigurationChanged();
+
+    auto* action = new IscsiPopulateIqnsAction(this->m_connection, target, this->getSelectedBlockSrType());
+    action->setParent(this);
+    ActionProgressDialog progressDialog(action, this);
+    progressDialog.setWindowTitle(tr("Scanning iSCSI Target"));
+    progressDialog.exec();
+
+    if (!action->IsCompleted())
     {
-        this->ui->iscsiIqnComboBox->setEnabled(true);
-        this->ui->scanISCSIButton->setEnabled(true);
-        this->ui->iscsiLunComboBox->clear();
-        this->ui->iscsiLunComboBox->addItem(tr("Scan failed"));
-        this->ui->iscsiLunComboBox->setEnabled(false);
-        QMessageBox::critical(this, tr("Scan Failed"), tr("Failed to scan for LUNs:\n\nNo pool found"));
+        this->resetIscsiIqns(tr("Scan failed"));
+        QMessageBox::critical(this, tr("Scan Failed"), tr("Failed to scan iSCSI target:\n\n%1").arg(probeFailureText(action)));
         return;
     }
-    const QString masterRef = pools.first().value("master").toString();
 
-    QVariantList probeResult;
-    QString probeError;
-    if (this->runProbeExtWithProgress(tr("Scanning iSCSI LUNs"),
-                                      masterRef,
-                                      deviceConfig,
-                                      this->getSelectedBlockSrType(),
-                                      probeResult,
-                                      probeError))
     {
-        this->m_discoveredLuns.clear();
-        this->ui->iscsiLunComboBox->clear();
-
-        for (const QVariant& resultVar : probeResult)
+        // The LUNs are scanned once the list is complete
+        const QSignalBlocker blocker(this->ui->iscsiIqnComboBox);
+        this->m_discoveredIqns = action->GetIqns();
+        this->ui->iscsiIqnComboBox->clear();
+        this->ui->iscsiIqnComboBox->addItem(tr("Select target IQN"));
+        for (int i = 0; i < this->m_discoveredIqns.size(); ++i)
         {
-            QVariantMap result = resultVar.toMap();
-            QVariantMap extra = result.value("extra").toMap();
-
-            ISCSILunInfo info;
-            info.lunId = result.value("LUNid", extra.value("LUNid", -1)).toInt();
-            info.scsiId = result.value("SCSIid", extra.value("SCSIid")).toString();
-            info.vendor = result.value("vendor", extra.value("vendor")).toString();
-            info.serial = result.value("serial", extra.value("serial")).toString();
-            info.size = result.value("size", extra.value("size", 0)).toLongLong();
-
-            if (info.lunId < 0)
-                continue;
-
-            this->m_discoveredLuns.append(info);
-
-            QString sizeStr = info.size > 0 ? QString(" (%1 GB)").arg(info.size / 1073741824.0, 0, 'f', 2) : QString();
-            QString displayText = QString("LUN %1: %2 %3%4")
-                                      .arg(info.lunId)
-                                      .arg(info.vendor)
-                                      .arg(info.serial)
-                                      .arg(sizeStr);
-            this->ui->iscsiLunComboBox->addItem(displayText);
+            const IscsiIqnInfo& iqn = this->m_discoveredIqns.at(i);
+            this->ui->iscsiIqnComboBox->addItem(QString("%1 (%2:%3)").arg(iqn.targetIQN, iqn.ipAddress).arg(iqn.port), i);
         }
-
-        if (this->m_discoveredLuns.isEmpty())
-        {
-            this->ui->iscsiLunComboBox->addItem(tr("No LUNs found"));
-            this->ui->iscsiLunComboBox->setEnabled(false);
-            QMessageBox::information(this, tr("No LUNs Found"),
-                                     tr("No LUNs were found on target %1.\n\nPlease verify the iSCSI configuration.")
-                                         .arg(iqnInfo.targetIQN));
-        } else
-        {
-            this->ui->iscsiLunComboBox->setEnabled(true);
-            if (this->m_discoveredLuns.size() == 1)
-                this->ui->iscsiLunComboBox->setCurrentIndex(0);
-        }
-    } else
-    {
-        this->ui->iscsiLunComboBox->clear();
-        this->ui->iscsiLunComboBox->addItem(tr("Scan failed"));
-        this->ui->iscsiLunComboBox->setEnabled(false);
-        QMessageBox::critical(this, tr("Scan Failed"), tr("Failed to scan for LUNs:\n\n%1").arg(probeError));
+        this->ui->iscsiIqnComboBox->setEnabled(true);
     }
 
-    this->ui->iscsiIqnComboBox->setEnabled(true);
-    this->ui->scanISCSIButton->setEnabled(true);
+    if (this->m_discoveredIqns.size() == 1)
+        this->ui->iscsiIqnComboBox->setCurrentIndex(1);
+}
+
+void NewSRWizard::onISCSIIqnSelected(int)
+{
+    this->resetIscsiLuns(tr("Select an IQN first"));
     this->onConfigurationChanged();
+    if (this->selectedIscsiIqn())
+        this->scanIscsiLuns();
+}
+
+void NewSRWizard::scanIscsiLuns()
+{
+    IscsiTarget target;
+    if (!this->readIscsiTarget(target))
+    {
+        this->ui->iscsiIqnComboBox->setCurrentIndex(0);
+        return;
+    }
+
+    // The IQN can be at another address than the scanned one (C# getIscsiHost)
+    const IscsiIqnInfo iqn = *this->selectedIscsiIqn();
+    target.host = iqn.ipAddress;
+    target.port = iqn.port;
+
+    this->resetIscsiLuns(tr("Scanning..."));
+    auto* action = new IscsiPopulateLunsAction(this->m_connection, target, iqn.targetIQN, this->getSelectedBlockSrType());
+    action->setParent(this);
+    ActionProgressDialog progressDialog(action, this);
+    progressDialog.setWindowTitle(tr("Scanning iSCSI LUNs"));
+    progressDialog.exec();
+
+    if (!action->IsCompleted())
+    {
+        // Selecting the IQN again is how to retry
+        {
+            const QSignalBlocker blocker(this->ui->iscsiIqnComboBox);
+            this->ui->iscsiIqnComboBox->setCurrentIndex(0);
+        }
+        this->resetIscsiLuns(tr("Scan failed"));
+        this->onConfigurationChanged();
+        QMessageBox::critical(this, tr("Scan Failed"), tr("Failed to scan for LUNs:\n\n%1").arg(probeFailureText(action)));
+        return;
+    }
+
+    {
+        const QSignalBlocker blocker(this->ui->iscsiLunComboBox);
+        this->m_discoveredLuns = action->GetLuns();
+        this->ui->iscsiLunComboBox->clear();
+        this->ui->iscsiLunComboBox->addItem(tr("Select target LUN"));
+        for (int i = 0; i < this->m_discoveredLuns.size(); ++i)
+        {
+            const IscsiLunInfo& lun = this->m_discoveredLuns.at(i);
+            QString text = lun.lunId >= 0 ? tr("LUN %1").arg(lun.lunId) : tr("LUN");
+            if (!lun.serial.isEmpty())
+                text += QString(": %1").arg(lun.serial);
+            if (lun.size >= 0)
+                text += QString(": %1").arg(Misc::FormatSize(lun.size));
+            if (!lun.vendor.isEmpty())
+                text += QString(" (%1)").arg(lun.vendor);
+            this->ui->iscsiLunComboBox->addItem(text, i);
+        }
+        this->ui->iscsiLunComboBox->setEnabled(true);
+    }
+
+    if (this->m_discoveredLuns.size() == 1)
+        this->ui->iscsiLunComboBox->setCurrentIndex(1);
+}
+
+void NewSRWizard::resetIscsiIqns(const QString& text)
+{
+    const QSignalBlocker blocker(this->ui->iscsiIqnComboBox);
+    this->m_discoveredIqns.clear();
+    this->ui->iscsiIqnComboBox->clear();
+    this->ui->iscsiIqnComboBox->addItem(text);
+    this->ui->iscsiIqnComboBox->setEnabled(false);
+    this->resetIscsiLuns(tr("Select an IQN first"));
+}
+
+void NewSRWizard::resetIscsiLuns(const QString& text)
+{
+    const QSignalBlocker blocker(this->ui->iscsiLunComboBox);
+    this->m_discoveredLuns.clear();
+    this->ui->iscsiLunComboBox->clear();
+    this->ui->iscsiLunComboBox->addItem(text);
+    this->ui->iscsiLunComboBox->setEnabled(false);
+}
+
+const IscsiIqnInfo* NewSRWizard::selectedIscsiIqn() const
+{
+    const QVariant index = this->ui->iscsiIqnComboBox->currentData();
+    return index.isValid() && index.toInt() < this->m_discoveredIqns.size() ? &this->m_discoveredIqns.at(index.toInt()) : nullptr;
+}
+
+const IscsiLunInfo* NewSRWizard::selectedIscsiLun() const
+{
+    const QVariant index = this->ui->iscsiLunComboBox->currentData();
+    return index.isValid() && index.toInt() < this->m_discoveredLuns.size() ? &this->m_discoveredLuns.at(index.toInt()) : nullptr;
 }
 
 void NewSRWizard::onISCSILunSelected(int)
@@ -1787,20 +1704,10 @@ QVariantMap NewSRWizard::getProbeConfig(const QVariantMap& deviceConfig, const Q
     if (srType != "gfs2")
         return config;
 
-    if (this->m_selectedSRType != SRType::iSCSI)
-    {
+    if (this->m_selectedSRType == SRType::iSCSI)
+        config["provider"] = "iscsi";
+    else
         config["provider"] = (this->m_selectedSRType == SRType::FCoE) ? "fcoe" : "hba";
-        return config;
-    }
-
-    // C# LVMoISCSI.GetDeviceConfig: gfs2 finds the LUN by its SCSI ID
-    config["provider"] = "iscsi";
-    const int lunIndex = this->ui->iscsiLunComboBox->currentIndex();
-    if (lunIndex >= 0 && lunIndex < this->m_discoveredLuns.size() && !this->m_discoveredLuns[lunIndex].scsiId.isEmpty())
-    {
-        config.remove("LUNid");
-        config["SCSIid"] = this->m_discoveredLuns[lunIndex].scsiId;
-    }
     return config;
 }
 
@@ -1980,7 +1887,8 @@ bool NewSRWizard::evaluateIscsiProbeDecision()
     if (this->m_hasEvaluatedProbeDecisions && this->m_selectedSRType == SRType::iSCSI)
         return true;
 
-    QVariantMap deviceConfig = this->getDeviceConfig();
+    this->collectConfiguration();
+    const QVariantMap deviceConfig = this->getDeviceConfig();
     QString usedSrType;
     QString probeError;
     const QList<QVariantMap> matches = this->probeForExistingSrs(deviceConfig, usedSrType, probeError);
@@ -2451,9 +2359,9 @@ void NewSRWizard::updateSummary()
                               .arg(this->m_gfs2ProvisioningRadio && this->m_gfs2ProvisioningRadio->isChecked()
                                        ? tr("Clustered (gfs2)")
                                        : tr("Standard"));
-            stream << QString("<b>Target:</b> %1<br>").arg(this->m_iscsiTarget);
-            stream << QString("<b>Target IQN:</b> %1<br>").arg(this->m_iscsiTargetIQN);
-            stream << QString("<b>LUN:</b> %1<br>").arg(this->m_iscsiLUN);
+            stream << QString("<b>Target:</b> %1:%2<br>").arg(this->m_iscsiTarget.toHtmlEscaped()).arg(this->m_iscsiPort);
+            stream << QString("<b>Target IQN:</b> %1<br>").arg(this->m_iscsiTargetIQN.toHtmlEscaped());
+            stream << QString("<b>LUN:</b> %1<br>").arg(this->m_iscsiLUN.toHtmlEscaped());
             if (this->m_iscsiUseChap)
                 stream << QString("<b>CHAP User:</b> %1<br>").arg(this->m_iscsiChapUsername);
             break;
@@ -2668,20 +2576,8 @@ QVariantMap NewSRWizard::getDeviceConfig() const
                 config = this->m_iscsiProbeSelectedConfig;
             config["target"] = this->m_iscsiTarget;
             config["targetIQN"] = this->m_iscsiTargetIQN;
-            if (this->m_iscsiTarget.contains(":"))
-            {
-                const QStringList parts = this->m_iscsiTarget.split(":");
-                if (parts.size() == 2)
-                {
-                    config["target"] = parts[0];
-                    config["port"] = parts[1];
-                }
-            } else
-            {
-                config["port"] = "3260";
-            }
-            if (!this->m_iscsiLUN.isEmpty())
-                config["LUNid"] = this->m_iscsiLUN;
+            config["port"] = QString::number(this->m_iscsiPort);
+            config["SCSIid"] = this->m_iscsiScsiId;
             if (this->m_iscsiUseChap)
             {
                 config["chapuser"] = this->m_iscsiChapUsername;

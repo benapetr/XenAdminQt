@@ -33,6 +33,7 @@
 #include "xenlib/xen/network/connectionsmanager.h"
 #include "xenlib/xen/network/heartbeat.h"
 #include "xenlib/xen/network/httpclient.h"
+#include "xenlib/xen/actions/sr/iscsipopulateactions.h"
 #include "xenlib/xen/actions/sr/srprobeaction.h"
 #include "xenlib/xen/actions/vdi/movevirtualdiskaction.h"
 #include "xenlib/xen/actions/vdi/creatediskaction.h"
@@ -3044,6 +3045,149 @@ private slots:
             QVERIFY(action->GetDescription().contains("Target SR"));
         }
         QVERIFY(move.GetApiMethodsToRoleCheck().contains("vm.set_suspend_VDI"));
+    }
+
+    void iscsiTargetIsParsed()
+    {
+        const auto parse = [](const QString& text)
+        {
+            QString host;
+            quint16 port = 0;
+            return IscsiTarget::Parse(text, host, port) ? QString("%1 %2").arg(host).arg(port) : QString("refused");
+        };
+        QCOMPARE(parse(" 10.0.0.1 "), QString("10.0.0.1 3260"));
+        QCOMPARE(parse("filer:3261"), QString("filer 3261"));
+        QCOMPARE(parse("fe80::1"), QString("[fe80::1] 3260"));
+        QCOMPARE(parse("[fe80::1]"), QString("[fe80::1] 3260"));
+        QCOMPARE(parse("[fe80::1]:3261"), QString("[fe80::1] 3261"));
+        for (const QString& text : {"", ":3260", "filer:", "filer:0", "filer:70000", "filer:x", "[]", "[fe80::1]x"})
+            QCOMPARE(parse(text), QString("refused"));
+    }
+
+    void iscsiScanListsIqnsAndLuns_data()
+    {
+        QTest::addColumn<QString>("type");
+        QTest::addColumn<QString>("server");
+        QTest::addColumn<QString>("iqns");
+        QTest::addColumn<QString>("luns");
+        const QString iqns = "iqn.a2 10.0.0.2:3261, iqn.a10 [fe80::1]:3260, * 10.0.0.1:3260";
+        const QString luns = "-1 scsi-x   -1, 0 scsi-0 LIO s0 1024, 1 scsi-1   -1";
+        QTest::newRow("lvm") << "lvmoiscsi" << "good" << iqns << luns;
+        QTest::newRow("gfs2") << "gfs2" << "good" << iqns << luns;
+        QTest::newRow("lvm-nothing") << "lvmoiscsi" << "nothing" << "No IQNs were found on filer." << "No LUNs were found on filer.";
+        QTest::newRow("gfs2-nothing") << "gfs2" << "nothing" << "No IQNs were found on filer." << "No LUNs were found on filer.";
+        QTest::newRow("lvm-broken-list") << "lvmoiscsi" << "broken" << "The server 'filer' gave a bad response to the query." << "The server 'filer' gave a bad response to the query.";
+        const QString login = "Logging in to the iSCSI target failed. Check your user name and password.";
+        QTest::newRow("lvm-other-error") << "lvmoiscsi" << "error" << login << login;
+        QTest::newRow("lvm-no-error") << "lvmoiscsi" << "success" << "The server did not list what is on the iSCSI target." << "The server did not list what is on the iSCSI target.";
+        QTest::newRow("gfs2-login") << "gfs2" << "error" << "Clustered (gfs2) storage with CHAP authentication is not supported." << "Clustered (gfs2) storage with CHAP authentication is not supported.";
+    }
+
+    void iscsiScanListsIqnsAndLuns()
+    {
+        if (!QSslSocket::supportsSsl())
+            QSKIP("TLS backend unavailable");
+        QFETCH(QString, type);
+        QFETCH(QString, server);
+        QFETCH(QString, iqns);
+        QFETCH(QString, luns);
+        TransportTestServer api(QFINDTESTDATA("transport-testdata/server-cert.pem"),
+                                QFINDTESTDATA("transport-testdata/server-key.pem"), {TransportTestServer::Login});
+        api.setKeepAlive();
+        api.setHandler([server](const QString& method, const QJsonArray& params, QJsonValue& answer)
+        {
+            if (method == "Async.SR.probe")
+            {
+                answer = params.at(2).toObject().contains("targetIQN") ? "OpaqueRef:luns" : "OpaqueRef:iqns";
+            } else if (method == "task.get_record")
+            {
+                const bool wantsLuns = params.at(1).toString() == "OpaqueRef:luns";
+                QString xml = wantsLuns
+                    ? "<?xml version=\"1.0\" ?>\n<iscsi-target>\n<LUN><vendor>LIO </vendor><serial>s0</serial><LUNid> 0 </LUNid><size>1024</size><SCSIid>scsi-0</SCSIid></LUN>"
+                      "<LUN><LUNid>1</LUNid><SCSIid>scsi-1</SCSIid></LUN><LUN><SCSIid>scsi-x</SCSIid></LUN><LUN><LUNid>3</LUNid></LUN></iscsi-target>\n"
+                    : "\n<?xml version=\"1.0\" ?>\n<iscsi-target-iqns>\n<TGT><Index>0</Index><IPAddress>10.0.0.1</IPAddress><TargetIQN>*</TargetIQN></TGT>"
+                      "<TGT><Index>1</Index><IPAddress> fe80::1 </IPAddress><TargetIQN>iqn.a10</TargetIQN></TGT>"
+                      "<TGT><Index>2</Index><IPAddress>10.0.0.2</IPAddress><Port>3261</Port><TargetIQN>\n iqn.a2\n</TargetIQN></TGT></iscsi-target-iqns>";
+                if (server == "nothing")
+                    xml.clear();
+                else if (server == "broken")
+                    xml.chop(20);
+                QJsonArray error{wantsLuns ? "SR_BACKEND_FAILURE_107" : "SR_BACKEND_FAILURE_96", "", "missing", xml};
+                if (server == "error")
+                    error = QJsonArray{"SR_BACKEND_FAILURE_68", "", "login failed", ""};
+                answer = QJsonObject{{"status", server == "success" ? "success" : "failure"}, {"progress", 1.0}, {"result", ""}, {"error_info", error}};
+            } else if (method == "SR.probe_ext" && server == "error")
+            {
+                answer = QJsonObject{{"api_error", QJsonArray{"ISCSILogin", "refused"}}};
+            } else if (method == "SR.probe_ext" && server == "nothing")
+            {
+                answer = QJsonArray();
+            } else if (method == "SR.probe_ext" && params.at(2).toObject().contains("targetIQN"))
+            {
+                const auto lun = [](const QString& scsiId, const QJsonObject& extra) { return QJsonObject{{"configuration", QJsonObject{{"SCSIid", scsiId}}}, {"extra_info", extra}}; };
+                answer = QJsonArray{lun("scsi-1", {{"LUNid", "1"}}), lun("scsi-0", {{"LUNid", "0"}, {"vendor", "LIO"}, {"serial", "s0"}, {"size", "1024"}}),
+                                    lun("scsi-x", {}), lun("", {{"LUNid", "3"}})};
+            } else if (method == "SR.probe_ext")
+            {
+                const auto target = [](const QString& address, const QString& port, const QString& iqn) { return QJsonObject{{"configuration", QJsonObject{{"target", address}, {"port", port}, {"targetIQN", iqn}}}}; };
+                answer = QJsonArray{target("10.0.0.1", "3260", "*"), target("fe80::1", "3260", "iqn.a10"), target("10.0.0.2", "3261", "iqn.a2")};
+            } else
+            {
+                return false;
+            }
+            return true;
+        });
+        const int port = api.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected() && connection.IsConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+        const auto noSession = qScopeGuard([&connection]() { connection.SetSession(nullptr); });
+        connection.GetCache()->Update(XenObjectType::Host, "OpaqueRef:host", QVariantMap{{"name_label", "host"}});
+        connection.GetCache()->Update(XenObjectType::Pool, "OpaqueRef:pool", QVariantMap{{"master", "OpaqueRef:host"}});
+
+        IscsiTarget target;
+        target.host = "filer";
+        target.port = 3262;
+        target.chapUsername = "user";
+        target.chapPassword = "secret";
+
+        IscsiPopulateIqnsAction iqnScan(&connection, target, type);
+        iqnScan.RunSync(&session);
+        QStringList found;
+        for (const IscsiIqnInfo& iqn : iqnScan.GetIqns())
+            found << QString("%1 %2:%3").arg(iqn.targetIQN, iqn.ipAddress).arg(iqn.port);
+        QCOMPARE(iqnScan.IsCompleted(), server == "good");
+        QCOMPARE(iqnScan.IsCompleted() ? found.join(", ") : iqnScan.GetErrorMessage(), iqns);
+
+        IscsiPopulateLunsAction lunScan(&connection, target, "iqn.a2", type);
+        lunScan.RunSync(&session);
+        found.clear();
+        for (const IscsiLunInfo& lun : lunScan.GetLuns())
+            found << QString("%1 %2 %3 %4 %5").arg(QString::number(lun.lunId), lun.scsiId, lun.vendor, lun.serial, QString::number(lun.size));
+        QCOMPARE(lunScan.IsCompleted(), server == "good");
+        QCOMPARE(lunScan.IsCompleted() ? found.join(", ") : lunScan.GetErrorMessage(), luns);
+
+        // A scan must not be able to create anything, and the server only takes strings in a device config
+        QList<QJsonObject> configs;
+        for (const QJsonObject& request : api.recordedRequests())
+        {
+            const QString method = request.value("method").toString();
+            QVERIFY2(!method.contains("SR.create"), qPrintable(method));
+            if (method.contains("SR.probe"))
+                configs << request.value("params").toArray().at(2).toObject();
+        }
+        QCOMPARE(configs.size(), 2);
+        QJsonObject expected{{"target", "filer"}, {"port", "3262"}, {"chapuser", "user"}, {"chappassword", "secret"}};
+        if (type == "gfs2")
+            expected["provider"] = "iscsi";
+        QCOMPARE(configs.first(), expected);
+        expected["targetIQN"] = "iqn.a2";
+        QCOMPARE(configs.last(), expected);
     }
 
     void gfs2ProbeFindsTheSr_data()

@@ -101,6 +101,7 @@ set(XENLIB_SOURCES
     xen/actions/sr/forgetsraction.cpp
     xen/actions/sr/srcreateaction.cpp
     xen/actions/sr/srintroduceaction.cpp
+    xen/actions/sr/iscsipopulateactions.cpp
     xen/actions/sr/srprobeaction.cpp
     xen/actions/sr/srreattachaction.cpp
     xen/actions/sr/srrefreshaction.cpp

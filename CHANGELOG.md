@@ -153,6 +153,9 @@ are omitted.
   what is on it, because the second check of the LUN failed or was cancelled
 - Choosing to reattach the SR found on an iSCSI LUN no longer creates a new SR,
   which would have erased the LUN
+- Software iSCSI storage can be created and attached again. Scanning a target
+  always failed. The IQNs and LUNs are now listed as in XenCenter, none of several
+  is selected by itself, and changing the target clears what was found on the old
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

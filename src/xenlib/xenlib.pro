@@ -489,6 +489,7 @@ SOURCES += \
     xen/actions/sr/srreattachaction.cpp \
     xen/actions/sr/srrepairaction.cpp \
     xen/actions/sr/srtrimaction.cpp \
+    xen/actions/sr/iscsipopulateactions.cpp \
     xen/actions/sr/srprobeaction.cpp \
     xen/actions/sr/srscanaction.cpp \
     xen/actions/sr/srrefreshaction.cpp \

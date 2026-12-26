@@ -34,6 +34,7 @@
 #include <QMap>
 #include <QSharedPointer>
 #include <QVariantMap>
+#include "xenlib/xen/actions/sr/iscsipopulateactions.h"
 
 class MainWindow;
 class WizardNavigationPane;
@@ -67,23 +68,6 @@ class NewSRWizard : public QWizard
     Q_OBJECT
 
     public:
-        struct ISCSIIqnInfo
-        {
-            QString targetIQN;
-            QString ipAddress;
-            quint16 port;
-            int index;
-        };
-
-        struct ISCSILunInfo
-        {
-            int lunId;
-            QString scsiId;
-            QString vendor;
-            QString serial;
-            qint64 size;
-        };
-
         struct FibreChannelDevice
         {
             QString scsiId;
@@ -175,6 +159,7 @@ class NewSRWizard : public QWizard
         void onBrowseLocalPath();
         void onCreateNewSRToggled(bool checked);
         void onExistingSRSelected();
+        void onIscsiTargetChanged();
         void onScanISCSITarget();
         void onISCSIIqnSelected(int index);
         void onISCSILunSelected(int index);
@@ -235,6 +220,14 @@ class NewSRWizard : public QWizard
         void collectNameAndDescription();
         void collectConfiguration();
         void resetISCSIState();
+        //! What is typed as the target. Tells the user what is wrong with it and returns false
+        bool readIscsiTarget(IscsiTarget& target);
+        void scanIscsiLuns();
+        void resetIscsiIqns(const QString& text);
+        void resetIscsiLuns(const QString& text);
+        //! nullptr if none is selected
+        const IscsiIqnInfo* selectedIscsiIqn() const;
+        const IscsiLunInfo* selectedIscsiLun() const;
         void resetFibreState();
         void updateNetworkReattachUI(bool enabled);
         void hideAllConfigurations();
@@ -288,17 +281,19 @@ class NewSRWizard : public QWizard
         QString m_localPath;
         QString m_localFilesystem;
 
-        QString m_iscsiTarget;
+        QString m_iscsiTarget; //!< The address of the selected IQN
+        quint16 m_iscsiPort = IscsiTarget::DEFAULT_PORT;
         QString m_iscsiTargetIQN;
-        QString m_iscsiLUN;
+        QString m_iscsiLUN; //!< Its description
+        QString m_iscsiScsiId;
         bool m_iscsiUseChap = false;
         QString m_iscsiChapUsername;
         QString m_iscsiChapPassword;
 
         QString m_selectedSRUuid;
 
-        QList<ISCSIIqnInfo> m_discoveredIqns;
-        QList<ISCSILunInfo> m_discoveredLuns;
+        QList<IscsiIqnInfo> m_discoveredIqns;
+        QList<IscsiLunInfo> m_discoveredLuns;
         QList<FibreChannelDevice> m_discoveredFibreDevices;
         QMap<QString, QString> m_foundSRs;
         QVariantMap m_iscsiProbeSelectedConfig;
