@@ -250,6 +250,8 @@ class NewSRWizard : public QWizard
         QString getLocalSrTypeString() const;
         QString getSelectedBlockSrType() const;
         QString getAlternativeBlockSrType(const QString& srType) const;
+        //! Whether the servers have the storage driver for gfs2. XCP-ng doesn't
+        bool isGfs2Available() const;
         bool isSrUuidInAnyConnectedPool(const QString& srUuid, XenConnection** outConnection = nullptr, QString* outName = nullptr) const;
         ExistingSrDecision askExistingSrDecision(const QString& title, const QString& details, bool foundExisting, bool allowFormat, bool showRepeatCheckbox, bool& repeatForRemaining) const;
         bool evaluateIscsiProbeDecision();

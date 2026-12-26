@@ -26,6 +26,7 @@
  */
 
 #include "srprobeaction.h"
+#include "../../failure.h"
 #include "../../xenapi/xenapi_SR.h"
 #include <QXmlStreamReader>
 
@@ -94,13 +95,14 @@ void SrProbeAction::run()
                                                                                                this->m_deviceConfig,
                                                                                                this->m_srType,
                                                                                                this->m_smConfig));
-            } catch (const std::exception& e)
+            } catch (const Failure& failure)
             {
-                QString error = e.what();
+                // Its text is for the user and may not have the codes
+                const QStringList& error = failure.errorDescription();
 
                 // Ignore expected gfs2 failures (CA-335356, CA-337280)
-                if (error.contains("DeviceNotFoundException") ||
-                    (error.contains("ISCSILogin") &&
+                if ((error.value(0).startsWith("SR_BACKEND_FAILURE") && error.value(1) == "DeviceNotFoundException") ||
+                    (error.size() > 1 && error.value(0) == "ISCSILogin" &&
                      this->m_deviceConfig.contains("chapuser") &&
                      this->m_deviceConfig.contains("chappassword")))
                 {

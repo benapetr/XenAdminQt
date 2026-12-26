@@ -63,6 +63,7 @@
 #include "xenlib/xen/host.h"
 #include "xenlib/xen/pool.h"
 #include "xenlib/xen/role.h"
+#include "xenlib/xen/sm.h"
 #include "xenlib/xen/sr.h"
 #include "xenlib/xen/xenapi/xenapi_SR.h"
 #include "xenlib/xen/network/connectionsmanager.h"
@@ -1766,6 +1767,17 @@ QString NewSRWizard::getAlternativeBlockSrType(const QString& srType) const
     return QString();
 }
 
+bool NewSRWizard::isGfs2Available() const
+{
+    const QList<QSharedPointer<SM>> managers = this->m_connection->GetCache()->GetAll<SM>(XenObjectType::SM);
+    for (const QSharedPointer<SM>& manager : managers)
+    {
+        if (manager && manager->IsValid() && manager->Type().toLower() == "gfs2")
+            return true;
+    }
+    return false;
+}
+
 QVariantMap NewSRWizard::getProbeConfig(const QVariantMap& deviceConfig, const QString& srType) const
 {
     QVariantMap config = deviceConfig;
@@ -1855,6 +1867,9 @@ QList<QVariantMap> NewSRWizard::probeForExistingSrs(const QVariantMap& deviceCon
     const QString altType = this->getAlternativeBlockSrType(usedSrType);
     if (altType.isEmpty() || this->m_selectedSRType == SRType::FCoE)
         return matches;
+    // C# goes by the licence. Without the driver the probe can only fail, and no LUN could be used
+    if (altType == "gfs2" && !this->isGfs2Available())
+        return matches;
 
     QVariantList altProbeResult;
     QString altProbeError;
@@ -1865,6 +1880,8 @@ QList<QVariantMap> NewSRWizard::probeForExistingSrs(const QVariantMap& deviceCon
                                                                  altProbeResult,
                                                                  altProbeError))
     {
+        // Nobody knows what is on the LUN, so it must not count as empty
+        error = altProbeError;
         return matches;
     }
 

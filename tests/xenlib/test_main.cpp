@@ -3046,16 +3046,34 @@ private slots:
         QVERIFY(move.GetApiMethodsToRoleCheck().contains("vm.set_suspend_VDI"));
     }
 
+    void gfs2ProbeFindsTheSr_data()
+    {
+        QTest::addColumn<QStringList>("failure");
+        QTest::addColumn<bool>("completed");
+        QTest::addColumn<int>("found");
+        QTest::newRow("found") << QStringList() << true << 1;
+        QTest::newRow("device-not-seen") << QStringList{"SR_BACKEND_FAILURE_1", "DeviceNotFoundException", "3600a"} << true << 0;
+        QTest::newRow("failed") << QStringList{"SR_BACKEND_FAILURE_1", "OSError", "timed out"} << false << 0;
+    }
+
     void gfs2ProbeFindsTheSr()
     {
+        QFETCH(QStringList, failure);
+        QFETCH(bool, completed);
+        QFETCH(int, found);
         if (!QSslSocket::supportsSsl())
             QSKIP("TLS backend unavailable");
         TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"),
                                    QFINDTESTDATA("transport-testdata/server-key.pem"), {TransportTestServer::Login});
-        server.setHandler([](const QString& method, const QJsonArray&, QJsonValue& answer)
+        server.setHandler([failure](const QString& method, const QJsonArray&, QJsonValue& answer)
         {
             if (method != "SR.probe_ext")
                 return false;
+            if (!failure.isEmpty())
+            {
+                answer = QJsonObject{{"api_error", QJsonArray::fromStringList(failure)}};
+                return true;
+            }
             const QJsonObject configuration{{"SCSIid", "3600a"}, {"provider", "hba"}};
             answer = QJsonArray{QJsonObject{{"configuration", configuration}, {"complete", true}, {"sr", QJsonValue()}, {"extra_info", QJsonObject()}},
                                 QJsonObject{{"configuration", configuration}, {"complete", true}, {"extra_info", QJsonObject()},
@@ -3078,8 +3096,10 @@ private slots:
         SrProbeAction action(&connection, host.data(), "gfs2", {{"SCSIid", "3600a"}, {"provider", "hba"}});
         action.RunSync(&session);
 
-        QVERIFY2(action.IsCompleted(), qPrintable(action.GetErrorMessage()));
-        QCOMPARE(action.discoveredSRs().size(), 1);
+        QCOMPARE(action.IsCompleted(), completed);
+        QCOMPARE(action.discoveredSRs().size(), found);
+        if (found == 0)
+            return;
         const QVariantMap sr = action.discoveredSRs().first().toMap();
         QCOMPARE(sr.value("uuid").toString(), QString("sr-uuid"));
         QCOMPARE(sr.value("name_label").toString(), QString("Cluster"));

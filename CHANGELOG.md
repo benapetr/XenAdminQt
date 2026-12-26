@@ -149,6 +149,8 @@ are omitted.
 - The new storage wizard now finds an existing GFS2 SR on a LUN and offers to
   reattach it. It used to say that the LUN is empty and offered to format it.
   LUNs of different types selected together keep their own type
+- The new storage wizard no longer offers to format a LUN if it couldn't find out
+  what is on it, because the second check of the LUN failed or was cancelled
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 
