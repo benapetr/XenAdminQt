@@ -141,6 +141,9 @@ are omitted.
   an earlier one alone
 - The button for the SSH console only uses real IP addresses. A VM could report
   a made-up one that ran commands on the computer of the user (Linux)
+- Cancelling the prompt for the main password at startup no longer erases the
+  saved servers and passwords. The servers are listed without their passwords,
+  which are there again after the next start with the main password
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

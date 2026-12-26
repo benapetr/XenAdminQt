@@ -2541,33 +2541,27 @@ void MainWindow::restoreConnections()
         return;
     }
 
-    if (savePasswords && SettingsManager::instance().GetRequirePass() && SettingsManager::instance().GetMainKey().isEmpty())
+    if (SettingsManager::instance().ArePasswordsLocked())
     {
         QByteArray storedHash = SettingsManager::instance().GetMainPasswordHash();
         QByteArray hashSalt = SettingsManager::instance().GetMainPasswordHashSalt();
         QByteArray keySalt = SettingsManager::instance().GetMainKeySalt();
         int iterations = SettingsManager::instance().GetMainKdfIterations();
-        if (storedHash.isEmpty())
+        if (storedHash.isEmpty() || hashSalt.isEmpty() || keySalt.isEmpty() || iterations <= 0)
         {
-            qWarning() << "XenAdmin Qt: Main password required but no stored hash found; skipping restore";
-            return;
-        }
-
-        if (hashSalt.isEmpty() || keySalt.isEmpty() || iterations <= 0)
+            qWarning() << "XenAdmin Qt: Main password required but its hash or salts are missing; restoring without passwords";
+        } else
         {
-            qWarning() << "XenAdmin Qt: Main password salts missing; skipping restore";
-            return;
+            EnterMainPasswordDialog enterPassword(storedHash, hashSalt, keySalt, iterations, this);
+            if (enterPassword.exec() == QDialog::Accepted)
+                SettingsManager::instance().SetMainKey(enterPassword.GetDerivedKey());
+            else
+                qDebug() << "XenAdmin Qt: Main password entry canceled; restoring without passwords";
         }
-
-        EnterMainPasswordDialog enterPassword(storedHash, hashSalt, keySalt, iterations, this);
-        if (enterPassword.exec() != QDialog::Accepted)
-        {
-            qDebug() << "XenAdmin Qt: Main password entry canceled; skipping restore";
-            return;
-        }
-
-        SettingsManager::instance().SetMainKey(enterPassword.GetDerivedKey());
     }
+
+    // Without the main password the servers are still listed, but disconnected (as in C#)
+    const bool locked = SettingsManager::instance().ArePasswordsLocked();
 
     // Load all saved connection profiles
     QList<ConnectionProfile> profiles = SettingsManager::instance().LoadConnectionProfiles();
@@ -2598,7 +2592,7 @@ void MainWindow::restoreConnections()
         }
 
         // Only auto-connect when allowed and passwords are saved
-        bool shouldConnect = autoReconnect && savePasswords && (effectiveProfile.GetAutoConnect() || !effectiveProfile.SaveDisconnected());
+        bool shouldConnect = autoReconnect && savePasswords && !locked && (effectiveProfile.GetAutoConnect() || !effectiveProfile.SaveDisconnected());
 
         if (shouldConnect)
         {
@@ -2657,17 +2651,30 @@ void MainWindow::SaveServerList()
         return;
     }
 
+    const QList<XenConnection*> connections = connMgr->GetAllConnections();
+    const auto nameFor = [](const QString& hostname, int port)
+    {
+        return port == 443 ? hostname : QString("%1:%2").arg(hostname).arg(port);
+    };
+    QSet<QString> names;
+    for (const XenConnection* connection : connections)
+    {
+        if (connection)
+            names.insert(nameFor(connection->GetHostname(), connection->GetPort()));
+    }
+
+    // Profiles that stay are not removed first: a locked password can't be written again
+    const bool locked = SettingsManager::instance().ArePasswordsLocked();
     QList<ConnectionProfile> profiles = SettingsManager::instance().LoadConnectionProfiles();
     QMap<QString, ConnectionProfile> existing;
     for (const ConnectionProfile& profile : profiles)
     {
         const QString key = profile.GetHostname() + ":" + QString::number(profile.GetPort());
         existing.insert(key, profile);
-        if (!profile.GetName().isEmpty())
+        if (!profile.GetName().isEmpty() && !names.contains(profile.GetName()))
             SettingsManager::instance().RemoveConnectionProfile(profile.GetName());
     }
 
-    const QList<XenConnection*> connections = connMgr->GetAllConnections();
     for (XenConnection* connection : connections)
     {
         if (!connection)
@@ -2676,9 +2683,7 @@ void MainWindow::SaveServerList()
         const QString hostname = connection->GetHostname();
         const int port = connection->GetPort();
         const QString key = hostname + ":" + QString::number(port);
-        const QString profileName = port == 443
-            ? hostname
-            : QString("%1:%2").arg(hostname).arg(port);
+        const QString profileName = nameFor(hostname, port);
 
         ConnectionProfile profile = existing.value(key, ConnectionProfile(profileName, hostname, port,
                                                                           connection->GetUsername(), false));
@@ -2687,7 +2692,9 @@ void MainWindow::SaveServerList()
         profile.SetHostname(hostname);
         profile.SetPort(port);
         profile.SetUsername(connection->GetUsername());
-        profile.SetSaveDisconnected(!connection->IsConnected());
+        // Nothing was connected automatically while locked, but it should be again next time
+        if (!locked || connection->IsConnected() || !existing.contains(key))
+            profile.SetSaveDisconnected(!connection->IsConnected());
         profile.SetPoolMembers(connection->GetPoolMembers());
 
         const bool rememberPassword = savePasswords && !connection->GetPassword().isEmpty();

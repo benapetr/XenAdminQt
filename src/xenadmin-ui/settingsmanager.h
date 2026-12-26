@@ -89,6 +89,8 @@ class SettingsManager : public QObject
         // Connection profiles
         void SaveConnectionProfile(const ConnectionProfile& profile);
         QList<ConnectionProfile> LoadConnectionProfiles() const;
+        //! Also while the passwords are locked, when saving the profile without a password keeps the stored one
+        void ForgetConnectionPassword(const QString& hostname, int port);
         void RemoveConnectionProfile(const QString& name);
         ConnectionProfile GetLastConnectionProfile() const;
         void SetLastConnectionProfile(const QString& name);
@@ -267,6 +269,8 @@ class SettingsManager : public QObject
         // Main password derived key + verification data
         QByteArray GetMainKey() const;
         void SetMainKey(const QByteArray& key);
+        //! The main password is needed but wasn't entered. Saved passwords can't be read then, and are kept as they are.
+        bool ArePasswordsLocked() const;
         QByteArray GetMainPasswordHash() const;
         void SetMainPasswordHash(const QByteArray& passwordHash);
         QByteArray GetMainPasswordHashSalt() const;

@@ -251,8 +251,10 @@ void SettingsManager::Save()
     this->m_settings->setValue("Session/SavePasswords", this->m_savePasswords);
 
     // C# saves VNC passwords with the server list, only when the session is saved
-    this->m_settings->remove("VNCPasswords");
-    if (this->m_saveSession)
+    const bool keepVncPasswords = this->m_saveSession && this->ArePasswordsLocked();
+    if (!keepVncPasswords)
+        this->m_settings->remove("VNCPasswords");
+    if (this->m_saveSession && !keepVncPasswords)
     {
         this->m_settings->beginGroup("VNCPasswords");
         for (auto it = this->m_vncPasswords.constBegin(); it != this->m_vncPasswords.constEnd(); ++it)
@@ -429,13 +431,19 @@ void SettingsManager::SaveConnectionProfile(const ConnectionProfile& profile)
     this->m_settings->beginGroup(profile.GetName());
 
     QVariantMap profileData = profile.ToVariantMap();
+    const bool locked = this->ArePasswordsLocked();
+    if (locked)
+        profileData.remove("rememberPassword");
     for (auto it = profileData.begin(); it != profileData.end(); ++it)
     {
         this->m_settings->setValue(it.key(), it.value());
     }
 
     // Store password separately if remember password is enabled
-    if (profile.RememberPassword() && !profile.GetPassword().isEmpty())
+    if (locked)
+    {
+        // The stored password stays. A new one can't be protected by the main password, so it isn't saved.
+    } else if (profile.RememberPassword() && !profile.GetPassword().isEmpty())
     {
         QString encryptedPassword = this->encryptPassword_(profile.GetPassword());
         if (encryptedPassword.isEmpty())
@@ -499,6 +507,24 @@ void SettingsManager::RemoveConnectionProfile(const QString& name)
 {
     this->m_settings->beginGroup("ConnectionProfiles");
     this->m_settings->remove(name);
+    this->m_settings->endGroup();
+    emit settingsChanged("ConnectionProfiles");
+}
+
+void SettingsManager::ForgetConnectionPassword(const QString& hostname, int port)
+{
+    this->m_settings->beginGroup("ConnectionProfiles");
+    const QStringList names = this->m_settings->childGroups();
+    for (const QString& name : names)
+    {
+        this->m_settings->beginGroup(name);
+        if (this->m_settings->value("hostname").toString() == hostname && this->m_settings->value("port", 443).toInt() == port)
+        {
+            this->m_settings->remove("password");
+            this->m_settings->setValue("rememberPassword", false);
+        }
+        this->m_settings->endGroup();
+    }
     this->m_settings->endGroup();
     emit settingsChanged("ConnectionProfiles");
 }
@@ -1344,7 +1370,10 @@ QString SettingsManager::decryptPassword_(const QString& encrypted) const
     // This has to take precedence in order to convert from settings created before master password
     if (EncryptionUtils::IsProtectedString(encrypted))
         return EncryptionUtils::UnprotectString(encrypted);
-    
+
+    if (this->ArePasswordsLocked())
+        return QString();
+
     // Check if encrypted with master password (AES format: "base64,base64")
     if (this->GetRequirePass() && !this->GetMainKey().isEmpty() && encrypted.contains(','))
     {
@@ -1394,6 +1423,11 @@ QByteArray SettingsManager::GetMainKey() const
 void SettingsManager::SetMainKey(const QByteArray& key)
 {
     this->m_mainKey = key;
+}
+
+bool SettingsManager::ArePasswordsLocked() const
+{
+    return this->m_savePasswords && this->m_requirePass && this->m_mainKey.isEmpty();
 }
 
 QByteArray SettingsManager::GetMainPasswordHash() const

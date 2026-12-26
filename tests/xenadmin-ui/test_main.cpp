@@ -42,6 +42,7 @@
 #include <QTemporaryDir>
 #include <QDeadlineTimer>
 #include <QDataStream>
+#include "connectionprofile.h"
 #include "settingsmanager.h"
 #include "settingspanels/vmappliancestartorderpage.h"
 #include "settingspanels/vmgroupvmspage.h"
@@ -225,6 +226,70 @@ private slots:
 
         settings.SetConnectionProxyPassword(QString());
         settings.SetVNCPassword("vm-key", nullptr);
+    }
+
+    void lockedPasswordsAreKept()
+    {
+        SettingsManager& settings = SettingsManager::instance();
+        const QByteArray mainKey(32, 'k');
+        settings.SetRequirePass(true);
+        settings.SetMainKey(mainKey);
+        QVERIFY(!settings.ArePasswordsLocked());
+        const auto load = [&settings](const QString& host)
+        {
+            for (const ConnectionProfile& profile : settings.LoadConnectionProfiles())
+            {
+                if (profile.GetHostname() == host)
+                    return profile;
+            }
+            return ConnectionProfile();
+        };
+        for (const char* host : {"one", "two"})
+        {
+            ConnectionProfile profile(host, host, 443, "root", true);
+            profile.SetPassword("server secret");
+            settings.SaveConnectionProfile(profile);
+        }
+        const QString vnc = "vnc secret", other = "other secret";
+        settings.SetVNCPassword("vm-locked", &vnc);
+
+        // The next start, without the main password
+        settings.SetMainKey(QByteArray());
+        settings.Load();
+        QVERIFY(settings.ArePasswordsLocked());
+        ConnectionProfile one = load("one");
+        QCOMPARE(one.GetPassword(), QString()); // and not the encrypted text
+        QString password;
+        QVERIFY(!settings.GetVNCPassword("vm-locked", &password));
+
+        // Neither saving without a password nor with a new one replaces what is stored
+        one.SetRememberPassword(false);
+        one.SetFriendlyName("Pool one");
+        settings.SaveConnectionProfile(one);
+        one.SetRememberPassword(true);
+        one.SetPassword(other);
+        settings.SaveConnectionProfile(one);
+        settings.SetVNCPassword("vm-locked", &other); // Only for this session
+        QVERIFY(settings.GetVNCPassword("vm-locked", &password));
+        QCOMPARE(password, other);
+        settings.ForgetConnectionPassword("two", 443);
+        settings.Sync();
+
+        settings.Load();
+        settings.SetMainKey(mainKey);
+        QCOMPARE(load("one").GetPassword(), QString("server secret"));
+        QCOMPARE(load("one").GetFriendlyName(), QString("Pool one"));
+        QVERIFY(load("one").RememberPassword());
+        QCOMPARE(load("two").GetHostname(), QString("two"));
+        QCOMPARE(load("two").GetPassword(), QString());
+        QVERIFY(settings.GetVNCPassword("vm-locked", &password));
+        QCOMPARE(password, vnc);
+
+        settings.SetVNCPassword("vm-locked", nullptr);
+        settings.RemoveConnectionProfile("one");
+        settings.RemoveConnectionProfile("two");
+        settings.SetMainKey(QByteArray());
+        settings.SetRequirePass(false);
     }
 
     // ===== LEGACY-PASSWORDS BEGIN: remove before the first release =====

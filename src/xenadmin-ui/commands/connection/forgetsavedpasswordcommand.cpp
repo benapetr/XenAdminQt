@@ -27,6 +27,7 @@
 
 #include "forgetsavedpasswordcommand.h"
 #include "../../mainwindow.h"
+#include "../../settingsmanager.h"
 #include "xenlib/xen/network/connection.h"
 #include "xenlib/xen/xenobject.h"
 
@@ -76,6 +77,7 @@ void ForgetSavedPasswordCommand::Run()
         {
             connection->SetPassword(QString());
             connection->SetExpectPasswordIsCorrect(false);
+            SettingsManager::instance().ForgetConnectionPassword(connection->GetHostname(), connection->GetPort());
         }
     }
 
