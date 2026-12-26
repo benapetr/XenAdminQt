@@ -2394,7 +2394,7 @@ void NewSRWizard::accept()
         return;
     }
 
-    QSharedPointer<Pool> pool = this->m_connection->GetCache()->GetPool();
+    QSharedPointer<Pool> pool = this->m_connection->GetCache()->GetPoolOfOne();
     if (pool.isNull())
     {
         QMessageBox::critical(this, tr("Error"), tr("Failed to get pool information. Connection may be lost."));

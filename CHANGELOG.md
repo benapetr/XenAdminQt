@@ -156,6 +156,8 @@ are omitted.
 - Software iSCSI storage can be created and attached again. Scanning a target
   always failed. The IQNs and LUNs are now listed as in XenCenter, none of several
   is selected by itself, and changing the target clears what was found on the old
+- The new storage wizard works on a standalone server. Finish used to say that
+  the pool information is missing if the pool has no name
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 
