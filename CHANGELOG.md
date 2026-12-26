@@ -144,6 +144,8 @@ are omitted.
 - Cancelling the prompt for the main password at startup no longer erases the
   saved servers and passwords. The servers are listed without their passwords,
   which are there again after the next start with the main password
+- Removing servers from a pool now warns that everything on their local storage
+  is deleted, and "No" is the default answer
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

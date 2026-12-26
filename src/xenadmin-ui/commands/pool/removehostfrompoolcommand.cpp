@@ -36,6 +36,7 @@
 #include "xenlib/xen/network/connectionsmanager.h"
 #include <QCoreApplication>
 #include <QMessageBox>
+#include <QPushButton>
 #include <QSharedPointer>
 #include <QTcpSocket>
 #include <QThread>
@@ -110,22 +111,32 @@ void RemoveHostFromPoolCommand::Run()
     QSharedPointer<Pool> pool = hosts.first()->GetPool();
     QString poolName = pool ? pool->GetName() : QString();
 
+    // The server erases its local storage when it leaves the pool
     QString confirmation;
     if (hosts.size() == 1)
     {
-        QString hostName = hosts.first()->GetName();
-        confirmation = QString("Are you sure you want to eject '%1' from the pool '%2'?\n\n"
-                               "The host will become a standalone server and will need to be rebooted.\n"
-                               "All running VMs on this host will be shut down.")
-                           .arg(hostName, poolName);
+        confirmation = tr("Do you want to remove '%1' from pool '%2'?\n\n"
+                          "This will permanently delete and reinitialize all local storage on '%1'. Your data will be lost, "
+                          "and the server will be rebooted. If Active Directory is configured for pool '%2', the server "
+                          "will be removed from the domain.")
+                           .arg(hosts.first()->GetName(), poolName);
     } else
     {
-        confirmation = QString("Are you sure you want to eject the selected hosts from the pool '%1'?")
+        confirmation = tr("Do you want to remove the selected servers from pool '%1'?\n\n"
+                          "This will permanently delete and reinitialize all local storage on the servers. Your data will be "
+                          "lost, and the servers will be rebooted. If Active Directory is configured for pool '%1', the "
+                          "servers will be removed from the domain.")
                            .arg(poolName);
     }
 
-    int result = QMessageBox::question(MainWindow::instance(), "Remove Server from Pool", confirmation, QMessageBox::Yes | QMessageBox::No);
-    if (result != QMessageBox::Yes)
+    QMessageBox box(QMessageBox::Warning, tr("Remove From Pool"), confirmation, QMessageBox::NoButton, MainWindow::instance());
+    box.setTextFormat(Qt::PlainText);
+    const QPushButton* yesButton = box.addButton(tr("&Yes, Remove"), QMessageBox::YesRole);
+    QPushButton* noButton = box.addButton(QMessageBox::No);
+    box.setDefaultButton(noButton);
+    box.setEscapeButton(noButton);
+    box.exec();
+    if (box.clickedButton() != yesButton)
         return;
 
     QList<AsyncOperation*> actions;
