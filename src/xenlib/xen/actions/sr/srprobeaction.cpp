@@ -89,11 +89,11 @@ void SrProbeAction::run()
             // GFS2 uses probe_ext (synchronous, returns structured data)
             try
             {
-                this->m_discoveredSRs = XenAPI::SR::probe_ext(this->GetSession(),
-                                                        this->m_host->OpaqueRef(),
-                                                        this->m_deviceConfig,
-                                                        this->m_srType,
-                                                        this->m_smConfig);
+                this->m_discoveredSRs = SrProbeAction::parseProbeResults(XenAPI::SR::probe_ext(this->GetSession(),
+                                                                                               this->m_host->OpaqueRef(),
+                                                                                               this->m_deviceConfig,
+                                                                                               this->m_srType,
+                                                                                               this->m_smConfig));
             } catch (const std::exception& e)
             {
                 QString error = e.what();
@@ -134,6 +134,23 @@ void SrProbeAction::run()
     {
         this->setError(QString("Failed to probe for SRs: %1").arg(e.what()));
     }
+}
+
+QVariantList SrProbeAction::parseProbeResults(const QVariantList& probeResults)
+{
+    // C# SR.ParseSRList: what was found is in "sr", which is empty for a place without an SR
+    QVariantList result;
+    for (const QVariant& entry : probeResults)
+    {
+        const QVariantMap probeResult = entry.toMap();
+        QVariantMap sr = probeResult.value("sr").toMap();
+        if (sr.isEmpty())
+            continue;
+
+        sr["configuration"] = probeResult.value("configuration").toMap();
+        result.append(sr);
+    }
+    return result;
 }
 
 QVariantList SrProbeAction::parseSRListXML(const QString& xml)

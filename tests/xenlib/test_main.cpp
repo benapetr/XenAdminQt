@@ -33,6 +33,7 @@
 #include "xenlib/xen/network/connectionsmanager.h"
 #include "xenlib/xen/network/heartbeat.h"
 #include "xenlib/xen/network/httpclient.h"
+#include "xenlib/xen/actions/sr/srprobeaction.h"
 #include "xenlib/xen/actions/vdi/movevirtualdiskaction.h"
 #include "xenlib/xen/actions/vdi/creatediskaction.h"
 #include "xenlib/xen/actions/vbd/vbdcreateandplugaction.h"
@@ -3043,6 +3044,46 @@ private slots:
             QVERIFY(action->GetDescription().contains("Target SR"));
         }
         QVERIFY(move.GetApiMethodsToRoleCheck().contains("vm.set_suspend_VDI"));
+    }
+
+    void gfs2ProbeFindsTheSr()
+    {
+        if (!QSslSocket::supportsSsl())
+            QSKIP("TLS backend unavailable");
+        TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"),
+                                   QFINDTESTDATA("transport-testdata/server-key.pem"), {TransportTestServer::Login});
+        server.setHandler([](const QString& method, const QJsonArray&, QJsonValue& answer)
+        {
+            if (method != "SR.probe_ext")
+                return false;
+            const QJsonObject configuration{{"SCSIid", "3600a"}, {"provider", "hba"}};
+            answer = QJsonArray{QJsonObject{{"configuration", configuration}, {"complete", true}, {"sr", QJsonValue()}, {"extra_info", QJsonObject()}},
+                                QJsonObject{{"configuration", configuration}, {"complete", true}, {"extra_info", QJsonObject()},
+                                            {"sr", QJsonObject{{"uuid", "sr-uuid"}, {"name_label", "Cluster"}, {"total_space", 1024}}}}};
+            return true;
+        });
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected() && connection.IsConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+        const auto noSession = qScopeGuard([&connection]() { connection.SetSession(nullptr); });
+        connection.GetCache()->Update(XenObjectType::Host, "OpaqueRef:host", QVariantMap{{"name_label", "host"}});
+        const QSharedPointer<Host> host = connection.GetCache()->ResolveObject<Host>("OpaqueRef:host");
+
+        SrProbeAction action(&connection, host.data(), "gfs2", {{"SCSIid", "3600a"}, {"provider", "hba"}});
+        action.RunSync(&session);
+
+        QVERIFY2(action.IsCompleted(), qPrintable(action.GetErrorMessage()));
+        QCOMPARE(action.discoveredSRs().size(), 1);
+        const QVariantMap sr = action.discoveredSRs().first().toMap();
+        QCOMPARE(sr.value("uuid").toString(), QString("sr-uuid"));
+        QCOMPARE(sr.value("name_label").toString(), QString("Cluster"));
+        QCOMPARE(sr.value("configuration").toMap().value("provider").toString(), QString("hba"));
     }
 
     void movedDiskReplacesTheOriginal_data()

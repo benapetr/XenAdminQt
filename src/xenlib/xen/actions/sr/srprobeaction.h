@@ -93,6 +93,7 @@ public:
      * - "name_description" - SR description
      * - "total_space" - Total space in bytes
      * - "free_space" - Free space in bytes
+     * - "configuration" - Device config to attach the SR with (gfs2 only)
      *
      * C# equivalent: SRs property
      */
@@ -123,7 +124,7 @@ protected:
      *
      * For gfs2:
      * 1. Calls SR.probe_ext() (synchronous)
-     * 2. Returns structured data directly
+     * 2. Keeps the results that have an SR
      * 3. Ignores expected failures (DeviceNotFoundException, ISCSI auth)
      *
      * C# equivalent: Run() override
@@ -145,6 +146,13 @@ private:
      * C# equivalent: SR.ParseSRListXML()
      */
     QVariantList parseSRListXML(const QString& xml);
+
+    /**
+     * @brief Convert the result of SR.probe_ext to the same records as parseSRListXML()
+     *
+     * C# equivalent: SR.ParseSRList()
+     */
+    static QVariantList parseProbeResults(const QVariantList& probeResults);
 };
 
 #endif // SRPROBEACTION_H

@@ -146,6 +146,9 @@ are omitted.
   which are there again after the next start with the main password
 - Removing servers from a pool now warns that everything on their local storage
   is deleted, and "No" is the default answer
+- The new storage wizard now finds an existing GFS2 SR on a LUN and offers to
+  reattach it. It used to say that the LUN is empty and offered to format it.
+  LUNs of different types selected together keep their own type
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

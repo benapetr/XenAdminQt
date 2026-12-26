@@ -101,6 +101,7 @@ class NewSRWizard : public QWizard
             bool poolMetadataDetected;
             QString existingSrUuid;
             QVariantMap existingSrConfiguration;
+            QString srType; //!< Of the SR to create or to reattach
         };
 
         explicit NewSRWizard(XenConnection* connection, MainWindow* parent = nullptr);
@@ -254,6 +255,8 @@ class NewSRWizard : public QWizard
         bool evaluateIscsiProbeDecision();
         bool evaluateFibreProbeDecision();
         QList<QVariantMap> probeForExistingSrs(const QVariantMap& deviceConfig, QString& usedSrType, QString& error) const;
+        //! The device config for a probe for that type of SR. gfs2 needs to know what the device is connected with
+        QVariantMap getProbeConfig(const QVariantMap& deviceConfig, const QString& srType) const;
         static QVariantMap normalizeProbeConfig(const QVariantMap& config);
         void clearPlannedProbeSelections();
         QString getSelectedNfsVersion() const;

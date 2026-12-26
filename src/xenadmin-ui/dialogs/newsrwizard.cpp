@@ -1597,7 +1597,7 @@ void NewSRWizard::onScanFibreDevices()
                 device.nameDescription = config.value("name_description").toString();
                 device.eth = config.value("eth").toString();
                 device.poolMetadataDetected = config.value("pool_metadata_detected", false).toBool();
-                device.existingSrUuid = result.value("uuid").toString();
+                device.existingSrUuid = result.value("sr").toMap().value("uuid").toString();
                 device.existingSrConfiguration = config;
 
                 QString sizeStr = config.value("size").toString().trimmed().toLower();
@@ -1766,6 +1766,29 @@ QString NewSRWizard::getAlternativeBlockSrType(const QString& srType) const
     return QString();
 }
 
+QVariantMap NewSRWizard::getProbeConfig(const QVariantMap& deviceConfig, const QString& srType) const
+{
+    QVariantMap config = deviceConfig;
+    if (srType != "gfs2")
+        return config;
+
+    if (this->m_selectedSRType != SRType::iSCSI)
+    {
+        config["provider"] = (this->m_selectedSRType == SRType::FCoE) ? "fcoe" : "hba";
+        return config;
+    }
+
+    // C# LVMoISCSI.GetDeviceConfig: gfs2 finds the LUN by its SCSI ID
+    config["provider"] = "iscsi";
+    const int lunIndex = this->ui->iscsiLunComboBox->currentIndex();
+    if (lunIndex >= 0 && lunIndex < this->m_discoveredLuns.size() && !this->m_discoveredLuns[lunIndex].scsiId.isEmpty())
+    {
+        config.remove("LUNid");
+        config["SCSIid"] = this->m_discoveredLuns[lunIndex].scsiId;
+    }
+    return config;
+}
+
 QVariantMap NewSRWizard::normalizeProbeConfig(const QVariantMap& config)
 {
     QVariantMap normalized = config;
@@ -1810,7 +1833,7 @@ QList<QVariantMap> NewSRWizard::probeForExistingSrs(const QVariantMap& deviceCon
     QString probeError;
     if (!const_cast<NewSRWizard*>(this)->runSrProbeWithProgress(tr("Probing Storage"),
                                                                  masterRef,
-                                                                 deviceConfig,
+                                                                 this->getProbeConfig(deviceConfig, usedSrType),
                                                                  usedSrType,
                                                                  probeResult,
                                                                  probeError))
@@ -1837,7 +1860,7 @@ QList<QVariantMap> NewSRWizard::probeForExistingSrs(const QVariantMap& deviceCon
     QString altProbeError;
     if (!const_cast<NewSRWizard*>(this)->runSrProbeWithProgress(tr("Probing Storage"),
                                                                  masterRef,
-                                                                 deviceConfig,
+                                                                 this->getProbeConfig(deviceConfig, altType),
                                                                  altType,
                                                                  altProbeResult,
                                                                  altProbeError))
@@ -2061,8 +2084,6 @@ bool NewSRWizard::evaluateFibreProbeDecision()
         probeConfig["SCSIid"] = device.scsiId;
         if (this->m_selectedSRType == SRType::FCoE)
             probeConfig["path"] = device.path;
-        if (this->getSelectedBlockSrType() == "gfs2")
-            probeConfig["provider"] = (this->m_selectedSRType == SRType::FCoE) ? "fcoe" : "hba";
 
         QString usedType;
         QString probeError;
@@ -2079,22 +2100,17 @@ bool NewSRWizard::evaluateFibreProbeDecision()
         {
             const QVariantMap existing = matches.first();
             device.existingSrUuid = existing.value("uuid").toString();
-            device.existingSrConfiguration = normalizeProbeConfig(existing.value("configuration").toMap());
+            device.existingSrConfiguration = this->getProbeConfig(probeConfig, usedType);
+            const QVariantMap foundConfiguration = normalizeProbeConfig(existing.value("configuration").toMap());
+            for (auto it = foundConfiguration.constBegin(); it != foundConfiguration.constEnd(); ++it)
+                device.existingSrConfiguration.insert(it.key(), it.value());
+            device.srType = usedType;
             existingCandidates.append(device);
-
-            if (this->m_gfs2ProvisioningRadio && this->m_standardProvisioningRadio)
-            {
-                QSignalBlocker blockStd(this->m_standardProvisioningRadio);
-                QSignalBlocker blockGfs2(this->m_gfs2ProvisioningRadio);
-                if (usedType == "gfs2")
-                    this->m_gfs2ProvisioningRadio->setChecked(true);
-                else
-                    this->m_standardProvisioningRadio->setChecked(true);
-            }
         } else
         {
             device.existingSrUuid.clear();
             device.existingSrConfiguration.clear();
+            device.srType = this->getSelectedBlockSrType();
             emptyCandidates.append(device);
         }
     }
@@ -2146,6 +2162,7 @@ bool NewSRWizard::evaluateFibreProbeDecision()
         {
             device.existingSrUuid.clear();
             device.existingSrConfiguration.clear();
+            device.srType = this->getSelectedBlockSrType();
         }
         finalPlans.append(device);
     }
@@ -2253,8 +2270,8 @@ QList<NewSRWizard::PlannedAction> NewSRWizard::buildPlannedActions(const QShared
             {
                 deviceConfig["path"] = device.path;
             }
-            if (defaultType == "gfs2")
-                deviceConfig["provider"] = (this->m_selectedSRType == SRType::FCoE) ? "fcoe" : "hba";
+            const QString srType = device.srType.isEmpty() ? defaultType : device.srType;
+            deviceConfig = this->getProbeConfig(deviceConfig, srType);
 
             // If probe found an existing SR on this LUN, prefer its device config/uuid.
             const QString existingUuid = device.existingSrUuid.trimmed();
@@ -2267,7 +2284,7 @@ QList<NewSRWizard::PlannedAction> NewSRWizard::buildPlannedActions(const QShared
                     deviceConfig["path"] = device.path;
             }
 
-            appendPlan(existingUuid, deviceConfig, defaultSmConfig);
+            appendPlan(existingUuid, deviceConfig, defaultSmConfig, srType);
         }
 
         return plans;
@@ -2412,10 +2429,14 @@ void NewSRWizard::updateSummary()
         case SRType::HBA:
         case SRType::FCoE:
             if (this->m_provisioningGroup && this->m_provisioningGroup->isVisible())
-                stream << QString("<b>Provisioning:</b> %1<br>")
-                              .arg(this->m_gfs2ProvisioningRadio && this->m_gfs2ProvisioningRadio->isChecked()
-                                       ? tr("Clustered (gfs2)")
-                                       : tr("Standard"));
+            {
+                // An SR that is reattached keeps its type
+                QStringList provisioning;
+                for (const FibreChannelDevice& device : this->m_plannedFibreDevices)
+                    provisioning.append(device.srType == "gfs2" ? tr("Clustered (gfs2)") : tr("Standard"));
+                provisioning.removeDuplicates();
+                stream << QString("<b>Provisioning:</b> %1<br>").arg(provisioning.join(", "));
+            }
             stream << tr("<b>Configuration:</b> Selected Fibre Channel devices will be used.<br>");
             break;
     }
