@@ -169,6 +169,16 @@ class OvfPackage
         QStringList DiskFileRefs() const { return this->diskFileRefs_; }
 
         /**
+         * @brief How a file of the package is compressed, such as "gzip"; empty if it isn't.
+         *
+         * Packages of older versions of this program don't say it, so the name counts too.
+         */
+        QString FileCompression(const QString& href) const
+        {
+            return this->compressionByHref_.value(href, href.endsWith(".gz", Qt::CaseInsensitive) ? QString("gzip") : QString());
+        }
+
+        /**
          * @brief Disk file hrefs used by each VirtualSystem.
          *
          * Keys match VirtualSystemNames(). Values are the hrefs from References/File
@@ -359,6 +369,7 @@ class OvfPackage
         QStringList eulas_;
         QStringList networkNames_;
         QStringList diskFileRefs_;
+        QMap<QString, QString> compressionByHref_;
         QMap<QString, QStringList> diskFileRefsBySystem_;
         QStringList virtualSystemNames_;
         QMap<QString, OvfVirtualHardware> virtualHardwareBySystem_;

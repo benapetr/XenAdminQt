@@ -54,6 +54,7 @@ struct OvfDiskEntry
     QString name;
     QString description;
     bool   isCdrom       = false;
+    bool   compressed    = false; ///< The file is compressed with gzip
 };
 
 /**

@@ -26,6 +26,7 @@
  */
 
 #include "importapplianceaction.h"
+#include "../../../utils/gzfile.h"
 #include "../../../ovf/ovfpackage.h"
 #include "../../xenapi/xenapi_VM.h"
 #include "../../xenapi/xenapi_Task.h"
@@ -33,6 +34,7 @@
 #include "../../session.h"
 #include "../../network/connection.h"
 #include "../../failure.h"
+#include <memory>
 #include <QFile>
 #include <QFileInfo>
 #include <QDir>
@@ -398,6 +400,28 @@ void ImportApplianceAction::run()
                     const int diskProgressStart = vmProgressBase + (diskIdx * (vmProgressEnd - vmProgressBase) / qMax(diskCount, 1));
                     const int diskProgressEnd   = vmProgressBase + ((diskIdx + 1) * (vmProgressEnd - vmProgressBase) / qMax(diskCount, 1));
 
+                    // The server only takes the disk itself (C# Import.ImportFile)
+                    QString uploadPath = diskPath;
+                    std::unique_ptr<QTemporaryDir> unpacked; // Removed after the upload
+                    const QString compression = pkg.FileCompression(dm.diskHref);
+                    if (compression == "gzip")
+                    {
+                        this->setDescriptionSafe(QString("Decompressing disk '%1' (%2/%3)...")
+                                                 .arg(dm.diskHref).arg(diskIdx + 1).arg(diskCount));
+                        unpacked.reset(new QTemporaryDir());
+                        if (!unpacked->isValid())
+                            throw std::runtime_error(unpacked->errorString().toStdString());
+                        uploadPath = unpacked->filePath("disk.vhd");
+                        QString unpackError;
+                        const bool ok = GzFile::Decompress(diskPath, uploadPath, [this](int) { return !this->IsCancelled(); }, unpackError);
+                        this->checkCancelled();
+                        if (!ok)
+                            throw std::runtime_error(tr("Failed to decompress disk '%1': %2").arg(dm.diskHref, unpackError).toStdString());
+                    } else if (!compression.isEmpty())
+                    {
+                        throw std::runtime_error(tr("Disk '%1' is compressed in an unknown way (%2).").arg(dm.diskHref, compression).toStdString());
+                    }
+
                     this->setDescriptionSafe(QString("Uploading disk '%1' (%2/%3)...")
                                              .arg(dm.diskHref).arg(diskIdx + 1).arg(diskCount));
                     this->setPercentCompleteSafe(diskProgressStart);
@@ -405,7 +429,7 @@ void ImportApplianceAction::run()
                     QString vdiRef;
                     this->step(tr("Failed to upload disk '%1'").arg(dm.diskHref), [&]()
                     {
-                        vdiRef = this->uploadDisk(srRef, dm.diskHref, diskPath, 0, diskProgressStart, diskProgressEnd);
+                        vdiRef = this->uploadDisk(srRef, dm.diskHref, uploadPath, 0, diskProgressStart, diskProgressEnd);
                     });
 
                     // Attach as VBD (first disk is bootable)

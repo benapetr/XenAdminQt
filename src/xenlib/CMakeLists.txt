@@ -23,6 +23,7 @@ set(XENLIB_SOURCES
     ovf/ovfwriter.cpp
     ovf/tarheader.cpp
     utils/decompressgzaction.cpp
+    utils/gzfile.cpp
     utils/downloadfileaction.cpp
     utils/tcpkeepalive.cpp
     utils/encryption.cpp

@@ -747,6 +747,9 @@ void OvfPackage::parseFromOvfXml(const QString& xml){
             const QString id = firstAttributeByLocalName(fileElem, "id");
             if (!id.isEmpty() && !href.isEmpty())
                 fileHrefById.insert(id, href);
+            const QString compression = firstAttributeByLocalName(fileElem, "compression").toLower();
+            if (!href.isEmpty() && !compression.isEmpty() && compression != "identity")
+                this->compressionByHref_.insert(href, compression);
             if (!href.isEmpty() && !this->diskFileRefs_.contains(href))
                 this->diskFileRefs_ << href;
         }

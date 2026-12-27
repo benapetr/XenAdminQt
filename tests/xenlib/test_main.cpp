@@ -17,6 +17,7 @@
 #include "xenlib/xen/xenobjecttype.h"
 #include "xenlib/ovf/ovfpackage.h"
 #include "xenlib/ovf/ovfwriter.h"
+#include "xenlib/utils/decompressgzaction.h"
 #include "xenlib/ovf/tarheader.h"
 #include <QBuffer>
 #include "test_helpers.h"
@@ -4385,6 +4386,63 @@ private slots:
         QCOMPARE(VhdFile::VirtualSize(dir.filePath("disk.vhd")), qint64(6 * 1024 * 1024));
     }
 
+    void decompressedFileIsCompleteOrGone()
+    {
+        QTemporaryDir dir;
+        QByteArray content;
+        for (int i = 0; content.size() < 3 * 1024 * 1024; ++i)
+            content += QByteArray::number(i) + '\n';
+        QFile file(dir.filePath("disk.vhd"));
+        QVERIFY(file.open(QIODevice::WriteOnly) && file.write(content) == content.size());
+        file.close();
+        OvfEnvelopeData package;
+        OvfVirtualSystemEntry system;
+        OvfDiskEntry disk;
+        disk.href = "disk.vhd";
+        system.disks << disk;
+        package.systems << system;
+        QVERIFY(OvfWriter().compressVhds(package, dir.path()));
+        QVERIFY(!file.exists());
+
+        const QString compressed = dir.filePath("disk.vhd.gz");
+        const auto run = [&]()
+        {
+            DecompressGzAction action(compressed, file.fileName());
+            action.RunAsync();
+            QTest::qWaitFor([&action]() { return action.GetState() > AsyncOperation::Running; }, 10000);
+            QThreadPool::globalInstance()->waitForDone(5000);
+            return action.GetState() == AsyncOperation::Completed ? QString("completed") : "failed: " + action.GetErrorMessage();
+        };
+        QCOMPARE(run(), QString("completed"));
+        QVERIFY(file.open(QIODevice::ReadOnly) && file.readAll() == content);
+        file.close();
+
+#ifdef Q_OS_UNIX
+        {
+            // Writing beyond this size fails, like on a full disk
+            rlimit unlimited{};
+            QCOMPARE(getrlimit(RLIMIT_FSIZE, &unlimited), 0);
+            const auto oldHandler = std::signal(SIGXFSZ, SIG_IGN);
+            const auto restore = qScopeGuard([&]()
+            {
+                setrlimit(RLIMIT_FSIZE, &unlimited);
+                std::signal(SIGXFSZ, oldHandler);
+            });
+            rlimit limited = unlimited;
+            limited.rlim_cur = 1024 * 1024;
+            QCOMPARE(setrlimit(RLIMIT_FSIZE, &limited), 0);
+            const QString result = run();
+            QVERIFY2(result.startsWith("failed: ") && result.contains(file.fileName()), qPrintable(result));
+            QVERIFY(!file.exists());
+        }
+#endif
+
+        QVERIFY(QFile::resize(compressed, QFileInfo(compressed).size() - 100)); // Like after a broken download
+        const QString result = run();
+        QVERIFY2(result.startsWith("failed: "), qPrintable(result));
+        QVERIFY(!file.exists());
+    }
+
     void exportedVmsKeepTheirDisks_data()
     {
         QTest::addColumn<bool>("compress");
@@ -4799,12 +4857,17 @@ private slots:
     {
         QTest::addColumn<bool>("appliance");
         QTest::addColumn<QString>("refused");
+        QTest::addColumn<QString>("compression");
+        QTest::newRow("appliance gzip") << true << "" << "gzip";
+        QTest::newRow("appliance gzip, not declared") << true << "" << "undeclared";
+        QTest::newRow("appliance damaged gzip") << true << "decompress" << "damaged";
+        QTest::newRow("appliance other compression") << true << "unknown way" << "bzip2";
         for (const bool appliance : {false, true})
         {
             for (const char* refused : {"", "VBD.create", "VIF.create", "VTPM.create", "Async.VM.start"})
             {
                 if (!appliance || qstrcmp(refused, "VTPM.create") != 0)
-                    QTest::newRow(qPrintable(QString(appliance ? "appliance " : "image ") + refused)) << appliance << QString(refused);
+                    QTest::newRow(qPrintable(QString(appliance ? "appliance " : "image ") + refused)) << appliance << QString(refused) << QString();
             }
         }
     }
@@ -4815,6 +4878,7 @@ private slots:
             QSKIP("TLS backend unavailable");
         QFETCH(bool, appliance);
         QFETCH(QString, refused);
+        QFETCH(QString, compression);
         QTemporaryDir dir;
         const auto write = [&dir](const QString& name, const QByteArray& data)
         {
@@ -4823,8 +4887,26 @@ private slots:
         };
         const QByteArray vhd = makeVhd(1);
         QVERIFY(write("disk.vhd", vhd));
+        QString diskName = "disk.vhd";
+        if (!compression.isEmpty() && compression != "bzip2")
+        {
+            OvfEnvelopeData package;
+            OvfVirtualSystemEntry system;
+            OvfDiskEntry disk;
+            disk.href = diskName;
+            system.disks << disk;
+            package.systems << system;
+            QVERIFY(OvfWriter().compressVhds(package, dir.path()));
+            diskName = package.systems.first().disks.first().href;
+            QCOMPARE(diskName, QString("disk.vhd.gz"));
+            QCOMPARE(OvfWriter().generateXml(package).count("ovf:compression=\"gzip\""), 1);
+            if (compression == "damaged")
+                QVERIFY(QFile::resize(dir.filePath(diskName), QFileInfo(dir.filePath(diskName)).size() / 2));
+        }
+        const QByteArray attribute = compression.isEmpty() || compression == "undeclared" ? QByteArray()
+            : "ovf:compression=\"" + (compression == "damaged" ? QByteArray("gzip") : compression.toLatin1()) + "\"";
         QVERIFY(write("vm.ovf", "<?xml version=\"1.0\"?><Envelope xmlns=\"http://schemas.dmtf.org/ovf/envelope/1\" "
-                                "xmlns:ovf=\"http://schemas.dmtf.org/ovf/envelope/1\"><References><File ovf:id=\"f\" ovf:href=\"disk.vhd\"/></References>"
+                                "xmlns:ovf=\"http://schemas.dmtf.org/ovf/envelope/1\"><References><File ovf:id=\"f\" ovf:href=\"" + diskName.toLatin1() + "\" " + attribute + "/></References>"
                                 "<VirtualSystem ovf:id=\"web\"><Info>x</Info><Name>web</Name></VirtualSystem></Envelope>"));
 
         const QString cert = QFINDTESTDATA("transport-testdata/server-cert.pem");
@@ -4895,7 +4977,7 @@ private slots:
             OvfVmMapping vm;
             vm.virtualSystemId = "web";
             OvfDiskMapping disk;
-            disk.diskHref = "disk.vhd";
+            disk.diskHref = diskName;
             disk.targetSrRef = "OpaqueRef:sr";
             vm.diskMappings << disk;
             OvfNetworkMapping network;
@@ -4924,11 +5006,18 @@ private slots:
         QVERIFY2(action->GetState() == (refused.isEmpty() ? AsyncOperation::Completed : AsyncOperation::Failed), qPrintable(action->GetErrorMessage()));
         if (refused.isEmpty() || refused == "Async.VM.start") // An imported VM is kept, even if it doesn't start
             QCOMPARE(destroyed, QStringList());
-        else if (refused == "VTPM.create")
+        else if (refused == "VTPM.create" || !compression.isEmpty())
             QCOMPARE(destroyed, QStringList({"OpaqueRef:vm"}));
         else
             QCOMPARE(destroyed, QStringList({"OpaqueRef:vm", "OpaqueRef:disk"}));
-        if (!refused.isEmpty())
+        if (refused.isEmpty())
+        {
+            QTRY_COMPARE_WITH_TIMEOUT(server.received().size(), 1, 5000);
+            QVERIFY(server.received().at(0) == vhd);
+        }
+        if (!compression.isEmpty() && !refused.isEmpty())
+            QVERIFY2(action->GetErrorMessage().contains(refused), qPrintable(action->GetErrorMessage()));
+        else if (!refused.isEmpty())
             QVERIFY2(action->GetErrorMessage().contains("TEST_REFUSED"), qPrintable(action->GetErrorMessage()));
         else
             QVERIFY(methods.contains("VBD.create") && methods.contains("VIF.create") && methods.contains("Async.VM.start"));

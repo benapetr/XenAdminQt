@@ -143,6 +143,8 @@ void OvfWriter::writeReferences(QXmlStreamWriter& xml, const OvfEnvelopeData& en
         xml.writeStartElement(NS_OVF, QStringLiteral("File"));
         xml.writeAttribute(NS_OVF, QStringLiteral("id"),   disk.fileId);
         xml.writeAttribute(NS_OVF, QStringLiteral("href"), disk.href);
+        if (disk.compressed)
+            xml.writeAttribute(NS_OVF, QStringLiteral("compression"), QStringLiteral("gzip"));
         xml.writeEndElement();
     }
     xml.writeEndElement(); // References
@@ -510,6 +512,7 @@ bool OvfWriter::compressVhds(OvfEnvelopeData& envelope, const QString& packageDi
 
             if (compressed.contains(disk.href))
             {
+                disk.compressed = true;
                 disk.href += QStringLiteral(".gz");
                 continue;
             }
@@ -537,14 +540,19 @@ bool OvfWriter::compressVhds(OvfEnvelopeData& envelope, const QString& packageDi
             {
                 const qint64 n = src.read(buf.data(), BUF_SIZE);
                 if (n <= 0)
+                {
+                    ok = false;
                     break;
+                }
                 if (gzwrite(gz, buf.constData(), static_cast<unsigned int>(n)) != static_cast<int>(n))
                 {
                     ok = false;
                     break;
                 }
             }
-            gzclose(gz);
+            // The rest is written here, so a full disk may only show now
+            if (gzclose(gz) != Z_OK)
+                ok = false;
             src.close();
 
             if (!ok)
@@ -555,6 +563,7 @@ bool OvfWriter::compressVhds(OvfEnvelopeData& envelope, const QString& packageDi
 
             QFile::remove(srcPath);
             compressed.insert(disk.href);
+            disk.compressed = true;
             disk.href += QStringLiteral(".gz");
         }
     }
