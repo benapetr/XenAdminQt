@@ -28,12 +28,12 @@
 #include <QPushButton>
 #include <QToolButton>
 #include <QMenu>
-#include <QLabel>
 #include <QDialog>
-#include <QVBoxLayout>
-#include <QHBoxLayout>
-#include <QCheckBox>
-#include <QRadioButton>
+#include <QDir>
+#include <QFileDialog>
+#include <QFormLayout>
+#include <QSaveFile>
+#include <QActionGroup>
 #include <QDateEdit>
 #include <QDialogButtonBox>
 #include <QMessageBox>
@@ -43,6 +43,7 @@
 #include <QItemSelectionModel>
 #include <algorithm>
 #include <functional>
+#include <stdexcept>
 #include <QHash>
 #include "alertsummarypage.h"
 #include "ui_alertsummarypage.h"
@@ -62,7 +63,9 @@
 #include "xenlib/alerts/certificatealert.h"
 #include "xenlib/alerts/iqnalert.h"
 #include "xenlib/xen/actions/general/dismissalertsaction.h"
+#include "xenlib/xen/actions/delegatedasyncoperation.h"
 #include "xenlib/xen/network/connection.h"
+#include "xenlib/xen/network/connectionsmanager.h"
 #include "xenlib/xen/message.h"
 #include "xenlib/xencache.h"
 #include "xenlib/xen/host.h"
@@ -305,7 +308,7 @@ namespace
     }
 } // namespace
 
-AlertSummaryPage::AlertSummaryPage(QWidget* parent) : NotificationsBasePage(parent), ui(new Ui::AlertSummaryPage), m_dateFilterEnabled(false)
+AlertSummaryPage::AlertSummaryPage(QWidget* parent) : NotificationsBasePage(parent), ui(new Ui::AlertSummaryPage)
 {
     this->ui->setupUi(this);
     this->ui->alertsTable->sortByColumn(4, Qt::DescendingOrder);
@@ -318,6 +321,17 @@ AlertSummaryPage::AlertSummaryPage(QWidget* parent) : NotificationsBasePage(pare
     connect(this->ui->alertsTable, &QTableWidget::cellClicked, this, &AlertSummaryPage::onExpanderClicked);
     connect(this->ui->alertsTable, &QWidget::customContextMenuRequested, this, &AlertSummaryPage::onAlertsContextMenuRequested);
     
+    connect(this->ui->alertsTable, &QTableWidget::itemSelectionChanged, this, &AlertSummaryPage::updateActionEnablement);
+
+    this->setupSeverityFilter();
+    QMenu* serverMenu = this->addFilterMenu(this->ui->actionFilterServer);
+    connect(serverMenu, &QMenu::aboutToShow, this, [this, serverMenu]() { this->fillServerFilter(serverMenu); });
+    this->setupDateFilter();
+    connect(this->ui->actionRefresh, &QAction::triggered, this, &AlertSummaryPage::buildAlertList);
+    connect(this->ui->actionExportAll, &QAction::triggered, this, &AlertSummaryPage::onExportAll);
+    connect(this->ui->actionDismiss, &QAction::triggered, this, &AlertSummaryPage::onDismissAll);
+    connect(this->ui->actionDismissSelected, &QAction::triggered, this, &AlertSummaryPage::onDismissSelected);
+
     // Connect to AlertManager signals
     connect(AlertManager::instance(), &AlertManager::collectionChanged, this, &AlertSummaryPage::buildAlertList);
 }
@@ -330,7 +344,8 @@ AlertSummaryPage::~AlertSummaryPage()
 bool AlertSummaryPage::GetFilterIsOn() const
 {
     // C# Reference: AlertSummaryPage.cs FilterAlert() line 283
-    return !this->m_severityFilters.isEmpty() || !this->m_serverFilters.isEmpty() || this->m_dateFilterEnabled;
+    return !this->m_hiddenSeverities.isEmpty() || !this->m_hiddenHosts.isEmpty()
+        || this->m_dateFilterFrom.isValid() || this->m_dateFilterTo.isValid();
 }
 
 void AlertSummaryPage::refreshPage()
@@ -356,6 +371,8 @@ void AlertSummaryPage::buildAlertList()
     const TableClipboardUtils::SortState sortState = TableClipboardUtils::CaptureSortState(this->ui->alertsTable);
     this->ui->alertsTable->setSortingEnabled(false);
 
+    const QStringList selected = this->selectedAlerts();
+
     this->ui->alertsTable->setUpdatesEnabled(false);
     this->ui->alertsTable->setRowCount(0);
     
@@ -369,7 +386,6 @@ void AlertSummaryPage::buildAlertList()
         if (!this->filterAlert(alert))
             filteredAlerts.append(alert);
     }
-    this->updateActionEnablement();
     
     for (Alert* alert : filteredAlerts)
     {
@@ -379,7 +395,7 @@ void AlertSummaryPage::buildAlertList()
         // Column 0: Expand/collapse icon (C# Reference: GridViewAlerts_CellClick)
         QTableWidgetItem* expandItem = new QTableWidgetItem();
         expandItem->setIcon(this->getExpanderIcon(alert->GetUUID()));
-        expandItem->setData(Qt::UserRole, QVariant::fromValue(alert));
+        expandItem->setData(Qt::UserRole, alert->GetUUID());
         this->ui->alertsTable->setItem(row, 0, expandItem);
         
         // Column 1: Severity (GetPriority)
@@ -423,12 +439,13 @@ void AlertSummaryPage::buildAlertList()
             connect(fixAction, &QAction::triggered, this, [fix]() { fix(); });
         }
 
+        const QString alertUuid = alert->GetUUID();
         if (alert->IsAllowedToDismiss())
         {
             QAction* dismissAction = actionMenu->addAction(tr("Dismiss"));
-            connect(dismissAction, &QAction::triggered, this, [this, alert]()
+            connect(dismissAction, &QAction::triggered, this, [this, alertUuid]()
             {
-                this->dismissAlerts(QList<Alert*>() << alert,
+                this->dismissAlerts(QStringList() << alertUuid,
                                    true,
                                    tr("Dismiss Alert"),
                                    tr("Are you sure you want to dismiss this alert?"));
@@ -438,7 +455,6 @@ void AlertSummaryPage::buildAlertList()
         if (!actionMenu->isEmpty())
             actionMenu->addSeparator();
 
-        const QString alertUuid = alert->GetUUID();
         QAction* copyAction = actionMenu->addAction(tr("Copy"));
         connect(copyAction, &QAction::triggered, this, [this, alertUuid]()
         {
@@ -454,6 +470,20 @@ void AlertSummaryPage::buildAlertList()
     this->ui->alertsTable->setUpdatesEnabled(true);
     TableClipboardUtils::RestoreSortState(this->ui->alertsTable, sortState, 4, Qt::DescendingOrder);
 
+    if (!selected.isEmpty())
+    {
+        const QSet<QString> selectedUuids(selected.cbegin(), selected.cend());
+        QItemSelection selection;
+        const QAbstractItemModel* model = this->ui->alertsTable->model();
+        for (int row = 0; row < this->ui->alertsTable->rowCount(); ++row)
+        {
+            if (selectedUuids.contains(this->uuidOfRow(row)))
+                selection.select(model->index(row, 0), model->index(row, 0));
+        }
+        this->ui->alertsTable->selectionModel()->select(selection, QItemSelectionModel::Select | QItemSelectionModel::Rows);
+    }
+    this->updateActionEnablement();
+
     // C# _Rebuild: OnFiltersChanged
     this->onFiltersChanged();
 }
@@ -463,39 +493,16 @@ bool AlertSummaryPage::filterAlert(Alert* alert) const
     // C# Reference: AlertSummaryPage.cs FilterAlert() line 283
     // Returns true if alert should be HIDDEN
     
-    // Filter by severity
-    if (!this->m_severityFilters.isEmpty())
-    {
-        if (!this->m_severityFilters.contains(alert->GetPriority()))
-            return true;  // Hide this alert
-    }
-    
-    // Filter by server (appliesTo location)
-    if (!this->m_serverFilters.isEmpty())
-    {
-        QString location = alert->AppliesTo();
-        bool found = false;
-        for (const QString& filter : this->m_serverFilters)
-        {
-            if (location.contains(filter, Qt::CaseInsensitive))
-            {
-                found = true;
-                break;
-            }
-        }
-        if (!found)
-            return true;  // Hide this alert
-    }
-    
-    // Filter by date range
-    if (this->m_dateFilterEnabled)
-    {
-        QDateTime timestamp = alert->GetTimestamp();
-        if (timestamp < this->m_dateFilterFrom || timestamp > this->m_dateFilterTo)
-            return true;  // Hide this alert
-    }
-    
-    return false;  // Show this alert
+    if (this->m_hiddenSeverities.contains(alert->GetPriority()))
+        return true;
+
+    // Alerts that don't belong to a server are always shown
+    if (this->m_hiddenHosts.contains(alert->GetHostUuid()))
+        return true;
+
+    const QDateTime timestamp = alert->GetTimestamp();
+    return (this->m_dateFilterFrom.isValid() && timestamp < this->m_dateFilterFrom)
+        || (this->m_dateFilterTo.isValid() && timestamp > this->m_dateFilterTo);
 }
 
 QIcon AlertSummaryPage::getExpanderIcon(const QString& alertUuid) const
@@ -503,8 +510,8 @@ QIcon AlertSummaryPage::getExpanderIcon(const QString& alertUuid) const
     // C# Reference: GridViewAlerts expandedState dictionary
     bool isExpanded = this->m_expandedAlerts.contains(alertUuid);
     QString iconPath = isExpanded ? 
-        ":/images/expanded_triangle.png" : 
-        ":/images/contracted_triangle.png";
+        ":/icons/expanded_triangle.png" : 
+        ":/icons/contracted_triangle.png";
     return QIcon(iconPath);
 }
 
@@ -516,16 +523,11 @@ void AlertSummaryPage::onExpanderClicked(int row, int column)
     if (column != 0)
         return;  // Only handle clicks on expand column
     
-    QTableWidgetItem* item = this->ui->alertsTable->item(row, 0);
-    if (!item)
+    const QString uuid = this->uuidOfRow(row);
+    if (uuid.isEmpty())
         return;
-    
-    Alert* alert = item->data(Qt::UserRole).value<Alert*>();
-    if (!alert)
-        return;
-    
+
     // Toggle expanded state
-    QString uuid = alert->GetUUID();
     if (this->m_expandedAlerts.contains(uuid))
         this->m_expandedAlerts.remove(uuid);
     else
@@ -550,13 +552,13 @@ void AlertSummaryPage::onAlertsContextMenuRequested(const QPoint& pos)
     for (const QModelIndex& rowIndex : selectedRowIndexes)
         selectedRows.append(rowIndex.row());
 
-    QList<Alert*> alerts = this->selectedAlerts(index.isValid() ? index.row() : -1);
+    const QStringList alerts = this->selectedAlerts(index.isValid() ? index.row() : -1);
 
     QMenu menu(this->ui->alertsTable);
     QAction* copyAction = menu.addAction(tr("Copy"));
     QAction* dismissAction = menu.addAction(tr("Dismiss"));
     copyAction->setEnabled(!selectedRows.isEmpty());
-    dismissAction->setEnabled(std::any_of(alerts.cbegin(), alerts.cend(), [](const Alert* alert) { return alert->IsAllowedToDismiss(); }));
+    dismissAction->setEnabled(canDismissAny(findAlerts(alerts)));
     if (!alerts.isEmpty() && !dismissAction->isEnabled())
     {
         menu.setToolTipsVisible(true);
@@ -582,365 +584,370 @@ void AlertSummaryPage::onAlertsContextMenuRequested(const QPoint& pos)
     }
 }
 
-void AlertSummaryPage::onFilterBySeverity()
+QMenu* AlertSummaryPage::addFilterMenu(QAction* action)
 {
-    // C# Reference: toolStripDropDownSeveritiesFilter similar to EventsPage status filter
-    QDialog dialog(this);
-    dialog.setWindowTitle(tr("Filter by Severity"));
-    
-    QVBoxLayout* layout = new QVBoxLayout(&dialog);
-    
-    // Create checkboxes for each priority level
-    QCheckBox* cbPriority1 = new QCheckBox(tr("Priority 1 (Critical)"), &dialog);
-    QCheckBox* cbPriority2 = new QCheckBox(tr("Priority 2 (High)"), &dialog);
-    QCheckBox* cbPriority3 = new QCheckBox(tr("Priority 3 (Medium)"), &dialog);
-    QCheckBox* cbPriority4 = new QCheckBox(tr("Priority 4 (Low)"), &dialog);
-    QCheckBox* cbPriority5 = new QCheckBox(tr("Priority 5 (Info)"), &dialog);
-    
-    // Set current filter state
-    cbPriority1->setChecked(this->m_severityFilters.isEmpty() || 
-                           this->m_severityFilters.contains(AlertPriority::Priority1));
-    cbPriority2->setChecked(this->m_severityFilters.isEmpty() || 
-                           this->m_severityFilters.contains(AlertPriority::Priority2));
-    cbPriority3->setChecked(this->m_severityFilters.isEmpty() || 
-                           this->m_severityFilters.contains(AlertPriority::Priority3));
-    cbPriority4->setChecked(this->m_severityFilters.isEmpty() || 
-                           this->m_severityFilters.contains(AlertPriority::Priority4));
-    cbPriority5->setChecked(this->m_severityFilters.isEmpty() || 
-                           this->m_severityFilters.contains(AlertPriority::Priority5));
-    
-    layout->addWidget(cbPriority1);
-    layout->addWidget(cbPriority2);
-    layout->addWidget(cbPriority3);
-    layout->addWidget(cbPriority4);
-    layout->addWidget(cbPriority5);
-    
-    // Add buttons
-    QDialogButtonBox* buttons = new QDialogButtonBox(
-        QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    layout->addWidget(buttons);
-    
-    if (dialog.exec() == QDialog::Accepted)
-    {
-        // Update filter state
-        this->m_severityFilters.clear();
-        
-        if (cbPriority1->isChecked())
-            this->m_severityFilters.insert(AlertPriority::Priority1);
-        if (cbPriority2->isChecked())
-            this->m_severityFilters.insert(AlertPriority::Priority2);
-        if (cbPriority3->isChecked())
-            this->m_severityFilters.insert(AlertPriority::Priority3);
-        if (cbPriority4->isChecked())
-            this->m_severityFilters.insert(AlertPriority::Priority4);
-        if (cbPriority5->isChecked())
-            this->m_severityFilters.insert(AlertPriority::Priority5);
-        
-        // If all are checked, clear the filter (show all)
-        if (cbPriority1->isChecked() && cbPriority2->isChecked() && 
-            cbPriority3->isChecked() && cbPriority4->isChecked() && 
-            cbPriority5->isChecked())
-        {
-            this->m_severityFilters.clear();
-        }
-        
-        this->buildAlertList();
-    }
+    QMenu* menu = new QMenu(this);
+    menu->setToolTipsVisible(true);
+    action->setMenu(menu);
+    // By default only the small arrow opens the menu
+    if (QToolButton* button = qobject_cast<QToolButton*>(this->ui->toolBar->widgetForAction(action)))
+        button->setPopupMode(QToolButton::InstantPopup);
+    return menu;
 }
 
-void AlertSummaryPage::onFilterByServer()
+void AlertSummaryPage::setupSeverityFilter()
 {
-    // C# Reference: toolStripDropDownButtonServerFilter similar to EventsPage location filter
-    // Get list of all unique locations from alerts
-    QSet<QString> allLocations;
-    const QList<Alert*> alerts = AlertManager::instance()->GetNonDismissingAlerts();
-    
-    for (Alert* alert : alerts)
+    // C# Reference: FilterSeveritiesToolStripDropDownButton
+    struct Severity
     {
-        QString location = alert->AppliesTo();
-        if (!location.isEmpty())
-            allLocations.insert(location);
-    }
-    
-    if (allLocations.isEmpty())
+        AlertPriority priority;
+        QString text;
+        QString detail;
+    };
+    const QList<Severity> severities = {
+        {AlertPriority::Priority1, tr("&Critical"), tr("Data loss imminent")},
+        {AlertPriority::Priority2, tr("&Major"), tr("Service loss imminent")},
+        {AlertPriority::Priority3, tr("&Warning"), tr("Service degraded")},
+        {AlertPriority::Priority4, tr("Mi&nor"), tr("Service recovered")},
+        {AlertPriority::Priority5, tr("&Information"), tr("Informational")},
+        {AlertPriority::Unknown, tr("&Unknown"), tr("Unknown severity")},
+    };
+
+    QMenu* menu = this->addFilterMenu(this->ui->actionFilterSeverity);
+    QList<QAction*> actions;
+    for (const Severity& severity : severities)
     {
-        QMessageBox::information(this, tr("Filter by Server"),
-                               tr("No servers available to filter."));
-        return;
-    }
-    
-    // Create dialog with checkboxes for each location
-    QDialog dialog(this);
-    dialog.setWindowTitle(tr("Filter by Server"));
-    
-    QVBoxLayout* layout = new QVBoxLayout(&dialog);
-    
-    QMap<QString, QCheckBox*> locationCheckboxes;
-    
-    for (const QString& location : allLocations)
-    {
-        QCheckBox* cb = new QCheckBox(location, &dialog);
-        cb->setChecked(this->m_serverFilters.isEmpty() || 
-                      this->m_serverFilters.contains(location));
-        layout->addWidget(cb);
-        locationCheckboxes[location] = cb;
-    }
-    
-    // Add buttons
-    QDialogButtonBox* buttons = new QDialogButtonBox(
-        QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    layout->addWidget(buttons);
-    
-    if (dialog.exec() == QDialog::Accepted)
-    {
-        // Update filter state
-        this->m_serverFilters.clear();
-        
-        bool allChecked = true;
-        for (auto it = locationCheckboxes.begin(); it != locationCheckboxes.end(); ++it)
+        // The list shows the number
+        const QString number = severity.priority == AlertPriority::Unknown ? QString()
+            : QString(" (%1)").arg(Alert::PriorityToString(severity.priority));
+        QAction* action = menu->addAction(severity.text + number);
+        action->setToolTip(severity.detail);
+        action->setCheckable(true);
+        action->setChecked(true);
+        actions.append(action);
+        const AlertPriority priority = severity.priority;
+        connect(action, &QAction::triggered, this, [this, priority](bool shown)
         {
-            if (it.value()->isChecked())
-                this->m_serverFilters.append(it.key());
+            if (shown)
+                this->m_hiddenSeverities.remove(priority);
             else
-                allChecked = false;
-        }
-        
-        // If all are checked, clear the filter (show all)
-        if (allChecked)
-            this->m_serverFilters.clear();
-        
-        this->buildAlertList();
+                this->m_hiddenSeverities.insert(priority);
+            this->buildAlertList();
+        });
     }
+
+    menu->addSeparator();
+    QAction* showAll = menu->addAction(tr("Show &All"));
+    connect(menu, &QMenu::aboutToShow, this, [this, showAll]() { showAll->setEnabled(!this->m_hiddenSeverities.isEmpty()); });
+    connect(showAll, &QAction::triggered, this, [this, actions]()
+    {
+        for (QAction* action : actions)
+            action->setChecked(true);
+        this->m_hiddenSeverities.clear();
+        this->buildAlertList();
+    });
 }
 
-void AlertSummaryPage::onFilterByDate()
+void AlertSummaryPage::fillServerFilter(QMenu* menu)
 {
-    // C# Reference: toolStripDropDownButtonDateFilter similar to EventsPage date filter
+    // C# Reference: FilterLocationToolStripDropDownButton. A menu entry can't both be ticked and
+    // open a submenu here, so the servers of a pool are listed below it.
+    menu->clear();
+
+    const auto addEntry = [this, menu](const QString& text, const QStringList& hosts)
+    {
+        // An ampersand in a name isn't a shortcut
+        QAction* action = menu->addAction(QString(text).replace('&', "&&"));
+        action->setCheckable(true);
+        action->setChecked(std::none_of(hosts.cbegin(), hosts.cend(), [this](const QString& host) { return this->m_hiddenHosts.contains(host); }));
+        connect(action, &QAction::triggered, this, [this, hosts](bool shown)
+        {
+            for (const QString& host : hosts)
+            {
+                if (shown)
+                    this->m_hiddenHosts.remove(host);
+                else
+                    this->m_hiddenHosts.insert(host);
+            }
+            this->buildAlertList();
+        });
+    };
+
+    const QList<XenConnection*> connections = Xen::ConnectionsManager::instance()->GetConnectedConnections();
+    for (XenConnection* connection : connections)
+    {
+        XenCache* cache = connection ? connection->GetCache() : nullptr;
+        if (!cache)
+            continue;
+
+        QList<QSharedPointer<Host>> hosts = cache->GetAll<Host>();
+        std::sort(hosts.begin(), hosts.end(), [](const QSharedPointer<Host>& a, const QSharedPointer<Host>& b)
+        {
+            return QString::localeAwareCompare(a->GetName(), b->GetName()) < 0;
+        });
+
+        const QSharedPointer<Pool> pool = cache->GetPool();
+        if (pool && !hosts.isEmpty())
+        {
+            QStringList uuids;
+            for (const QSharedPointer<Host>& host : hosts)
+                uuids.append(host->GetUUID());
+            addEntry(pool->GetName(), uuids);
+        }
+        for (const QSharedPointer<Host>& host : hosts)
+            addEntry(pool ? "    " + host->GetName() : host->GetName(), QStringList(host->GetUUID()));
+    }
+
+    if (menu->isEmpty())
+        menu->addAction(tr("No connected servers"))->setEnabled(false);
+
+    menu->addSeparator();
+    QAction* showAll = menu->addAction(tr("Show &All"));
+    showAll->setEnabled(!this->m_hiddenHosts.isEmpty());
+    connect(showAll, &QAction::triggered, this, [this]()
+    {
+        this->m_hiddenHosts.clear();
+        this->buildAlertList();
+    });
+}
+
+void AlertSummaryPage::setupDateFilter()
+{
+    // C# Reference: FilterDatesToolStripDropDownButton. The last days have no end, or alerts that
+    // arrive later would be hidden.
+    QMenu* menu = this->addFilterMenu(this->ui->actionFilterDates);
+    QActionGroup* group = new QActionGroup(this);
+
+    const auto addEntry = [this, menu, group](const QString& text, const std::function<QDateTime()>& from)
+    {
+        QAction* action = group->addAction(menu->addAction(text));
+        action->setCheckable(true);
+        connect(action, &QAction::triggered, this, [this, from]()
+        {
+            this->m_dateFilterFrom = from();
+            this->m_dateFilterTo = QDateTime();
+            this->buildAlertList();
+        });
+        return action;
+    };
+
+    addEntry(tr("Last &24 Hours"), []() { return QDateTime::currentDateTime().addDays(-1); });
+    addEntry(tr("Last &3 Days"), []() { return QDate::currentDate().addDays(-3).startOfDay(); });
+    addEntry(tr("Last &7 Days"), []() { return QDate::currentDate().addDays(-7).startOfDay(); });
+    addEntry(tr("Last 3&0 Days"), []() { return QDate::currentDate().addDays(-30).startOfDay(); });
+
+    QAction* custom = group->addAction(menu->addAction(tr("&Custom...")));
+    custom->setCheckable(true);
+
+    menu->addSeparator();
+    QAction* showAll = addEntry(tr("Show &All"), []() { return QDateTime(); });
+    showAll->setChecked(true);
+
+    // The tick is already on the new entry when it is triggered; back to the old one on Cancel
+    this->m_dateFilterAction = showAll;
+    connect(group, &QActionGroup::triggered, this, [this, custom](QAction* action)
+    {
+        if (action == custom && !this->askForDates())
+        {
+            this->m_dateFilterAction->setChecked(true);
+            return;
+        }
+        this->m_dateFilterAction = action;
+    });
+}
+
+bool AlertSummaryPage::askForDates()
+{
     QDialog dialog(this);
     dialog.setWindowTitle(tr("Filter by Dates"));
-    
-    QVBoxLayout* layout = new QVBoxLayout(&dialog);
-    
-    // Radio buttons for preset date ranges
-    QRadioButton* rbShowAll = new QRadioButton(tr("Show All"), &dialog);
-    QRadioButton* rbLast24Hours = new QRadioButton(tr("Last 24 Hours"), &dialog);
-    QRadioButton* rbLast3Days = new QRadioButton(tr("Last 3 Days"), &dialog);
-    QRadioButton* rbLast7Days = new QRadioButton(tr("Last 7 Days"), &dialog);
-    QRadioButton* rbLast30Days = new QRadioButton(tr("Last 30 Days"), &dialog);
-    QRadioButton* rbCustom = new QRadioButton(tr("Custom Range"), &dialog);
-    
-    // Date edit widgets for custom range
-    QWidget* customWidget = new QWidget(&dialog);
-    QHBoxLayout* customLayout = new QHBoxLayout(customWidget);
-    QLabel* lblFrom = new QLabel(tr("From:"), customWidget);
-    QDateEdit* dateFrom = new QDateEdit(customWidget);
-    dateFrom->setCalendarPopup(true);
-    dateFrom->setDate(QDate::currentDate().addDays(-7));
-    QLabel* lblTo = new QLabel(tr("To:"), customWidget);
-    QDateEdit* dateTo = new QDateEdit(customWidget);
-    dateTo->setCalendarPopup(true);
-    dateTo->setDate(QDate::currentDate());
-    customLayout->addWidget(lblFrom);
-    customLayout->addWidget(dateFrom);
-    customLayout->addWidget(lblTo);
-    customLayout->addWidget(dateTo);
-    customWidget->setEnabled(false);
-    
-    // Set current state
-    rbShowAll->setChecked(!this->m_dateFilterEnabled);
-    
-    layout->addWidget(rbShowAll);
-    layout->addWidget(rbLast24Hours);
-    layout->addWidget(rbLast3Days);
-    layout->addWidget(rbLast7Days);
-    layout->addWidget(rbLast30Days);
-    layout->addWidget(rbCustom);
-    layout->addWidget(customWidget);
-    
-    // Enable custom date fields when custom is selected
-    connect(rbCustom, &QRadioButton::toggled, customWidget, &QWidget::setEnabled);
-    
-    // Add buttons
-    QDialogButtonBox* buttons = new QDialogButtonBox(
-        QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+
+    const QDate today = QDate::currentDate();
+    QDateEdit* from = new QDateEdit(this->m_dateFilterFrom.isValid() ? this->m_dateFilterFrom.date() : today.addDays(-7), &dialog);
+    from->setCalendarPopup(true);
+    QDateEdit* to = new QDateEdit(this->m_dateFilterTo.isValid() ? this->m_dateFilterTo.date() : today, &dialog);
+    to->setCalendarPopup(true);
+
+    QFormLayout* layout = new QFormLayout(&dialog);
+    layout->addRow(tr("&From:"), from);
+    layout->addRow(tr("&To:"), to);
+    QDialogButtonBox* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    layout->addWidget(buttons);
-    
-    if (dialog.exec() == QDialog::Accepted)
-    {
-        QDateTime now = QDateTime::currentDateTime();
-        
-        if (rbShowAll->isChecked())
-        {
-            this->m_dateFilterEnabled = false;
-        }
-        else if (rbLast24Hours->isChecked())
-        {
-            this->m_dateFilterEnabled = true;
-            this->m_dateFilterFrom = now.addDays(-1);
-            this->m_dateFilterTo = now;
-        }
-        else if (rbLast3Days->isChecked())
-        {
-            this->m_dateFilterEnabled = true;
-            this->m_dateFilterFrom = now.addDays(-3);
-            this->m_dateFilterTo = now;
-        }
-        else if (rbLast7Days->isChecked())
-        {
-            this->m_dateFilterEnabled = true;
-            this->m_dateFilterFrom = now.addDays(-7);
-            this->m_dateFilterTo = now;
-        }
-        else if (rbLast30Days->isChecked())
-        {
-            this->m_dateFilterEnabled = true;
-            this->m_dateFilterFrom = now.addDays(-30);
-            this->m_dateFilterTo = now;
-        }
-        else if (rbCustom->isChecked())
-        {
-            this->m_dateFilterEnabled = true;
-            this->m_dateFilterFrom = QDateTime(dateFrom->date(), QTime(0, 0, 0));
-            this->m_dateFilterTo = QDateTime(dateTo->date(), QTime(23, 59, 59));
-        }
-        
-        this->buildAlertList();
-    }
+    layout->addRow(buttons);
+
+    const auto validate = [from, to, buttons]() { buttons->button(QDialogButtonBox::Ok)->setEnabled(from->date() <= to->date()); };
+    connect(from, &QDateEdit::dateChanged, &dialog, validate);
+    connect(to, &QDateEdit::dateChanged, &dialog, validate);
+
+    if (dialog.exec() != QDialog::Accepted)
+        return false;
+
+    this->m_dateFilterFrom = from->date().startOfDay();
+    this->m_dateFilterTo = to->date().endOfDay();
+    this->buildAlertList();
+    return true;
+}
+
+bool AlertSummaryPage::canDismissAny(const QList<Alert*>& alerts)
+{
+    return std::any_of(alerts.cbegin(), alerts.cend(), [](const Alert* alert) { return alert->IsAllowedToDismiss(); });
 }
 
 void AlertSummaryPage::updateActionEnablement()
 {
     // C# UpdateActionEnablement
     const QList<Alert*> alerts = AlertManager::instance()->GetNonDismissingAlerts();
-    const bool canDismiss = std::any_of(alerts.cbegin(), alerts.cend(), [](const Alert* alert) { return alert->IsAllowedToDismiss(); });
+    const bool canDismiss = canDismissAny(alerts);
     this->ui->actionDismiss->setEnabled(canDismiss);
     this->ui->actionDismiss->setToolTip(canDismiss ? this->ui->actionDismiss->text()
         : alerts.isEmpty() ? tr("There are no system alerts available to dismiss.")
                            : tr("For every server that currently has system alerts your current role is not privileged enough to dismiss them."));
     this->ui->actionExportAll->setEnabled(!alerts.isEmpty());
+
+    const QStringList selected = this->selectedAlerts();
+    const bool canDismissSelected = canDismissAny(findAlerts(selected));
+    this->ui->actionDismissSelected->setEnabled(canDismissSelected);
+    this->ui->actionDismissSelected->setToolTip(canDismissSelected || selected.isEmpty() ? this->ui->actionDismissSelected->text()
+        : tr("You have no permission to dismiss the selected alerts."));
+}
+
+void AlertSummaryPage::onExportAll()
+{
+    // C# Reference: toolStripButtonExportAll_Click
+    bool exportAll = true;
+    if (this->GetFilterIsOn())
+    {
+        QMessageBox question(QMessageBox::Question, tr("Export All"),
+                             tr("You have applied filters to the list of alerts. Do you want to export all alerts from every connected server, "
+                                "or only the alerts you have chosen to view?"), QMessageBox::Cancel, this);
+        QPushButton* allButton = question.addButton(tr("Export &all"), QMessageBox::YesRole);
+        QPushButton* visibleButton = question.addButton(tr("Only export &visible"), QMessageBox::NoRole);
+        question.exec();
+        if (question.clickedButton() != allButton && question.clickedButton() != visibleButton)
+            return;
+        exportAll = question.clickedButton() == allButton;
+    }
+
+    QString fileName = QFileDialog::getSaveFileName(this, tr("Export All"), QString(),
+                                                    tr("Comma Separated Value (*.csv)") + ";;" + tr("All Files (*)"));
+    if (fileName.isEmpty())
+        return;
+
+    const auto line = [](QStringList cells)
+    {
+        for (QString& cell : cells)
+            cell = '"' + cell.replace('"', "\"\"") + '"';
+        return cells.join(',') + '\n';
+    };
+
+    // Collected here, because the alerts belong to this thread
+    QString text = line({tr("Title"), tr("Severity"), tr("Description"), tr("Applies To"), tr("TimeStamp")});
+    const QList<Alert*> alerts = exportAll ? AlertManager::instance()->GetNonDismissingAlerts() : findAlerts(this->visibleAlerts());
+    for (const Alert* alert : alerts)
+    {
+        text += line({alert->GetTitle(), Alert::PriorityToString(alert->GetPriority()), alert->GetDescription(), alert->AppliesTo(),
+                      alert->GetTimestamp().toString("yyyy-MM-dd HH:mm:ss")});
+    }
+
+    const QString nativeName = QDir::toNativeSeparators(fileName);
+    auto* action = new DelegatedAsyncOperation(tr("Export system alerts to %1").arg(nativeName), tr("Exporting system alerts to %1...").arg(nativeName),
+                                               [fileName, nativeName, text](DelegatedAsyncOperation* self)
+    {
+        QSaveFile file(fileName);
+        // The byte order mark tells spreadsheet programs that this is UTF-8
+        if (!file.open(QIODevice::WriteOnly) || file.write("\xEF\xBB\xBF" + text.toUtf8()) < 0 || !file.commit())
+            throw std::runtime_error(tr("Could not write to %1: %2").arg(nativeName, file.errorString()).toStdString());
+        self->SetDescription(tr("Exported system alerts to %1").arg(nativeName));
+    });
+    // Otherwise the failure would only be seen on the Events page
+    connect(action, &AsyncOperation::failed, this, [this](const QString& error) { QMessageBox::critical(this, tr("Export All"), error); });
+    action->RunAsync(true);
 }
 
 void AlertSummaryPage::onDismissAll()
 {
-    // C# Reference: tsbtnDismissAll_Click
-    const QList<Alert*> alerts = AlertManager::instance()->GetNonDismissingAlerts();
-    
+    // C# Reference: tsmiDismissAll_Click
+    QStringList alerts;
+    for (const Alert* alert : AlertManager::instance()->GetNonDismissingAlerts())
+        alerts.append(alert->GetUUID());
     if (alerts.isEmpty())
         return;
 
-    QList<Alert*> alertsToDismiss = alerts;
-
-    if (this->GetFilterIsOn())
+    if (!this->GetFilterIsOn())
     {
-        QMessageBox msgBox(this);
-        msgBox.setWindowTitle(tr("Dismiss Alerts"));
-        msgBox.setText(tr("Do you want to dismiss all alerts, or only the filtered visible alerts?"));
-        msgBox.setIcon(QMessageBox::Question);
-
-        QPushButton* dismissAllBtn = msgBox.addButton(tr("Dismiss All"), QMessageBox::YesRole);
-        QPushButton* dismissFilteredBtn = msgBox.addButton(tr("Dismiss Filtered"), QMessageBox::NoRole);
-        msgBox.addButton(QMessageBox::Cancel);
-
-        msgBox.exec();
-
-        QAbstractButton* clicked = msgBox.clickedButton();
-        if (clicked == dismissAllBtn)
-        {
-            alertsToDismiss = alerts;
-        }
-        else if (clicked == dismissFilteredBtn)
-        {
-            alertsToDismiss.clear();
-            QSet<QString> seen;
-            for (int row = 0; row < this->ui->alertsTable->rowCount(); ++row)
-            {
-                QTableWidgetItem* item = this->ui->alertsTable->item(row, 0);
-                if (!item)
-                    continue;
-
-                Alert* alert = item->data(Qt::UserRole).value<Alert*>();
-                if (!alert)
-                    continue;
-
-                const QString uuid = alert->GetUUID();
-                if (seen.contains(uuid))
-                    continue;
-
-                seen.insert(uuid);
-                alertsToDismiss.append(alert);
-            }
-        }
-        else
-        {
-            return;
-        }
-
-        this->dismissAlerts(alertsToDismiss, false, QString(), QString());
+        this->dismissAlerts(alerts, true, tr("Dismiss All Alerts"),
+                            tr("This operation will remove permanently all alerts from every connected server. Do you want to continue?"));
         return;
     }
 
-    this->dismissAlerts(alertsToDismiss,
-                        true,
-                        tr("Dismiss All Alerts"),
-                        tr("Are you sure you want to dismiss all %1 alerts?").arg(alertsToDismiss.count()));
+    QMessageBox question(QMessageBox::Question, tr("Dismiss Alerts"),
+                         tr("You have applied filters to the list of alerts. Do you want to dismiss all alerts from every connected server, "
+                            "or only the alerts you have chosen to view?\n\n"
+                            "In both cases the dismissed alerts will be removed from the servers permanently."), QMessageBox::Cancel, this);
+    QPushButton* allButton = question.addButton(tr("Dismiss &all"), QMessageBox::YesRole);
+    QPushButton* visibleButton = question.addButton(tr("Only dismiss &visible"), QMessageBox::NoRole);
+    const QStringList visible = this->visibleAlerts();
+    question.exec();
+    if (question.clickedButton() == allButton)
+        this->dismissAlerts(alerts, false, QString(), QString());
+    else if (question.clickedButton() == visibleButton)
+        this->dismissAlerts(visible, false, QString(), QString());
 }
 
 void AlertSummaryPage::onDismissSelected()
 {
-    QList<Alert*> alertsToDismiss = this->selectedAlerts();
-    if (alertsToDismiss.isEmpty())
-        return;
-
-    this->dismissAlerts(alertsToDismiss,
-                        true,
-                        tr("Dismiss Selected Alerts"),
-                        tr("Are you sure you want to dismiss %1 selected alert(s)?").arg(alertsToDismiss.size()));
+    this->dismissAlerts(this->selectedAlerts(), true, tr("Dismiss Selected Alerts"),
+                        tr("This operation will remove the selected alerts from the servers permanently. Do you want to continue?"));
 }
 
-QList<Alert*> AlertSummaryPage::selectedAlerts(int fallbackRow) const
+QString AlertSummaryPage::uuidOfRow(int row) const
 {
-    QList<Alert*> alerts;
-    QSet<QString> seen;
+    const QTableWidgetItem* item = this->ui->alertsTable->item(row, 0);
+    return item ? item->data(Qt::UserRole).toString() : QString();
+}
 
-    auto appendFromRow = [&](int row)
-    {
-        if (row < 0 || row >= this->ui->alertsTable->rowCount())
-            return;
+QStringList AlertSummaryPage::visibleAlerts() const
+{
+    QStringList uuids;
+    for (int row = 0; row < this->ui->alertsTable->rowCount(); ++row)
+        uuids.append(this->uuidOfRow(row));
+    return uuids;
+}
 
-        QTableWidgetItem* item = this->ui->alertsTable->item(row, 0);
-        if (!item)
-            return;
-
-        Alert* alert = item->data(Qt::UserRole).value<Alert*>();
-        if (!alert)
-            return;
-
-        if (seen.contains(alert->GetUUID()))
-            return;
-
-        seen.insert(alert->GetUUID());
-        alerts.append(alert);
-    };
-
+QStringList AlertSummaryPage::selectedAlerts(int fallbackRow) const
+{
+    QStringList uuids;
     const QModelIndexList selectedRows = this->ui->alertsTable->selectionModel()->selectedRows();
     for (const QModelIndex& index : selectedRows)
-        appendFromRow(index.row());
+        uuids.append(this->uuidOfRow(index.row()));
 
-    if (alerts.isEmpty() && fallbackRow >= 0)
-        appendFromRow(fallbackRow);
+    if (uuids.isEmpty() && fallbackRow >= 0)
+        uuids.append(this->uuidOfRow(fallbackRow));
 
-    return alerts;
+    uuids.removeAll(QString());
+    return uuids;
 }
 
-void AlertSummaryPage::dismissAlerts(const QList<Alert*>& alerts, bool confirm, const QString& title, const QString& text)
+QList<Alert*> AlertSummaryPage::findAlerts(const QStringList& uuids)
 {
-    if (alerts.isEmpty())
+    QList<Alert*> found;
+    if (uuids.isEmpty())
+        return found;
+
+    QHash<QString, Alert*> alerts;
+    for (Alert* alert : AlertManager::instance()->GetNonDismissingAlerts())
+        alerts.insert(alert->GetUUID(), alert);
+    for (const QString& uuid : uuids)
+    {
+        if (Alert* alert = alerts.value(uuid))
+            found.append(alert);
+    }
+    return found;
+}
+
+void AlertSummaryPage::dismissAlerts(const QStringList& uuids, bool confirm, const QString& title, const QString& text)
+{
+    if (uuids.isEmpty())
         return;
 
     if (confirm && !SettingsManager::instance().GetDoNotConfirmDismissAlerts())
@@ -961,6 +968,8 @@ void AlertSummaryPage::dismissAlerts(const QList<Alert*>& alerts, bool confirm, 
     QHash<XenConnection*, QStringList> messageRefsByConnection;
     QList<Alert*> localAlerts;
 
+    // Some may have gone while the question was open
+    const QList<Alert*> alerts = findAlerts(uuids);
     for (Alert* alert : alerts)
     {
         if (!alert || !alert->IsAllowedToDismiss())
@@ -1030,9 +1039,7 @@ int AlertSummaryPage::rowForAlert(const QString& alertUuid) const
 {
     for (int row = 0; row < this->ui->alertsTable->rowCount(); ++row)
     {
-        QTableWidgetItem* item = this->ui->alertsTable->item(row, 0);
-        Alert* alert = item ? item->data(Qt::UserRole).value<Alert*>() : nullptr;
-        if (alert && alert->GetUUID() == alertUuid)
+        if (this->uuidOfRow(row) == alertUuid)
             return row;
     }
     return -1;

@@ -178,6 +178,11 @@ are omitted.
 - The Storage tab of a VM no longer deletes disks that other VMs use too, nor the
   system disk of a running VM
 - Alerts from a server show their real date instead of 1 January 1970
+- The toolbar of the Alerts page works: the filters by severity, server and date,
+  Refresh, Export All (as CSV), Dismiss All and the new Dismiss Selected. None of
+  the buttons did anything
+- Dismissing alerts no longer crashes if one of them is deleted on the server while
+  the question is open
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

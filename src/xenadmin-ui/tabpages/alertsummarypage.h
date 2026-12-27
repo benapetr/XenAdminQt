@@ -35,6 +35,9 @@
 #include <QStringList>
 #include <QList>
 
+class QAction;
+class QMenu;
+
 namespace Ui
 {
     class AlertSummaryPage;
@@ -64,31 +67,42 @@ class AlertSummaryPage : public NotificationsBasePage
     private slots:
         void onExpanderClicked(int row, int column);
         void onAlertsContextMenuRequested(const QPoint& pos);
-        void onFilterBySeverity();
-        void onFilterByServer();
-        void onFilterByDate();
+        void onExportAll();
         void onDismissAll();
         void onDismissSelected();
 
     private:
         Ui::AlertSummaryPage* ui;
 
-        // Filter state (C# Reference: AlertSummaryPage.cs FilterAlert() line 283)
-        QSet<XenLib::AlertPriority> m_severityFilters;  // Empty = show all
-        QStringList m_serverFilters;            // Empty = show all
-        bool m_dateFilterEnabled;
-        QDateTime m_dateFilterFrom;
+        // What the filters hide (C# Reference: AlertSummaryPage.cs FilterAlert() line 283)
+        QSet<XenLib::AlertPriority> m_hiddenSeverities;
+        QSet<QString> m_hiddenHosts;    // UUIDs
+        QDateTime m_dateFilterFrom;     // Invalid = no limit
         QDateTime m_dateFilterTo;
+        QAction* m_dateFilterAction = nullptr;
 
         // Expanded state tracking (C# Reference: AlertSummaryPage.cs expandedState)
         QSet<QString> m_expandedAlerts;  // Set of alert UUIDs that are expanded
 
+        QMenu* addFilterMenu(QAction* action);
+        void setupSeverityFilter();
+        void setupDateFilter();
+        void fillServerFilter(QMenu* menu);
+        bool askForDates();
+
         void buildAlertList();
         bool filterAlert(XenLib::Alert* alert) const;
         QIcon getExpanderIcon(const QString& alertUuid) const;
-        QList<XenLib::Alert*> selectedAlerts(int fallbackRow = -1) const;
+
+        // Alerts can be deleted at any time while a menu or a question is open, so the rows and
+        // everything that waits for the user keep UUIDs
+        QString uuidOfRow(int row) const;
+        QStringList visibleAlerts() const;
+        QStringList selectedAlerts(int fallbackRow = -1) const;
+        static QList<XenLib::Alert*> findAlerts(const QStringList& uuids);
+        static bool canDismissAny(const QList<XenLib::Alert*>& alerts);
         void updateActionEnablement();
-        void dismissAlerts(const QList<XenLib::Alert*>& alerts, bool confirm, const QString& title, const QString& text);
+        void dismissAlerts(const QStringList& uuids, bool confirm, const QString& title, const QString& text);
         void copyRowsToClipboard(const QList<int>& rows) const;
         int rowForAlert(const QString& alertUuid) const;
 };

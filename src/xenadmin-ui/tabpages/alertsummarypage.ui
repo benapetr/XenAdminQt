@@ -45,6 +45,7 @@
      <addaction name="separator"/>
      <addaction name="actionExportAll"/>
      <addaction name="actionDismiss"/>
+     <addaction name="actionDismissSelected"/>
     </widget>
    </item>
    <item>
@@ -138,6 +139,11 @@
   <action name="actionDismiss">
    <property name="text">
     <string>Dismiss All</string>
+   </property>
+  </action>
+  <action name="actionDismissSelected">
+   <property name="text">
+    <string>Dismiss Selected</string>
    </property>
   </action>
  </widget>
