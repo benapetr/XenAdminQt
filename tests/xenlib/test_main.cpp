@@ -4447,7 +4447,15 @@ private slots:
         {
             const QJsonObject record = params.at(1).toObject();
             QStringList needed;
-            if (method == "VBD.create")
+            if (method == "VM.create") // What has no default in xapi's data model
+            {
+                needed = QStringList{"name_label", "name_description", "user_version", "is_a_template", "affinity", "memory_static_max", "memory_dynamic_max",
+                                     "memory_dynamic_min", "memory_static_min", "VCPUs_params", "VCPUs_max", "VCPUs_at_startup", "actions_after_shutdown",
+                                     "actions_after_reboot", "actions_after_crash", "PV_bootloader", "PV_kernel", "PV_ramdisk", "PV_args", "PV_bootloader_args",
+                                     "PV_legacy_args", "HVM_boot_policy", "HVM_boot_params", "platform", "PCI_bus", "other_config", "recommendations"};
+                if (record.value("HVM_boot_policy").toString().isEmpty() || record.value("affinity") != QJsonValue("OpaqueRef:NULL"))
+                    needed.append("a usable value");
+            } else if (method == "VBD.create")
                 needed = QStringList{"VM", "VDI", "userdevice", "bootable", "mode", "type", "empty", "other_config", "qos_algorithm_type", "qos_algorithm_params"};
             else if (method == "VIF.create")
                 needed = QStringList{"VM", "network", "device", "MAC", "MTU", "other_config", "qos_algorithm_type", "qos_algorithm_params"};

@@ -210,6 +210,8 @@ are omitted.
 - Importing an OVF/OVA package or a disk image reports an error, and removes what it has
   created, if a disk, a network interface or a vTPM can't be created; a failed or
   cancelled upload no longer leaves its disk on the server
+- Importing an OVF/OVA package or a disk image no longer fails when the VM is created, and
+  a disk image imported with UEFI becomes a VM that can boot
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

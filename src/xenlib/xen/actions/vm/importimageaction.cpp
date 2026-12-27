@@ -137,14 +137,12 @@ void ImportImageAction::run()
         platform["pae"]    = "true";
         platform["stdvga"] = "false";
 
+        vmRecord["HVM_boot_policy"] = QString("BIOS order"); // With UEFI too: without a policy it would be a PV VM
         if (this->m_bootMode == BootMode_Bios)
         {
-            vmRecord["HVM_boot_policy"] = QString("BIOS order");
             bootParams["order"] = "dc";
         } else
         {
-            // UEFI and UEFI Secure Boot both use empty HVM_boot_policy + firmware=uefi
-            vmRecord["HVM_boot_policy"] = QString("");
             bootParams["firmware"] = "uefi";
             bootParams["order"]    = "cdn";  // CD, disk, net
             if (this->m_bootMode == BootMode_UefiSecure)

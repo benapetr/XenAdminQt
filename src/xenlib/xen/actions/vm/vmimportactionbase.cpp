@@ -34,6 +34,7 @@
 #include "../../xenapi/xenapi_SR.h"
 #include "../../session.h"
 #include "../../failure.h"
+#include "../../xenobject.h"
 #include "../../network/connection.h"
 #include "../../network/httpclient.h"
 #include <QFileInfo>
@@ -80,7 +81,21 @@ QString VmImportActionBase::createVm(const QVariantMap& vmRecord, const QString&
 {
     XenAPI::Session* session = this->GetSession();
     this->m_uploadedVdiRefs.clear(); // They belong to the VM before this one
-    const QString vmRef = XenAPI::VM::create(session, vmRecord);
+
+    // The server refuses a record without these, so start with C# new VM()
+    QVariantMap record;
+    for (const char* field : {"name_label", "name_description", "PV_bootloader", "PV_kernel", "PV_ramdisk", "PV_args", "PV_bootloader_args",
+                              "PV_legacy_args", "HVM_boot_policy", "PCI_bus", "recommendations"})
+        record[field] = QString("");
+    for (const char* field : {"VCPUs_params", "HVM_boot_params", "platform", "other_config"})
+        record[field] = QVariantMap();
+    record["user_version"]  = 1;
+    record["is_a_template"] = false;
+    record["affinity"]      = QString(XENOBJECT_NULL);
+    for (auto it = vmRecord.constBegin(); it != vmRecord.constEnd(); ++it)
+        record[it.key()] = it.value();
+
+    const QString vmRef = XenAPI::VM::create(session, record);
     if (vmRef.isEmpty())
         throw std::runtime_error("VM.create returned an empty reference");
     qDebug() << "VmImportActionBase: created VM" << vmRef;
