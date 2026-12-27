@@ -237,6 +237,7 @@ class XENLIB_EXPORT XenConnection : public QObject
         void TaskDeleted(const QString& taskRef);
         void MessageReceived(const QString& messageRef, const QVariantMap& messageData);
         void MessageRemoved(const QString& messageRef);
+        //! Emitted once after a batch of changes to the cache, however many objects changed
         void XenObjectsUpdated();
 
         /**

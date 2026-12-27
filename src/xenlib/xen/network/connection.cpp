@@ -147,17 +147,26 @@ XenConnection::XenConnection(QObject* parent) : QObject(parent), d(new Private)
     this->d->cache = new XenCache(this);
     this->d->metricUpdater = new MetricUpdater(this);
 
-    auto wakeCacheWaiters = [this]()
+    // Listeners of XenObjectsUpdated go through the whole cache, so tell them once about a batch of
+    // changes (C# does after each batch of events). The timer isn't restarted by further changes.
+    QTimer* objectsUpdatedTimer = new QTimer(this);
+    objectsUpdatedTimer->setSingleShot(true);
+    objectsUpdatedTimer->setInterval(50);
+    connect(objectsUpdatedTimer, &QTimer::timeout, this, &XenConnection::XenObjectsUpdated);
+
+    auto cacheChanged = [this, objectsUpdatedTimer](XenObjectType type)
     {
-        emit XenObjectsUpdated();
+        // Folders aren't objects of the server: they are made by a listener of XenObjectsUpdated
+        if (type != XenObjectType::Folder && !objectsUpdatedTimer->isActive())
+            objectsUpdatedTimer->start();
         QMutexLocker locker(&this->d->waitForCacheMutex);
         this->d->waitForCacheCondition.wakeAll();
     };
 
-    connect(this->d->cache, &XenCache::itemChanged, this, [wakeCacheWaiters](XenConnection*, XenObjectType, const QString&) { wakeCacheWaiters(); });
-    connect(this->d->cache, &XenCache::itemRemoved, this, [wakeCacheWaiters](XenConnection*, XenObjectType, const QString&) { wakeCacheWaiters(); });
-    connect(this->d->cache, &XenCache::bulkUpdateComplete, this, [wakeCacheWaiters](XenObjectType, int) { wakeCacheWaiters(); });
-    connect(this->d->cache, &XenCache::cacheCleared, this, [wakeCacheWaiters]() { wakeCacheWaiters(); });
+    connect(this->d->cache, &XenCache::itemChanged, this, [cacheChanged](XenConnection*, XenObjectType type, const QString&) { cacheChanged(type); });
+    connect(this->d->cache, &XenCache::itemRemoved, this, [cacheChanged](XenConnection*, XenObjectType type, const QString&) { cacheChanged(type); });
+    connect(this->d->cache, &XenCache::bulkUpdateComplete, this, [cacheChanged](XenObjectType type, int) { cacheChanged(type); });
+    connect(this->d->cache, &XenCache::cacheCleared, this, [cacheChanged]() { cacheChanged(XenObjectType::Null); });
 }
 
 XenConnection::~XenConnection()

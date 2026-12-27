@@ -842,6 +842,37 @@ private slots:
         QCOMPARE(names({Role::MethodWithKey(call, "folders")}), QStringList({"pool-admin"}));
     }
 
+    void objectUpdatesAreToldInBatches()
+    {
+        XenConnection connection;
+        FoldersManager* folders = FoldersManager::instance();
+        folders->RegisterEventHandlers();
+        Xen::ConnectionsManager::instance()->AddConnection(&connection);
+        const auto cleanUp = qScopeGuard([&]()
+        {
+            Xen::ConnectionsManager::instance()->RemoveConnection(&connection);
+            folders->DeregisterEventHandlers();
+        });
+        QTest::qWait(200);
+
+        QSignalSpy updates(&connection, &XenConnection::XenObjectsUpdated);
+        QSignalSpy rebuilds(folders, &FoldersManager::FoldersChanged);
+        for (int i = 0; i < 300; ++i)
+        {
+            const QString name = QString::number(i);
+            connection.GetCache()->Update(XenObjectType::VM, "OpaqueRef:" + name, QVariantMap{{"uuid", name}, {"name_label", name},
+                {"other_config", QVariantMap{{"folder", "/batch/" + name}}}});
+        }
+        QTRY_VERIFY(connection.GetCache()->Contains(XenObjectType::Folder, "/batch/299"));
+        QTest::qWait(300); // The new folders must not start it again
+        QCOMPARE(updates.count(), 1);
+        QCOMPARE(rebuilds.count(), 1);
+
+        connection.GetCache()->Remove(XenObjectType::VM, "OpaqueRef:299");
+        QTRY_VERIFY(!connection.GetCache()->Contains(XenObjectType::Folder, "/batch/299"));
+        QCOMPARE(updates.count(), 2);
+    }
+
     void foldersAndTagsAreChangedByKey()
     {
         if (!QSslSocket::supportsSsl())

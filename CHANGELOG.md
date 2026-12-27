@@ -205,6 +205,8 @@ are omitted.
   when connecting, not only new ones
 - Windows that show a server, such as the export wizard or the scheduled snapshots, close
   when the server is disconnected or removed instead of crashing later
+- Connecting to a big pool and many changes at once no longer keep the program busy with
+  rebuilding the folders after every single object
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

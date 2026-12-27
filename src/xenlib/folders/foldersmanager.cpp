@@ -282,14 +282,17 @@ void FoldersManager::rebuildConnectionFolders(XenConnection* connection)
     QSet<QString> existing;
     existing.insert(PATH_SEPARATOR);
 
-    QVariantMap root;
-    root["ref"] = PATH_SEPARATOR;
-    root["opaque_ref"] = PATH_SEPARATOR;
-    root["uuid"] = PATH_SEPARATOR;
-    root["name_label"] = QStringLiteral("Folders");
-    root["isRootFolder"] = true;
-    root["parent"] = QString();
-    connection->GetCache()->Update(XenObjectType::Folder, PATH_SEPARATOR, root);
+    if (!connection->GetCache()->Contains(XenObjectType::Folder, PATH_SEPARATOR))
+    {
+        QVariantMap root;
+        root["ref"] = PATH_SEPARATOR;
+        root["opaque_ref"] = PATH_SEPARATOR;
+        root["uuid"] = PATH_SEPARATOR;
+        root["name_label"] = QStringLiteral("Folders");
+        root["isRootFolder"] = true;
+        root["parent"] = QString();
+        connection->GetCache()->Update(XenObjectType::Folder, PATH_SEPARATOR, root);
+    }
 
     for (const QString& type : this->searchableTypes())
     {
