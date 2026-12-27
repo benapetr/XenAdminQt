@@ -40,6 +40,8 @@
 #include "xenlib/xen/actions/sr/iscsipopulateactions.h"
 #include "xenlib/xen/actions/sr/srprobeaction.h"
 #include "xenlib/xen/actions/vdi/movevirtualdiskaction.h"
+#include "xenlib/xen/actions/vm/importapplianceaction.h"
+#include "xenlib/xen/actions/vm/importimageaction.h"
 #include "xenlib/xen/actions/vdi/creatediskaction.h"
 #include "xenlib/xen/actions/vbd/vbdcreateandplugaction.h"
 #include "xenlib/xen/actions/vdi/migratevirtualdiskaction.h"
@@ -4339,10 +4341,13 @@ private slots:
         QTest::addColumn<int>("mode");
         QTest::addColumn<QString>("result");
         QTest::addColumn<bool>("kept");
+        QTest::addColumn<QString>("status");
         const QString disk = "<value>OpaqueRef:disk</value>";
-        QTest::newRow("sent") << int(UploadTestServer::Accept) << disk << true;
-        QTest::newRow("broken-off-but-complete") << int(UploadTestServer::BreakOff) << disk << true;
-        QTest::newRow("broken-off") << int(UploadTestServer::BreakOff) << QString() << false;
+        QTest::newRow("sent") << int(UploadTestServer::Accept) << disk << true << "success";
+        QTest::newRow("broken-off-but-complete") << int(UploadTestServer::BreakOff) << disk << true << "success";
+        QTest::newRow("broken-off") << int(UploadTestServer::BreakOff) << QString() << false << "success";
+        QTest::newRow("task-failed") << int(UploadTestServer::Accept) << QString() << false << "failure";
+        QTest::newRow("task-cancelled") << int(UploadTestServer::Accept) << QString() << false << "cancelled";
     }
 
     void uploadedDiskIsKeptIfTheTaskHasIt()
@@ -4352,6 +4357,7 @@ private slots:
         QFETCH(int, mode);
         QFETCH(QString, result);
         QFETCH(bool, kept);
+        QFETCH(QString, status);
         QTemporaryFile file;
         QVERIFY(file.open());
         file.write(QByteArray(24 * 1024 * 1024, 'x'));
@@ -4361,14 +4367,14 @@ private slots:
         const QString key = QFINDTESTDATA("transport-testdata/server-key.pem");
         TransportTestServer api(cert, key, {TransportTestServer::Login});
         api.setKeepAlive();
-        api.setHandler([result](const QString& method, const QJsonArray&, QJsonValue& answer)
+        api.setHandler([result, status](const QString& method, const QJsonArray&, QJsonValue& answer)
         {
             if (method == "VDI.create")
                 answer = "OpaqueRef:disk";
             else if (method == "task.create")
                 answer = "OpaqueRef:task";
             else if (method == "task.get_record")
-                answer = QJsonObject{{"status", "success"}, {"progress", 1.0}, {"result", result}, {"error_info", QJsonArray()}};
+                answer = QJsonObject{{"status", status}, {"progress", 1.0}, {"result", result}, {"error_info", QJsonArray()}};
             else
                 return false;
             return true;
@@ -4394,12 +4400,140 @@ private slots:
         action.RunAsync();
         QTRY_VERIFY_WITH_TIMEOUT(action.GetState() > AsyncOperation::Running, 15000);
         QThreadPool::globalInstance()->waitForDone(5000);
-        QCOMPARE(action.GetState(), kept ? AsyncOperation::Completed : AsyncOperation::Failed);
+        QCOMPARE(action.GetState(), kept ? AsyncOperation::Completed : status == "cancelled" ? AsyncOperation::Cancelled : AsyncOperation::Failed);
         QCOMPARE(action.Disk, kept ? QString("OpaqueRef:disk") : QString());
         int destroyed = 0;
         for (const QJsonObject& request : api.recordedRequests())
             destroyed += request.value("method").toString() == "VDI.destroy";
         QCOMPARE(destroyed, kept ? 0 : 1);
+    }
+
+    void importReportsWhatWentWrong_data()
+    {
+        QTest::addColumn<bool>("appliance");
+        QTest::addColumn<QString>("refused");
+        for (const bool appliance : {false, true})
+        {
+            for (const char* refused : {"", "VBD.create", "VIF.create", "VTPM.create", "Async.VM.start"})
+            {
+                if (!appliance || qstrcmp(refused, "VTPM.create") != 0)
+                    QTest::newRow(qPrintable(QString(appliance ? "appliance " : "image ") + refused)) << appliance << QString(refused);
+            }
+        }
+    }
+
+    void importReportsWhatWentWrong()
+    {
+        if (!QSslSocket::supportsSsl())
+            QSKIP("TLS backend unavailable");
+        QFETCH(bool, appliance);
+        QFETCH(QString, refused);
+        QTemporaryDir dir;
+        const auto write = [&dir](const QString& name, const QByteArray& data)
+        {
+            QFile file(dir.filePath(name));
+            return file.open(QIODevice::WriteOnly) && file.write(data) == data.size();
+        };
+        QVERIFY(write("disk.vhd", QByteArray(1024 * 1024, 'x')));
+        QVERIFY(write("vm.ovf", "<?xml version=\"1.0\"?><Envelope xmlns=\"http://schemas.dmtf.org/ovf/envelope/1\" "
+                                "xmlns:ovf=\"http://schemas.dmtf.org/ovf/envelope/1\"><References><File ovf:id=\"f\" ovf:href=\"disk.vhd\"/></References>"
+                                "<VirtualSystem ovf:id=\"web\"><Info>x</Info><Name>web</Name></VirtualSystem></Envelope>"));
+
+        const QString cert = QFINDTESTDATA("transport-testdata/server-cert.pem");
+        const QString key = QFINDTESTDATA("transport-testdata/server-key.pem");
+        TransportTestServer api(cert, key, {TransportTestServer::Login});
+        api.setKeepAlive();
+        api.setHandler([refused](const QString& method, const QJsonArray& params, QJsonValue& answer)
+        {
+            const QJsonObject record = params.at(1).toObject();
+            QStringList needed;
+            if (method == "VBD.create")
+                needed = QStringList{"VM", "VDI", "userdevice", "bootable", "mode", "type", "empty", "other_config", "qos_algorithm_type", "qos_algorithm_params"};
+            else if (method == "VIF.create")
+                needed = QStringList{"VM", "network", "device", "MAC", "MTU", "other_config", "qos_algorithm_type", "qos_algorithm_params"};
+            for (const QString& field : needed)
+            {
+                if (!record.contains(field))
+                {
+                    answer = QJsonObject{{"api_error", QJsonArray{"FIELD_MISSING", field}}};
+                    return true;
+                }
+            }
+            if (method == refused)
+                answer = QJsonObject{{"api_error", QJsonArray{"TEST_REFUSED", method}}};
+            else if (method == "VM.create")
+                answer = "OpaqueRef:vm";
+            else if (method == "VDI.create")
+                answer = "OpaqueRef:disk";
+            else if (method == "VBD.create" || method == "VIF.create" || method == "VTPM.create")
+                answer = "OpaqueRef:device";
+            else if (method == "VM.get_allowed_VBD_devices")
+                answer = QJsonArray{"0", "1"};
+            else if (method == "task.create" || method == "Async.VM.start")
+                answer = "OpaqueRef:task";
+            else if (method == "task.get_record")
+                answer = QJsonObject{{"status", "success"}, {"progress", 1.0}, {"result", "<value>OpaqueRef:disk</value>"}, {"error_info", QJsonArray()}};
+            else
+                return false;
+            return true;
+        });
+        const int port = api.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected() && connection.IsConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+        const auto noSession = qScopeGuard([&connection]() { connection.SetSession(nullptr); });
+        UploadTestServer server(cert, key, {UploadTestServer::Accept});
+        const int uploadPort = server.startListening();
+        QVERIFY(uploadPort > 0);
+        QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::HttpProxy, "127.0.0.1", quint16(uploadPort)));
+        const auto noProxy = qScopeGuard([]() { QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::NoProxy)); });
+
+        std::unique_ptr<AsyncOperation> action;
+        if (appliance)
+        {
+            OvfVmMapping vm;
+            vm.virtualSystemId = "web";
+            OvfDiskMapping disk;
+            disk.diskHref = "disk.vhd";
+            disk.targetSrRef = "OpaqueRef:sr";
+            vm.diskMappings << disk;
+            OvfNetworkMapping network;
+            network.targetNetworkRef = "OpaqueRef:network";
+            vm.networkMappings << network;
+            action.reset(new ImportApplianceAction(&connection, dir.filePath("vm.ovf"), {vm}, false, false, false, QString(), true));
+        } else
+        {
+            action.reset(new ImportImageAction(&connection, "web", 2, 1024, "OpaqueRef:sr", "OpaqueRef:network", QString(), dir.filePath("disk.vhd"),
+                                               0, ImportImageAction::BootMode_UefiSecure, true, true, false, QString()));
+        }
+        action->RunAsync();
+        QTRY_VERIFY_WITH_TIMEOUT(action->GetState() > AsyncOperation::Running, 15000);
+        QThreadPool::globalInstance()->waitForDone(5000);
+
+        QStringList destroyed, methods;
+        for (const QJsonObject& request : api.recordedRequests())
+        {
+            const QString method = request.value("method").toString();
+            methods.append(method);
+            if (method == "VM.destroy" || method == "VDI.destroy")
+                destroyed.append(request.value("params").toArray().at(1).toString());
+        }
+        QVERIFY2(action->GetState() == (refused.isEmpty() ? AsyncOperation::Completed : AsyncOperation::Failed), qPrintable(action->GetErrorMessage()));
+        if (refused.isEmpty() || refused == "Async.VM.start") // An imported VM is kept, even if it doesn't start
+            QCOMPARE(destroyed, QStringList());
+        else if (refused == "VTPM.create")
+            QCOMPARE(destroyed, QStringList({"OpaqueRef:vm"}));
+        else
+            QCOMPARE(destroyed, QStringList({"OpaqueRef:vm", "OpaqueRef:disk"}));
+        if (!refused.isEmpty())
+            QVERIFY2(action->GetErrorMessage().contains("TEST_REFUSED"), qPrintable(action->GetErrorMessage()));
+        else
+            QVERIFY(methods.contains("VBD.create") && methods.contains("VIF.create") && methods.contains("Async.VM.start"));
     }
 
     void userMayLookAtACertificateForLong()

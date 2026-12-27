@@ -31,7 +31,9 @@
 #include "../../asyncoperation.h"
 #include "../../../xenlib_global.h"
 #include <QString>
+#include <QStringList>
 #include <QVariantMap>
+#include <functional>
 
 class XenConnection;
 
@@ -58,15 +60,17 @@ class XENLIB_EXPORT VmImportActionBase : public AsyncOperation
         ~VmImportActionBase() override = default;
 
     protected:
-        // ── Exception type used by checkCancelled() ──────────────────────────
-        // Defined here so both base and subclasses catch it by name.
-        struct CancelledException {};
-
         /**
-         * @brief Throw CancelledException if cancellation has been requested.
+         * @brief Throw AsyncOperation::CancelledException if cancellation has been requested.
          * Subclasses should call this at safe points during run().
          */
         void checkCancelled() const;
+
+        /**
+         * @brief Do one step of the import. Its error is thrown on with @p failure in front of it.
+         * An error must never be ignored: the import would be reported as successful.
+         */
+        void step(const QString& failure, const std::function<void()>& work) const;
 
         // ── XenAPI workflow helpers ──────────────────────────────────────────
 
@@ -117,7 +121,7 @@ class XENLIB_EXPORT VmImportActionBase : public AsyncOperation
                        const QString& mac);
 
         /**
-         * @brief Destroy a partially-created VM and any owned VDIs/VBDs.
+         * @brief Destroy a partially-created VM and the disks uploaded for it.
          * Non-throwing; logs warnings on failure.
          */
         void cleanupVm(const QString& vmRef);
@@ -134,6 +138,12 @@ class XENLIB_EXPORT VmImportActionBase : public AsyncOperation
          * @return true if the fixup CDROM was attached successfully
          */
         bool applyFixups(const QString& vmRef, const QString& fixupIsoSrRef);
+
+        //! Destroy a disk as soon as the server lets go of it. Non-throwing.
+        void destroyDisk(const QString& vdiRef);
+
+        //! Disks uploaded since the last createVm()
+        QStringList m_uploadedVdiRefs;
 
         //! Source file path used for VDI description strings (set by subclass)
         QString m_sourcePath;

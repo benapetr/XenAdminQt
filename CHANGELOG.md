@@ -207,6 +207,9 @@ are omitted.
   when the server is disconnected or removed instead of crashing later
 - Connecting to a big pool and many changes at once no longer keep the program busy with
   rebuilding the folders after every single object
+- Importing an OVF/OVA package or a disk image reports an error, and removes what it has
+  created, if a disk, a network interface or a vTPM can't be created; a failed or
+  cancelled upload no longer leaves its disk on the server
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

@@ -147,7 +147,7 @@ void ImportApplianceAction::run()
             if (!ok)
             {
                 if (this->IsCancelled())
-                    throw VmImportActionBase::CancelledException();
+                    throw CancelledException();
                 this->setError(QString("OVA extraction failed: %1").arg(extractErr));
                 this->setState(Failed);
                 return;
@@ -212,7 +212,7 @@ void ImportApplianceAction::run()
                 [this]() { return this->IsCancelled(); });
 
             if (this->IsCancelled())
-                throw VmImportActionBase::CancelledException();
+                throw CancelledException();
 
             if (!ok)
             {
@@ -361,21 +361,8 @@ void ImportApplianceAction::run()
                 vmRecord["affinity"] = mapping.targetHostRef;
 
             QString vmRef;
-            try
-            {
-                this->setDescriptionSafe(QString("Creating VM record for '%1'...").arg(vmName));
-                vmRef = this->createVm(vmRecord, this->m_applianceRef);
-            }
-            catch (const VmImportActionBase::CancelledException&)
-            {
-                throw;
-            }
-            catch (const std::exception& e)
-            {
-                this->setError(QString("Failed to create VM '%1': %2").arg(vmName, e.what()));
-                this->setState(Failed);
-                return;
-            }
+            this->setDescriptionSafe(QString("Creating VM record for '%1'...").arg(vmName));
+            this->step(tr("Failed to create VM '%1'").arg(vmName), [&]() { vmRef = this->createVm(vmRecord, this->m_applianceRef); });
 
             this->m_createdVmRefs << vmRef;
             if (this->m_importedVmRef.isEmpty())
@@ -397,10 +384,7 @@ void ImportApplianceAction::run()
                     if (srRef.isEmpty())
                         srRef = mapping.defaultSrRef;
                     if (srRef.isEmpty())
-                    {
-                        qWarning() << "ImportApplianceAction: no SR for disk" << dm.diskHref << "— skipping";
-                        continue;
-                    }
+                        throw std::runtime_error(tr("No storage was chosen for the disk '%1'.").arg(dm.diskHref).toStdString());
 
                     // Build local disk file path.
                     // For .ovf (folder-based), disks are alongside the .ovf.
@@ -409,12 +393,7 @@ void ImportApplianceAction::run()
                     QFileInfo ovfFi(effectiveOvfPath);
                     const QString diskPath = ovfFi.absoluteDir().filePath(dm.diskHref);
                     if (!QFile::exists(diskPath))
-                    {
-                        this->setError(QString("Disk file not found: %1").arg(diskPath));
-                        this->cleanupVm(vmRef);
-                        this->setState(Failed);
-                        return;
-                    }
+                        throw std::runtime_error(tr("Disk file not found: %1").arg(diskPath).toStdString());
 
                     const int diskProgressStart = vmProgressBase + (diskIdx * (vmProgressEnd - vmProgressBase) / qMax(diskCount, 1));
                     const int diskProgressEnd   = vmProgressBase + ((diskIdx + 1) * (vmProgressEnd - vmProgressBase) / qMax(diskCount, 1));
@@ -424,35 +403,16 @@ void ImportApplianceAction::run()
                     this->setPercentCompleteSafe(diskProgressStart);
 
                     QString vdiRef;
-                    try
+                    this->step(tr("Failed to upload disk '%1'").arg(dm.diskHref), [&]()
                     {
-                        vdiRef = this->uploadDisk(srRef, dm.diskHref, diskPath, 0,
-                                                  diskProgressStart, diskProgressEnd);
-                    }
-                    catch (const VmImportActionBase::CancelledException&)
-                    {
-                        throw; // cleaned up below
-                    }
-                    catch (const std::exception& e)
-                    {
-                        this->setError(QString("Failed to upload disk '%1': %2").arg(dm.diskHref, e.what()));
-                        this->cleanupVm(vmRef);
-                        this->setState(Failed);
-                        return;
-                    }
+                        vdiRef = this->uploadDisk(srRef, dm.diskHref, diskPath, 0, diskProgressStart, diskProgressEnd);
+                    });
 
                     // Attach as VBD (first disk is bootable)
-                    try
-                    {
-                        this->setDescriptionSafe(QString("Attaching disk '%1' (%2/%3)...")
-                                                 .arg(dm.diskHref).arg(diskIdx + 1).arg(diskCount));
-                        this->attachDisk(vmRef, vdiRef, (diskIdx == 0), "RW", "Disk");
-                    }
-                    catch (const std::exception& e)
-                    {
-                        qWarning() << "ImportApplianceAction: VBD attach failed:" << e.what();
-                        // Non-fatal — VM was created and disk uploaded; continue
-                    }
+                    this->setDescriptionSafe(QString("Attaching disk '%1' (%2/%3)...")
+                                             .arg(dm.diskHref).arg(diskIdx + 1).arg(diskCount));
+                    this->step(tr("Failed to attach disk '%1'").arg(dm.diskHref),
+                               [&]() { this->attachDisk(vmRef, vdiRef, (diskIdx == 0), "RW", "Disk"); });
                 }
 
                 // ── 4c: Create VIFs ───────────────────────────────────────────
@@ -464,18 +424,12 @@ void ImportApplianceAction::run()
                     if (nm.targetNetworkRef.isEmpty())
                         continue;
 
-                    try
-                    {
-                        this->setDescriptionSafe(QString("Creating network interface %1/%2 for '%3'...")
-                                                 .arg(vifIdx + 1)
-                                                 .arg(mapping.networkMappings.size())
-                                                 .arg(vmName));
-                        this->createVif(vmRef, nm.targetNetworkRef, vifIdx, nm.mac);
-                    }
-                    catch (const std::exception& e)
-                    {
-                        qWarning() << "ImportApplianceAction: VIF create failed:" << e.what();
-                    }
+                    this->setDescriptionSafe(QString("Creating network interface %1/%2 for '%3'...")
+                                             .arg(vifIdx + 1)
+                                             .arg(mapping.networkMappings.size())
+                                             .arg(vmName));
+                    this->step(tr("Failed to create a network interface for '%1'").arg(vmName),
+                               [&]() { this->createVif(vmRef, nm.targetNetworkRef, vifIdx, nm.mac); });
                 }
 
                 // ── 4d: OS fixups (optional) ──────────────────────────────────
@@ -511,51 +465,35 @@ void ImportApplianceAction::run()
             this->setPercentCompleteSafe(95);
             this->checkCancelled();
 
-            if (!this->m_applianceRef.isEmpty())
+            // What was imported is kept, even if it can't be started
+            this->step(tr("The import is complete, but the virtual machines could not be started"), [&]()
             {
-                // Start as vApp
-                try
-                {
-                    const QString taskRef = XenAPI::VM_appliance::async_start(session, this->m_applianceRef, false);
-                    this->pollToCompletion(taskRef, 95, 100);
-                }
-                catch (const std::exception& e)
-                {
-                    qWarning() << "ImportApplianceAction: vApp start failed:" << e.what();
-                }
-            }
-            else if (!this->m_importedVmRef.isEmpty())
-            {
-                // Start individual VM
-                try
-                {
-                    const QString taskRef = XenAPI::VM::async_start(session, this->m_importedVmRef, false, false);
-                    this->pollToCompletion(taskRef, 95, 100);
-                }
-                catch (const std::exception& e)
-                {
-                    qWarning() << "ImportApplianceAction: VM start failed:" << e.what();
-                }
-            }
+                QString taskRef;
+                if (!this->m_applianceRef.isEmpty())
+                    taskRef = XenAPI::VM_appliance::async_start(session, this->m_applianceRef, false);
+                else if (!this->m_importedVmRef.isEmpty())
+                    taskRef = XenAPI::VM::async_start(session, this->m_importedVmRef, false, false);
+                this->pollToCompletion(taskRef, 95, 100);
+            });
         }
 
         this->setPercentCompleteSafe(100);
         this->setDescriptionSafe("Import complete.");
         this->setState(Completed);
     }
-    catch (const VmImportActionBase::CancelledException&)
+    catch (const CancelledException&)
     {
         this->setDescriptionSafe("Import cancelled.");
         this->setState(Cancelled);
     }
     catch (const Failure& f)
     {
-        this->setError(QString("XenAPI error: %1").arg(f.what()));
+        this->setError(f.message(), f.errorDescription());
         this->setState(Failed);
     }
     catch (const std::exception& e)
     {
-        this->setError(QString("Unexpected error: %1").arg(e.what()));
+        this->setError(QString::fromUtf8(e.what()));
         this->setState(Failed);
     }
 }

@@ -33,10 +33,12 @@
 #include "../../xenapi/xenapi_Task.h"
 #include "../../xenapi/xenapi_SR.h"
 #include "../../session.h"
+#include "../../failure.h"
 #include "../../network/connection.h"
 #include "../../network/httpclient.h"
 #include <QFileInfo>
 #include <QDebug>
+#include <QThread>
 
 // ─── Constructor ─────────────────────────────────────────────────────────────
 
@@ -56,11 +58,28 @@ void VmImportActionBase::checkCancelled() const
         throw CancelledException();
 }
 
+// ─── step ────────────────────────────────────────────────────────────────────
+
+void VmImportActionBase::step(const QString& failure, const std::function<void()>& work) const
+{
+    try
+    {
+        work();
+    } catch (const CancelledException&)
+    {
+        throw;
+    } catch (const std::exception& e)
+    {
+        throw std::runtime_error(QString("%1: %2").arg(failure, QString::fromUtf8(e.what())).toStdString());
+    }
+}
+
 // ─── createVm ────────────────────────────────────────────────────────────────
 
 QString VmImportActionBase::createVm(const QVariantMap& vmRecord, const QString& /*applianceRef*/)
 {
     XenAPI::Session* session = this->GetSession();
+    this->m_uploadedVdiRefs.clear(); // They belong to the VM before this one
     const QString vmRef = XenAPI::VM::create(session, vmRecord);
     if (vmRef.isEmpty())
         throw std::runtime_error("VM.create returned an empty reference");
@@ -103,56 +122,58 @@ QString VmImportActionBase::uploadDisk(const QString& srRef,
         throw std::runtime_error("VDI.create returned an empty reference");
     qDebug() << "VmImportActionBase: created VDI" << vdiRef;
 
-    // Determine target host address
-    QString hostAddr;
-    if (this->GetConnection())
-        hostAddr = this->GetConnection()->GetHostname();
+    this->m_uploadedVdiRefs.append(vdiRef);
 
-    // Create a task to track the upload
-    const QString taskRef = XenAPI::Task::Create(session,
-                                                  "import_raw_vdi_task",
-                                                  hostAddr);
-    this->SetRelatedTaskRef(taskRef);
-
-    // Build HTTP PUT query parameters matching /import_raw_vdi endpoint
-    QMap<QString, QString> queryParams;
-    queryParams["session_id"] = session->GetSessionID();
-    queryParams["task_id"]    = taskRef;
-    queryParams["vdi"]        = vdiRef;
-    queryParams["format"]     = "vhd";
-
-    // Upload via HTTP PUT
-    HttpClient http(this);
-    int lastPct = progressStart;
-    const bool uploadOk = http.putFile(
-        diskFilePath,
-        hostAddr,
-        "/import_raw_vdi",
-        queryParams,
-        [this, progressStart, progressEnd, &lastPct](int pct)
-        {
-            const int mapped = progressStart +
-                static_cast<int>(pct / 100.0 * (progressEnd - progressStart));
-            if (mapped != lastPct)
-            {
-                lastPct = mapped;
-                this->setPercentCompleteSafe(mapped);
-            }
-        },
-        [this]() -> bool { return this->IsCancelled(); }
-    );
-
-    this->pollToCompletion(taskRef, progressStart, progressEnd, false);
-    this->SetRelatedTaskRef(QString()); // clear after upload completes
-
-    // The task decides, not the transfer. It ends with the disk as its result; polling alone would also
-    // end without an error if the connection was lost.
-    if (!uploadOk && this->GetResult() != vdiRef)
+    try
     {
-        const QString uploadError = http.lastError();
-        // Try to clean up the VDI on upload failure
-        try { XenAPI::VDI::destroy(session, vdiRef); } catch (...) {}
-        throw std::runtime_error(uploadError.toStdString());
+        // Determine target host address
+        QString hostAddr;
+        if (this->GetConnection())
+            hostAddr = this->GetConnection()->GetHostname();
+
+        // Create a task to track the upload
+        const QString taskRef = XenAPI::Task::Create(session, "import_raw_vdi_task", hostAddr);
+        this->SetRelatedTaskRef(taskRef);
+
+        // Build HTTP PUT query parameters matching /import_raw_vdi endpoint
+        QMap<QString, QString> queryParams;
+        queryParams["session_id"] = session->GetSessionID();
+        queryParams["task_id"]    = taskRef;
+        queryParams["vdi"]        = vdiRef;
+        queryParams["format"]     = "vhd";
+
+        // Upload via HTTP PUT
+        HttpClient http(this);
+        int lastPct = progressStart;
+        const bool uploadOk = http.putFile(
+            diskFilePath,
+            hostAddr,
+            "/import_raw_vdi",
+            queryParams,
+            [this, progressStart, progressEnd, &lastPct](int pct)
+            {
+                const int mapped = progressStart +
+                    static_cast<int>(pct / 100.0 * (progressEnd - progressStart));
+                if (mapped != lastPct)
+                {
+                    lastPct = mapped;
+                    this->setPercentCompleteSafe(mapped);
+                }
+            },
+            [this]() -> bool { return this->IsCancelled(); }
+        );
+
+        this->pollToCompletion(taskRef, progressStart, progressEnd, false);
+        this->SetRelatedTaskRef(QString()); // clear after upload completes
+
+        // The task decides, not the transfer. It ends with the disk as its result; polling alone would also
+        // end without an error if the connection was lost.
+        if (!uploadOk && this->GetResult() != vdiRef)
+            throw std::runtime_error(http.lastError().toStdString());
+    } catch (...)
+    {
+        this->destroyDisk(vdiRef);
+        throw;
     }
 
     return vdiRef;
@@ -187,6 +208,9 @@ void VmImportActionBase::attachDisk(const QString& vmRef,
     vbdRecord["type"]         = type;
     vbdRecord["empty"]        = false;
     vbdRecord["other_config"] = QVariantMap({ {"owner", "true"} });
+    // The server refuses a record without these
+    vbdRecord["qos_algorithm_type"]   = QString("");
+    vbdRecord["qos_algorithm_params"] = QVariantMap();
 
     const QString vbdRef = XenAPI::VBD::create(session, vbdRecord);
     qDebug() << "VmImportActionBase: created VBD" << vbdRef;
@@ -209,6 +233,9 @@ void VmImportActionBase::createVif(const QString& vmRef,
     vifRecord["MTU"]          = 1500;
     vifRecord["other_config"] = QVariantMap();
     vifRecord["locking_mode"] = QString("network_default");
+    // The server refuses a record without these
+    vifRecord["qos_algorithm_type"]   = QString("");
+    vifRecord["qos_algorithm_params"] = QVariantMap();
 
     const QString vifRef = XenAPI::VIF::create(session, vifRecord);
     qDebug() << "VmImportActionBase: created VIF" << vifRef;
@@ -233,6 +260,37 @@ void VmImportActionBase::cleanupVm(const QString& vmRef)
     catch (const std::exception& e)
     {
         qWarning() << "VmImportActionBase: cleanup destroy failed:" << e.what();
+    }
+
+    const QStringList disks = this->m_uploadedVdiRefs;
+    for (const QString& vdiRef : disks)
+        this->destroyDisk(vdiRef);
+}
+
+// ─── destroyDisk ─────────────────────────────────────────────────────────────
+
+void VmImportActionBase::destroyDisk(const QString& vdiRef)
+{
+    this->m_uploadedVdiRefs.removeAll(vdiRef);
+
+    // After an interrupted upload the server needs a moment to let go of the disk
+    for (int attempt = 1; ; ++attempt)
+    {
+        try
+        {
+            XenAPI::VDI::destroy(this->GetSession(), vdiRef);
+            return;
+        } catch (const std::exception& e)
+        {
+            const Failure* failure = dynamic_cast<const Failure*>(&e);
+            const QString code = failure ? failure->errorDescription().value(0) : QString();
+            if (attempt == 20 || (code != "VDI_IN_USE" && code != "OTHER_OPERATION_IN_PROGRESS"))
+            {
+                qWarning() << "VmImportActionBase: failed to destroy disk" << vdiRef << ":" << e.what();
+                return;
+            }
+        }
+        QThread::msleep(500);
     }
 }
 
@@ -314,6 +372,8 @@ bool VmImportActionBase::applyFixups(const QString& vmRef, const QString& fixupI
         vbdRecord["type"]         = QString("CD");
         vbdRecord["empty"]        = false;
         vbdRecord["other_config"] = QVariantMap();
+        vbdRecord["qos_algorithm_type"]   = QString("");
+        vbdRecord["qos_algorithm_params"] = QVariantMap();
 
         XenAPI::VBD::create(session, vbdRecord);
         qDebug() << "VmImportActionBase::applyFixups: attached fixup ISO VDI" << fixupVdiRef;

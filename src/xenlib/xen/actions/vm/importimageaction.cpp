@@ -94,6 +94,7 @@ void ImportImageAction::run()
         return;
     }
 
+    QString unfinishedVmRef; // Destroyed if anything fails
     try
     {
         if (this->m_sourcePath.endsWith(".vmdk", Qt::CaseInsensitive))
@@ -159,18 +160,10 @@ void ImportImageAction::run()
             vmRecord["affinity"] = this->m_hostRef;
 
         QString vmRef;
-        try
-        {
-            vmRef = this->createVm(vmRecord, {});
-        }
-        catch (const std::exception& e)
-        {
-            this->setError(QString("Failed to create VM '%1': %2").arg(this->m_vmName, e.what()));
-            this->setState(Failed);
-            return;
-        }
+        this->step(tr("Failed to create VM '%1'").arg(this->m_vmName), [&]() { vmRef = this->createVm(vmRecord, {}); });
 
         this->m_imageVmRef = vmRef;
+        unfinishedVmRef = vmRef;
         qDebug() << "ImportImageAction: created VM" << vmRef;
 
         // ── Step 1b: Attach vTPM (optional) ──────────────────────────────
@@ -178,15 +171,7 @@ void ImportImageAction::run()
         {
             this->checkCancelled();
             this->setDescriptionSafe(QString("Attaching vTPM to '%1'...").arg(this->m_vmName));
-            try
-            {
-                const QString vtpmRef = XenAPI::VTPM::create(session, vmRef, /*isUnique=*/false);
-                qDebug() << "ImportImageAction: vTPM created:" << vtpmRef;
-            }
-            catch (const std::exception& e)
-            {
-                qWarning() << "ImportImageAction: vTPM attach failed (may not be supported):" << e.what();
-            }
+            this->step(tr("Failed to create a vTPM"), [&]() { XenAPI::VTPM::create(session, vmRef, /*isUnique=*/false); });
         }
 
         this->setPercentCompleteSafe(15);
@@ -202,47 +187,24 @@ void ImportImageAction::run()
 
         const QString diskLabel = this->m_vmName + " disk";
         QString vdiRef;
-        try
+        this->step(tr("Failed to upload disk image"), [&]()
         {
-            vdiRef = this->uploadDisk(this->m_srRef, diskLabel, this->m_sourcePath,
-                                      virtualSizeBytes, 15, 85);
-        }
-        catch (const std::exception& e)
-        {
-            this->setError(QString("Failed to upload disk image: %1").arg(e.what()));
-            this->cleanupVm(vmRef);
-            this->setState(Failed);
-            return;
-        }
+            vdiRef = this->uploadDisk(this->m_srRef, diskLabel, this->m_sourcePath, virtualSizeBytes, 15, 85);
+        });
 
         this->setPercentCompleteSafe(85);
 
         // ── Step 3: Attach disk as boot VBD ──────────────────────────────
         this->checkCancelled();
         this->setDescriptionSafe(QString("Attaching boot disk to '%1'...").arg(this->m_vmName));
-        try
-        {
-            this->attachDisk(vmRef, vdiRef, /*bootable=*/true, "RW", "Disk");
-        }
-        catch (const std::exception& e)
-        {
-            qWarning() << "ImportImageAction: VBD attach failed:" << e.what();
-            // Non-fatal — VM was created and disk uploaded
-        }
+        this->step(tr("Failed to attach the disk"), [&]() { this->attachDisk(vmRef, vdiRef, /*bootable=*/true, "RW", "Disk"); });
 
         // ── Step 4: Create VIF ────────────────────────────────────────────
         if (!this->m_networkRef.isEmpty())
         {
             this->checkCancelled();
             this->setDescriptionSafe(QString("Creating network interface for '%1'...").arg(this->m_vmName));
-            try
-            {
-                this->createVif(vmRef, this->m_networkRef, 0, {});
-            }
-            catch (const std::exception& e)
-            {
-                qWarning() << "ImportImageAction: VIF create failed:" << e.what();
-            }
+            this->step(tr("Failed to create the network interface"), [&]() { this->createVif(vmRef, this->m_networkRef, 0, {}); });
         }
 
         // ── Step 5: OS fixups (optional) ─────────────────────────────────
@@ -258,6 +220,7 @@ void ImportImageAction::run()
 
         // Make the VM visible now that it is fully set up (C# Import: remove_from_other_config)
         XenAPI::VM::remove_from_other_config(session, vmRef, "HideFromXenCenter");
+        unfinishedVmRef.clear(); // Keep it from now on, even if it can't be started
 
         this->setPercentCompleteSafe(90);
 
@@ -266,33 +229,25 @@ void ImportImageAction::run()
         {
             this->setDescriptionSafe(QString("Starting VM '%1'...").arg(this->m_vmName));
             this->checkCancelled();
-            try
+            this->step(tr("'%1' was imported, but it could not be started").arg(this->m_vmName), [&]()
             {
                 const QString taskRef = XenAPI::VM::async_start(session, vmRef, false, false);
                 this->pollToCompletion(taskRef, 90, 100, false);
-            }
-            catch (const std::exception& e)
-            {
-                qWarning() << "ImportImageAction: VM start failed:" << e.what();
-            }
+            });
         }
 
         this->setPercentCompleteSafe(100);
         this->setDescriptionSafe(QString("Import of '%1' complete.").arg(this->m_vmName));
         this->setState(Completed);
-    }
-    catch (const std::exception& e)
+    } catch (const CancelledException&)
     {
-        this->setError(QString("Unexpected error: %1").arg(e.what()));
-        if (!this->m_imageVmRef.isEmpty())
-            try { this->cleanupVm(this->m_imageVmRef); } catch (...) {}
-        this->setState(Failed);
-    }
-    catch (const VmImportActionBase::CancelledException&)
-    {
-        if (!this->m_imageVmRef.isEmpty())
-            try { this->cleanupVm(this->m_imageVmRef); } catch (...) {}
+        this->cleanupVm(unfinishedVmRef);
         this->setDescriptionSafe("Import cancelled.");
         this->setState(Cancelled);
+    } catch (const std::exception& e)
+    {
+        this->cleanupVm(unfinishedVmRef);
+        this->setError(QString::fromUtf8(e.what()));
+        this->setState(Failed);
     }
 }
