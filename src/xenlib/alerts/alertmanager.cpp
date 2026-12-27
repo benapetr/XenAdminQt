@@ -133,6 +133,11 @@ void AlertManager::RemoveAlerts(const std::function<bool(Alert*)>& predicate)
         emit this->collectionChanged();
 }
 
+void AlertManager::RemoveAlerts(const XenConnection* connection)
+{
+    this->RemoveAlerts([connection](Alert* alert) { return alert->IsAbout(connection); });
+}
+
 Alert* AlertManager::FindAlert(const QString& uuid) const
 {
     QMutexLocker locker(&this->m_mutex);

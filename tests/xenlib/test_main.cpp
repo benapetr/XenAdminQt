@@ -400,6 +400,35 @@ private slots:
         QCOMPARE(cache->ResolveObject<Message>("OpaqueRef:msg")->Timestamp(), expected);
     }
 
+    void alertsGoWithTheirConnection()
+    {
+        XenLib::AlertManager* manager = XenLib::AlertManager::instance();
+        const auto clear = qScopeGuard([manager]() { manager->ClearAllAlerts(); });
+        std::unique_ptr<XenConnection> first(new XenConnection), second(new XenConnection);
+        for (XenConnection* connection : {first.get(), second.get()})
+        {
+            const QString name = connection == first.get() ? "first" : "second";
+            connection->GetCache()->Update(XenObjectType::Host, "OpaqueRef:" + name, QVariantMap{{"name_label", name},
+                {"uuid", name}, {"other_config", QVariantMap{{"iscsi_iqn", "iqn.same"}}}});
+            manager->AddAlert(XenLib::MessageAlert::ParseMessage(connection, QVariantMap{
+                {"ref", "OpaqueRef:" + name}, {"name", "TEST"}, {"cls", "Host"}, {"obj_uuid", name}, {"priority", 3}}));
+        }
+        XenLib::IqnAlert::PerformCheck({first.get(), second.get()}); // About both servers
+        QCOMPARE(manager->AlertCount(), 3);
+
+        manager->RemoveAlerts(first.get());
+        QCOMPARE(manager->AlertCount(), 1);
+        QCOMPARE(manager->GetAllAlerts().first()->GetConnection(), second.get());
+
+        // One that is still there when its connection goes, for whatever reason, says so
+        second.reset();
+        XenLib::Alert* alert = manager->GetAllAlerts().first();
+        QVERIFY(!alert->GetConnection());
+        alert->GetTitle();
+        alert->AppliesTo();
+        QVERIFY(alert->IsAllowedToDismiss());
+    }
+
     void failedLoginAttemptAlert()
     {
         XenConnection connection;

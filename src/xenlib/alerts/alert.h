@@ -32,6 +32,7 @@
 #include <QString>
 #include <QDateTime>
 #include <QUuid>
+#include <QPointer>
 #include "../xenlib_global.h"
 
 class XenConnection;
@@ -90,7 +91,9 @@ class XENLIB_EXPORT Alert : public QObject
         void SetDismissing(bool dismissing) { this->m_dismissing = dismissing; }
 
         // Connection tracking
-        XenConnection* GetConnection() const { return this->m_connection; }
+        XenConnection* GetConnection() const;
+        //! Whether the alert has to go when this connection ends
+        virtual bool IsAbout(const XenConnection* connection) const;
         QString GetHostUuid() const { return this->m_hostUuid; }
 
         // Comparison functions for sorting
@@ -109,7 +112,7 @@ class XENLIB_EXPORT Alert : public QObject
         QString m_uuid;
         QDateTime m_timestamp;
         QString m_hostUuid;
-        XenConnection* m_connection = nullptr;
+        QPointer<XenConnection> m_connection; // Null once the server was removed
         bool m_dismissing = false;
 };
 

@@ -90,6 +90,8 @@ namespace XenLib
             //! \a other is the server that already has this server's IQN
             DuplicateIqnAlert(const QSharedPointer<Host>& host, const QSharedPointer<Host>& other);
 
+            //! The other server can belong to another connection
+            bool IsAbout(const XenConnection* connection) const override;
             QString GetTitle() const override;
             QString GetDescription() const override;
 

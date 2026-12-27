@@ -825,6 +825,7 @@ void MainWindow::onConnectionAdded(XenConnection* connection)
     connect(connection, &XenConnection::ClearingCache, this, [this, conn]()
     {
         this->closeConsoleViewsForConnection(conn);
+        XenLib::AlertManager::instance()->RemoveAlerts(conn);
     });
     connect(connection, &XenConnection::TaskAdded, this, &MainWindow::onConnectionTaskAdded);
     connect(connection, &XenConnection::TaskModified, this, &MainWindow::onConnectionTaskModified);
@@ -837,6 +838,8 @@ void MainWindow::clearConnectionUIState(XenConnection* connection)
 {
     if (!connection)
         return;
+
+    XenLib::AlertManager::instance()->RemoveAlerts(connection);
 
     const bool currentObjectUsesConnection = this->m_currentObject && this->m_currentObject->GetConnection() == connection;
     bool visibleTabObjectCleared = false;

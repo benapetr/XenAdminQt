@@ -155,6 +155,11 @@ DuplicateIqnAlert::DuplicateIqnAlert(const QSharedPointer<Host>& host, const QSh
 {
 }
 
+bool DuplicateIqnAlert::IsAbout(const XenConnection* connection) const
+{
+    return IqnAlert::IsAbout(connection) || (connection && this->m_other && this->m_other->GetConnection() == connection);
+}
+
 QString DuplicateIqnAlert::GetTitle() const
 {
     return tr("iSCSI-IQN Exists");

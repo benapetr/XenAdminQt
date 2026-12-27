@@ -63,6 +63,8 @@ class XENLIB_EXPORT AlertManager : public QObject
         // C# Reference: Alert.cs line 58 - RemoveAlert
         void RemoveAlert(Alert* alert);
         void RemoveAlerts(const std::function<bool(Alert*)>& predicate);
+        //! C# MainWindow.connection_ClearingCache: the alerts of a connection that ends. They come back when it is connected again.
+        void RemoveAlerts(const XenConnection* connection);
 
         // C# Reference: Alert.cs line 83 - FindAlert
         Alert* FindAlert(const QString& uuid) const;

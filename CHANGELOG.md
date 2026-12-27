@@ -199,6 +199,8 @@ are omitted.
   crashes
 - Operations that keep the server busy for more than a minute, like creating a large SR,
   are no longer reported as failed while the server still works on them
+- The alerts of a server disappear when it is disconnected or removed; opening the Alerts
+  page after removing a server could crash
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

@@ -38,6 +38,16 @@ Alert::Alert(XenConnection* connection) : QObject(nullptr)
     this->m_timestamp = QDateTime::currentDateTime();
 }
 
+XenConnection* Alert::GetConnection() const
+{
+    return this->m_connection;
+}
+
+bool Alert::IsAbout(const XenConnection* connection) const
+{
+    return connection && this->m_connection == connection;
+}
+
 // C# Reference: Alert.cs line 272 - CompareOnDate
 int Alert::CompareOnDate(const Alert* a1, const Alert* a2)
 {
