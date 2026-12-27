@@ -30,6 +30,7 @@
 
 #include "../../xenlib_global.h"
 #include <QtCore/QString>
+#include <atomic>
 
 namespace XenAPI
 {
@@ -59,9 +60,9 @@ class XENLIB_EXPORT ConnectTask
         /// Target port for this connection attempt.
         int Port = 443;
         /// Set by connection logic when user cancels.
-        bool Cancelled = false;
+        std::atomic<bool> Cancelled{false};
         /// True when the connection attempt has successfully completed.
-        bool Connected = false;
+        std::atomic<bool> Connected{false};
         /// Session created by the connection attempt (not owned here).
         XenAPI::Session* Session = nullptr;
 

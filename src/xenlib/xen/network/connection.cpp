@@ -46,6 +46,7 @@
  
 #include <QtCore/QQueue>
 #include <QtCore/QPointer>
+#include <QtCore/QSharedPointer>
 #include <QtCore/QDebug>
 #include <QtCore/QDateTime>
 #include <QtCore/QElapsedTimer>
@@ -112,7 +113,8 @@ class XenConnection::Private
         qint64 serverTimeOffsetSeconds = 0;
 
         // C#-style connection flow scaffolding
-        ConnectTask* connectTask = nullptr;
+        // Shared with the connect thread, which may still be busy with a task that was ended meanwhile
+        QSharedPointer<ConnectTask> connectTask;
         bool saveDisconnected = false;
         bool expectPasswordIsCorrect = true;
         bool suppressErrors = false;
@@ -424,45 +426,77 @@ void XenConnection::BeginConnect(bool initiateCoordinatorSearch, const PasswordP
         this->d->findingNewCoordinatorStartedAt = QDateTime::currentDateTimeUtc();
     }
 
-    this->d->connectTask = new ConnectTask(this->d->host, this->d->port);
+    // C#: whatever announced a change of the coordinator is over once we connect again
+    this->d->coordinatorMayChange = false;
+
+    const QSharedPointer<ConnectTask> task(new ConnectTask(this->d->host, this->d->port));
+    this->d->connectTask = task;
     this->d->promptForNewPassword = promptForNewPassword;
     this->d->cacheIsPopulated = false;
     emit this->ConnectionMessageChanged(QString("Attempting to connect to %1...").arg(this->d->host));
 
-    ConnectTask* task = this->d->connectTask;
-    this->d->connectThread = QThread::create([this, task]() {
+    QThread* thread = QThread::create([this, task]() {
+        QString reason;
+        QStringList description;
         try
         {
-            this->connectWorkerThread();
+            if (this->connectWorkerThread(task, &reason))
+                return;
+            description = this->d->lastFailureDescription;
+        } catch (const Failure& failure)
+        {
+            reason = failure.message();
+            description = failure.errorDescription();
         } catch (const std::exception& error)
         {
-            const QString message = QString::fromUtf8(error.what());
-            QMetaObject::invokeMethod(this, [this, task, message]() {
-                if (this->d->connectTask != task)
-                    return;
-                this->EndConnect(false);
-                emit this->ConnectionResult(false, message);
-                emit this->ConnectionStateChanged();
-            }, Qt::QueuedConnection);
+            reason = QString::fromUtf8(error.what());
         }
-    });
 
-    connect(this->d->connectThread, &QThread::finished, this, [this]() {
-        if (this->d->connectThread)
-        {
-            this->d->connectThread->deleteLater();
+        // Whoever ended the task has already cleaned up, and this object may be gone
+        if (task->Cancelled)
+            return;
+
+        QMetaObject::invokeMethod(this, [this, task, reason, description]() {
+            this->handleConnectFailure(task, reason, description);
+        }, Qt::QueuedConnection);
+    });
+    this->d->connectThread = thread;
+
+    connect(thread, &QThread::finished, this, [this, thread]() {
+        // A new attempt may have replaced it by now
+        if (this->d->connectThread == thread)
             this->d->connectThread = nullptr;
-        }
+        thread->deleteLater();
     });
 
-    this->d->connectThread->start();
+    thread->start();
+}
+
+void XenConnection::logoutSession(Session* session, bool exiting)
+{
+    if (exiting)
+    {
+        session->LogoutWithoutDisconnect();
+        session->deleteLater();
+        return;
+    }
+
+    QPointer<Session> sessionPtr(session);
+    QThread* logoutThread = QThread::create([sessionPtr]() {
+        if (!sessionPtr)
+            return;
+        sessionPtr->LogoutWithoutDisconnect();
+        QMetaObject::invokeMethod(sessionPtr, "deleteLater", Qt::QueuedConnection);
+    });
+    connect(logoutThread, &QThread::finished, logoutThread, &QObject::deleteLater);
+    logoutThread->start();
 }
 
 void XenConnection::EndConnect(bool clearCache, bool exiting)
 {
     Q_UNUSED(exiting);
-    ConnectTask* task = this->d->connectTask;
-    this->d->connectTask = nullptr;
+    const QSharedPointer<ConnectTask> task = this->d->connectTask;
+    this->d->connectTask.reset();
 
     emit this->BeforeConnectionEnd();
 
@@ -477,26 +511,9 @@ void XenConnection::EndConnect(bool clearCache, bool exiting)
         Session* session = task->Session;
         task->Session = nullptr;
         if (session)
-        {
-            if (exiting)
-            {
-                session->LogoutWithoutDisconnect();
-                session->deleteLater();
-            } else
-            {
-                QPointer<Session> sessionPtr(session);
-                QThread* logoutThread = QThread::create([sessionPtr]() {
-                    if (!sessionPtr)
-                        return;
-                    sessionPtr->LogoutWithoutDisconnect();
-                    QMetaObject::invokeMethod(sessionPtr, "deleteLater", Qt::QueuedConnection);
-                });
-                connect(logoutThread, &QThread::finished, logoutThread, &QObject::deleteLater);
-                logoutThread->start();
-            }
-        }
+            this->logoutSession(session, exiting);
     }
-    
+
     // This function may be entered simultaneously by signals from event thread, we need to ensure this is done atomically
     EventPoller *event_poller = this->d->eventPoller;
     this->d->eventPoller = nullptr;
@@ -569,9 +586,6 @@ void XenConnection::EndConnect(bool clearCache, bool exiting)
     this->d->cacheIsPopulated = false;
     if (!this->d->preventResettingPasswordPrompt)
         this->d->promptForNewPassword = PasswordPrompt();
-
-    if (task)
-        delete task;
 
     this->d->connected = false;
 
@@ -788,7 +802,8 @@ void XenConnection::onEventPollerConnectionLost()
 
 void XenConnection::handleConnectionLostNewFlow(AsyncOperation* initiator)
 {
-    if (!this->d->connectTask)
+    // Something late from the previous connection mustn't end a new attempt
+    if (!this->d->connectTask || !this->d->connectTask->Connected)
         return;
 
     this->d->connectTask->Connected = false;
@@ -885,7 +900,13 @@ void XenConnection::startReconnectCoordinatorTimer(int timeoutMs)
 
 void XenConnection::reconnectSingleHostTimer()
 {
-    if (this->IsConnected() || this->InProgress())
+    if (this->IsConnected())
+    {
+        this->d->reconnectionTimer->stop();
+        return;
+    }
+
+    if (this->InProgress())
         return;
 
     if (!this->d->expectDisruption && this->d->reconnectionTimer)
@@ -900,43 +921,117 @@ void XenConnection::reconnectCoordinatorTimer()
     if (this->IsConnected() || this->InProgress())
         return;
 
-    const QDateTime startedAt = this->d->findingNewCoordinatorStartedAt;
-    if (startedAt.isValid())
+    const QString nextMember = this->GetNextPoolMember();
+    if (!nextMember.isEmpty())
+        this->SetHostname(nextMember);
+
+    emit this->ConnectionMessageChanged(tr("Retrying pool member %1...").arg(this->d->host));
+    this->reconnectCoordinator();
+}
+
+void XenConnection::reconnectCoordinator()
+{
+    qInfo() << "XenConnection: Looking for the coordinator of" << this->d->lastConnectionFullName << "on" << this->d->host;
+    emit this->ConnectionReconnecting();
+    this->BeginConnect(false, this->d->promptForNewPassword);
+}
+
+bool XenConnection::continueCoordinatorSearch(const QStringList& description)
+{
+    if (!this->d->findingNewCoordinator)
+        return false;
+
+    const QString code = description.value(0);
+    if (code == Failure::RBAC_PERMISSION_DENIED)
+        return false;
+
+    const QString coordinator = description.value(1);
+    if (code == Failure::HOST_IS_SLAVE && !coordinator.isEmpty())
     {
-        const qint64 elapsedMs = startedAt.msecsTo(QDateTime::currentDateTimeUtc());
-        if (!this->d->expectDisruption && elapsedMs > kSearchNewCoordinatorStopAfterMs)
+        const QString pool = this->d->lastCoordinatorHostname.isEmpty() ? this->d->host : this->d->lastCoordinatorHostname;
+        this->SetHostname(coordinator);
+        emit this->ConnectionMessageChanged(
+            tr("Connection to %1: redirecting to the pool coordinator at %2").arg(pool, coordinator));
+        this->reconnectCoordinator();
+        return true;
+    }
+
+    if (!this->poolMemberRemaining())
+    {
+        // A member that answered is there, but no use. The others may still be starting.
+        if (!code.isEmpty() && code != "TRANSPORT_ERROR") // ConnectionWorker's, for a login that got no answer
+            return false;
+
+        const QDateTime startedAt = this->d->findingNewCoordinatorStartedAt;
+        const bool timeLeft = startedAt.isValid() &&
+            startedAt.msecsTo(QDateTime::currentDateTimeUtc()) < kSearchNewCoordinatorStopAfterMs;
+        if (this->d->expectDisruption || timeLeft)
         {
+            this->ResetPoolMemberIndex();
+        } else if (!this->d->lastCoordinatorHostname.isEmpty())
+        {
+            qWarning() << "XenConnection: No coordinator found for" << this->d->lastConnectionFullName << "- trying the old one a last time";
             this->d->findingNewCoordinator = false;
-            if (!this->d->lastCoordinatorHostname.isEmpty())
-                this->SetHostname(this->d->lastCoordinatorHostname);
-            emit this->ConnectionReconnecting();
-            this->BeginConnect(false, this->d->promptForNewPassword);
-            return;
+            this->SetHostname(this->d->lastCoordinatorHostname);
+            this->reconnectCoordinator();
+            return true;
         }
     }
 
-    if (this->poolMemberRemaining())
+    if (!this->poolMemberRemaining())
+        return false;
+
+    this->startReconnectCoordinatorTimer(kSearchNextSupporterTimeoutMs);
+    return true;
+}
+
+void XenConnection::handleConnectFailure(const QSharedPointer<ConnectTask>& task, const QString& reason, const QStringList& description)
+{
+    // Ended, and perhaps replaced by a newer attempt, while this was on its way
+    if (this->d->connectTask != task)
+        return;
+
+    // The thread has nothing left to do. BeginConnect doesn't start another one next to it.
+    if (this->d->connectThread)
+        this->d->connectThread->wait();
+
+    if (task->Cancelled)
     {
-        const QString nextMember = this->GetNextPoolMember();
-        if (!nextMember.isEmpty())
-            this->SetHostname(nextMember);
-
-        emit this->ConnectionMessageChanged(
-            QString("Retrying pool member %1...").arg(this->d->host));
-
-        emit this->ConnectionReconnecting();
-        this->BeginConnect(false, this->d->promptForNewPassword);
+        this->EndConnect();
         return;
     }
 
-    this->ResetPoolMemberIndex();
-    if (this->poolMemberRemaining())
+    if (task->Connected)
     {
-        this->startReconnectCoordinatorTimer(kSearchNextSupporterTimeoutMs);
-    } else
-    {
-        this->d->findingNewCoordinator = false;
+        this->handleConnectionLostNewFlow();
+        return;
     }
+
+    // C# HandleConnectionResult: we never connected
+    this->d->connectTask.reset();
+    if (task->Session)
+    {
+        // Lost during the first synchronization
+        this->SetSession(nullptr);
+        this->logoutSession(task->Session, false);
+        task->Session = nullptr;
+        if (this->d->cache)
+            this->d->cache->Clear();
+    }
+
+    this->d->lastFailureDescription = description;
+    qWarning() << "XenConnection: Failed to connect to" << this->d->host << ":" << reason;
+
+    if (this->continueCoordinatorSearch(description))
+        return;
+
+    this->d->findingNewCoordinator = false;
+    if (!this->d->preventResettingPasswordPrompt)
+        this->d->promptForNewPassword = PasswordPrompt();
+
+    // The handlers of the result may show a message and wait for the user
+    QMetaObject::invokeMethod(this, &XenConnection::ConnectionStateChanged, Qt::QueuedConnection);
+    emit this->ConnectionResult(false, reason);
 }
 
 bool XenConnection::poolMemberRemaining() const
@@ -1012,31 +1107,61 @@ void XenConnection::updatePoolMembersFromCache(QString* poolName,
         this->SetPoolMembers(members);
 }
 
-void XenConnection::connectWorkerThread()
+bool XenConnection::connectWorkerThread(const QSharedPointer<ConnectTask>& task, QString* reason)
 {
+    if (task->Cancelled)
+        return false;
+
+    bool promptCancelled = false;
+    PasswordPrompt prompt;
+    if (this->d->promptForNewPassword)
+    {
+        prompt = [ask = this->d->promptForNewPassword, &promptCancelled](const QString& oldPassword, QString* newPassword) {
+            const bool answered = ask(oldPassword, newPassword);
+            promptCancelled = !answered;
+            return answered;
+        };
+    }
+
     QString error;
     QString redirectHost;
-    if (!this->d->connectTask || this->d->connectTask->Cancelled)
-        return;
-
     Session* session = this->GetNewSession(this->d->host,
                                            this->d->port,
                                            this->d->username,
                                            this->d->password,
                                            false,
-                                           this->d->promptForNewPassword,
+                                           prompt,
                                            &error,
                                            &redirectHost);
 
-    if (!session || !this->d->connectTask || this->d->connectTask->Cancelled)
+    if (task->Cancelled)
     {
-        const QString reason = !error.isEmpty() ? error : QString("Connection failed");
-        emit this->ConnectionResult(false, reason);
-        emit this->ConnectionStateChanged();
-        return;
+        // Ended while we were logging in, so nobody else knows about this session
+        if (session)
+        {
+            XenConnection* transport = session->GetConnection();
+            session->LogoutWithoutDisconnect();
+            delete transport;
+        }
+        return false;
     }
 
-    this->d->connectTask->Session = session;
+    if (!session)
+    {
+        *reason = !error.isEmpty() ? error : QString("Connection failed");
+        if (promptCancelled)
+        {
+            // C# CancelledException: the user knows, there is nothing to report
+            QMetaObject::invokeMethod(this, [this, task]() {
+                if (this->d->connectTask == task)
+                    this->EndConnect();
+            }, Qt::QueuedConnection);
+            return true;
+        }
+        return false;
+    }
+
+    task->Session = session;
     this->SetSession(session);
     this->d->expectPasswordIsCorrect = true;
     emit this->ConnectionMessageChanged(QString("Synchronizing with %1...").arg(this->d->host));
@@ -1091,6 +1216,8 @@ void XenConnection::connectWorkerThread()
     QVariantMap eventBatch = api.EventFrom(QStringList() << "*", "", 30.0);
     if (eventBatch.contains("token"))
         token = eventBatch.value("token").toString();
+    else
+        throw std::runtime_error("The server sent no data");
 
     QVariantList events = eventBatch.value("events").toList();
     qDebug() << "XenConnection: event.from returned events:" << events.size();
@@ -1161,12 +1288,12 @@ void XenConnection::connectWorkerThread()
         qWarning() << "XenLib::populateCache - Failed to fetch console records:" << exn.what();
     }
 
-    if (!this->d->connectTask || this->d->connectTask->Cancelled)
-        return;
+    if (task->Cancelled)
+        return false;
 
     // Match the C# connection flow: the connection is not considered connected
     // until the initial cache contains the pool and coordinator objects.
-    this->d->connectTask->Connected = true;
+    task->Connected = true;
     this->d->cacheIsPopulated = true;
     qDebug() << "XenConnection: Cache populated, emitting cachePopulated";
     emit this->CachePopulated();
@@ -1200,16 +1327,22 @@ void XenConnection::connectWorkerThread()
 
     emit this->ConnectionResult(true, QString());
     emit this->ConnectionStateChanged();
+    return true;
 }
 
 ConnectTask* XenConnection::GetConnectTask() const
 {
-    return this->d->connectTask;
+    return this->d->connectTask.data();
 }
 
 bool XenConnection::InProgress() const
 {
-    return this->d->connectTask != nullptr;
+    return !this->d->connectTask.isNull();
+}
+
+bool XenConnection::IsReconnectPending() const
+{
+    return this->d->reconnectionTimer && this->d->reconnectionTimer->isActive();
 }
 
 bool XenConnection::IsConnected() const

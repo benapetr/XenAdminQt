@@ -224,6 +224,78 @@ static void fillRoles(XenCache* cache)
     cache->Update(XenObjectType::Role, "OpaqueRef:vm-operator", QVariantMap{{"name_label", "vm-operator"}, {"subroles", operatorRefs}});
 }
 
+// A pool of two members that both are this computer: 127.0.0.1, the coordinator, and 127.1
+struct FakePool
+{
+    enum Mode { Working, Dead, Supporter, Booting };
+    std::atomic<int> mode{Working};
+    std::atomic<int> logins{0};
+    std::atomic<int> polls{0};
+    std::atomic<bool> breakSync{false};
+    TransportTestServer api;
+
+    FakePool(const QString& cert, const QString& key) : api(cert, key, QVector<TransportTestServer::Reply>(1000, TransportTestServer::Truncated))
+    {
+        this->api.setHandler([this](const QString& method, const QJsonArray& params, QJsonValue& answer)
+        {
+            if (method == "session.login_with_password")
+            {
+                ++this->logins;
+                if (this->mode == Dead)
+                    return false;
+                if (this->mode == Supporter)
+                    answer = QJsonObject{{"api_error", QJsonArray{"HOST_IS_SLAVE", "127.0.0.1"}}};
+                else if (this->mode == Booting)
+                    answer = QJsonObject{{"api_error", QJsonArray{"HOST_STILL_BOOTING"}}};
+                else
+                    answer = "OpaqueRef:session";
+                return true;
+            }
+            if (this->breakSync && method == "event.from")
+                return false;
+            if (method == "event.from")
+            {
+                const bool first = params.at(2).toString().isEmpty();
+                if (!first)
+                {
+                    ++this->polls;
+                    QThread::msleep(200);
+                }
+                auto add = [](const QString& type, const QString& ref, const QJsonObject& record)
+                {
+                    return QJsonObject{{"class", type}, {"operation", "add"}, {"ref", ref}, {"snapshot", record}};
+                };
+                QJsonArray events;
+                if (first)
+                {
+                    events.append(add("host", "OpaqueRef:h1", {{"name_label", "one"}, {"address", "127.0.0.1"}}));
+                    events.append(add("host", "OpaqueRef:h2", {{"name_label", "two"}, {"address", "127.1"}}));
+                    events.append(add("pool", "OpaqueRef:p", {{"name_label", "pool"}, {"master", "OpaqueRef:h1"},
+                                                             {"ha_enabled", true}}));
+                }
+                answer = QJsonObject{{"events", events}, {"token", "1"}};
+                return true;
+            }
+            if (method.endsWith("get_all_records"))
+                answer = QJsonObject();
+            else
+                answer = QJsonValue(QJsonValue::Null);
+            return true;
+        });
+    }
+};
+
+// The timer that waits for the next attempt, to be started without the wait
+static QTimer* pendingAttempt(XenConnection& connection)
+{
+    for (QTimer* timer : connection.findChildren<QTimer*>(QString(), Qt::FindDirectChildrenOnly))
+    {
+        if (timer->isActive() && timer->interval() >= 5000)
+            return timer;
+    }
+    return nullptr;
+}
+
 class XenLibTests : public QObject
 {
     Q_OBJECT
@@ -4231,6 +4303,134 @@ private slots:
         for (const QJsonObject& request : api.recordedRequests())
             destroyed += request.value("method").toString() == "VDI.destroy";
         QCOMPARE(destroyed, kept ? 0 : 1);
+    }
+
+    void failedConnectionCanBeTriedAgain_data()
+    {
+        QTest::addColumn<bool>("breakSync");
+        QTest::newRow("no answer to the login") << false;
+        QTest::newRow("lost during the first synchronization") << true;
+    }
+
+    void failedConnectionCanBeTriedAgain()
+    {
+        QFETCH(bool, breakSync);
+        FakePool pool(QFINDTESTDATA("transport-testdata/server-cert.pem"), QFINDTESTDATA("transport-testdata/server-key.pem"));
+        const int port = pool.api.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        connection.SetHostname("127.0.0.1");
+        connection.SetPort(port);
+        connection.SetUsername("root");
+        connection.SetPassword("test");
+        QSignalSpy results(&connection, &XenConnection::ConnectionResult);
+
+        pool.mode = breakSync ? FakePool::Working : FakePool::Dead;
+        pool.breakSync = breakSync;
+        connection.BeginConnect(false);
+        QTRY_COMPARE_WITH_TIMEOUT(results.count(), 1, 20000);
+        QCOMPARE(results.takeFirst().at(0).toBool(), false);
+        QVERIFY(!connection.InProgress());
+        QVERIFY(!connection.IsReconnectPending());
+
+        pool.mode = FakePool::Working;
+        pool.breakSync = false;
+        connection.BeginConnect(false);
+        QTRY_COMPARE_WITH_TIMEOUT(results.count(), 1, 20000);
+        QCOMPARE(results.takeFirst().at(0).toBool(), true);
+        QVERIFY(connection.IsConnected());
+        QTRY_VERIFY_WITH_TIMEOUT(pool.polls > 0, 15000);
+        connection.EndConnect();
+        QVERIFY(!connection.InProgress());
+    }
+
+    void lostCoordinatorIsSearchedOnTheOtherMembers()
+    {
+        FakePool pool(QFINDTESTDATA("transport-testdata/server-cert.pem"), QFINDTESTDATA("transport-testdata/server-key.pem"));
+        const int port = pool.api.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        connection.SetHostname("127.0.0.1");
+        connection.SetPort(port);
+        connection.SetUsername("root");
+        connection.SetPassword("test");
+        QSignalSpy results(&connection, &XenConnection::ConnectionResult);
+        connection.BeginConnect(false);
+        QTRY_COMPARE_WITH_TIMEOUT(results.count(), 1, 20000);
+        QCOMPARE(results.takeFirst().at(0).toBool(), true);
+        QTRY_VERIFY_WITH_TIMEOUT(pool.polls > 0, 15000);
+
+        // HA is on, so the other member is asked first
+        pool.mode = FakePool::Dead;
+        connection.HandleHeartbeatConnectionLost();
+        QVERIFY(connection.IsFindingNewCoordinator());
+        QTimer* timer = pendingAttempt(connection);
+        QVERIFY(timer);
+        timer->start(0);
+        QTRY_VERIFY_WITH_TIMEOUT(connection.InProgress(), 5000);
+        QCOMPARE(connection.GetHostname(), QString("127.1"));
+
+        // It doesn't answer: from the start again, without bothering the user
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsReconnectPending() && !connection.InProgress(), 20000);
+        QCOMPARE(results.count(), 0);
+        pool.mode = FakePool::Booting;
+        timer->start(0);
+        QTRY_VERIFY_WITH_TIMEOUT(connection.InProgress(), 5000);
+        QCOMPARE(connection.GetHostname(), QString("127.0.0.1"));
+
+        // It is only starting: on to the next one, which knows the coordinator
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsReconnectPending() && !connection.InProgress(), 20000);
+        QCOMPARE(results.count(), 0);
+        pool.mode = FakePool::Supporter;
+        pool.polls = 0;
+        timer->start(0);
+        QTRY_VERIFY_WITH_TIMEOUT(connection.GetHostname() == "127.1", 5000);
+        connect(&connection, &XenConnection::ConnectionReconnecting, &connection, [&]()
+        {
+            if (connection.GetHostname() == "127.0.0.1")
+                pool.mode = FakePool::Working;
+        });
+        QTRY_COMPARE_WITH_TIMEOUT(results.count(), 1, 20000);
+        QCOMPARE(results.takeFirst().at(0).toBool(), true);
+        QCOMPARE(connection.GetHostname(), QString("127.0.0.1"));
+        QVERIFY(connection.IsConnected());
+        QVERIFY(!connection.IsReconnectPending());
+        QTRY_VERIFY_WITH_TIMEOUT(pool.polls > 0, 15000);
+        connection.EndConnect();
+    }
+
+    void searchForTheCoordinatorEnds()
+    {
+        FakePool pool(QFINDTESTDATA("transport-testdata/server-cert.pem"), QFINDTESTDATA("transport-testdata/server-key.pem"));
+        const int port = pool.api.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        connection.SetHostname("127.0.0.1");
+        connection.SetPort(port);
+        connection.SetUsername("root");
+        connection.SetPassword("test");
+        QSignalSpy results(&connection, &XenConnection::ConnectionResult);
+        connection.BeginConnect(false);
+        QTRY_COMPARE_WITH_TIMEOUT(results.count(), 1, 20000);
+        QCOMPARE(results.takeFirst().at(0).toBool(), true);
+        QTRY_VERIFY_WITH_TIMEOUT(pool.polls > 0, 15000);
+
+        pool.mode = FakePool::Dead;
+        connection.HandleHeartbeatConnectionLost();
+        QTimer* timer = pendingAttempt(connection);
+        QVERIFY(timer);
+        connection.SetFindingNewCoordinatorStartedAt(QDateTime::currentDateTimeUtc().addSecs(-7 * 60));
+        pool.logins = 0;
+        timer->start(0);
+
+        // The other member, then the old coordinator a last time, and only then the user hears of it
+        QTRY_COMPARE_WITH_TIMEOUT(results.count(), 1, 30000);
+        QCOMPARE(results.takeFirst().at(0).toBool(), false);
+        QCOMPARE(connection.GetHostname(), QString("127.0.0.1"));
+        QVERIFY(pool.logins >= 2);
+        QVERIFY(!connection.InProgress());
+        QVERIFY(!connection.IsReconnectPending());
+        QVERIFY(!connection.IsFindingNewCoordinator());
     }
 
     void downloadedFileIsCompleteOrGone_data()

@@ -187,6 +187,8 @@ are omitted.
   "Unable to acquire XenAPI session"
 - Importing from a URL no longer risks a damaged file or a frozen window, and a full disk is
   reported instead of leaving a truncated file
+- A failed automatic reconnect no longer leaves a server "connecting" for ever, and after
+  losing the pool coordinator the other pool members are tried for up to six minutes
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

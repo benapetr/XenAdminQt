@@ -86,7 +86,9 @@ QWidget* ConnectingToServerDialog::GetOwnerWidget() const
 
 void ConnectingToServerDialog::closeEvent(QCloseEvent* event)
 {
-    if (this->m_connection && this->m_connection->InProgress() && !this->m_connection->IsConnected() && !this->m_endBegun)
+    // Cancelling also has to stop a search for the pool coordinator that is waiting for its next attempt
+    if (this->m_connection && (this->m_connection->InProgress() || this->m_connection->IsReconnectPending())
+        && !this->m_connection->IsConnected() && !this->m_endBegun)
     {
         this->m_endBegun = true;
         this->m_connection->EndConnect();

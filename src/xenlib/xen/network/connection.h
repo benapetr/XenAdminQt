@@ -120,6 +120,8 @@ class XENLIB_EXPORT XenConnection : public QObject
         void HandleHeartbeatConnectionLost();
         ConnectTask* GetConnectTask() const;
         bool InProgress() const;
+        //! True between two automatic attempts to reconnect or to find the pool coordinator
+        bool IsReconnectPending() const;
         XenAPI::Session* GetConnectSession() const;
         QStringList GetLastFailureDescription() const;
 
@@ -253,7 +255,13 @@ class XENLIB_EXPORT XenConnection : public QObject
 
     private:
         //! Connection orchestration thread: login / cache warm / event loop
-        void connectWorkerThread();
+        //! Returns false if it failed; exceptions mean the same
+        bool connectWorkerThread(const QSharedPointer<ConnectTask>& task, QString* reason);
+        //! What C# HandleConnectionResult does after a failure: goes on searching, or reports it. On this object's thread.
+        void handleConnectFailure(const QSharedPointer<ConnectTask>& task, const QString& reason, const QStringList& description);
+        //! Returns false if there is no search for the coordinator, or nothing left to try
+        bool continueCoordinatorSearch(const QStringList& description);
+        void logoutSession(XenAPI::Session* session, bool exiting);
         void handleConnectionLostNewFlow(AsyncOperation* initiator = nullptr);
         //! C# ConnectionsManager.CancelAllActions: cancel this connection's unfinished operations
         void cancelOperations(AsyncOperation* except);
@@ -263,6 +271,7 @@ class XENLIB_EXPORT XenConnection : public QObject
         void startReconnectCoordinatorTimer(int timeoutMs);
         void reconnectSingleHostTimer();
         void reconnectCoordinatorTimer();
+        void reconnectCoordinator();
         bool poolMemberRemaining() const;
         void updatePoolMembersFromCache(QString* poolName, bool* haEnabled, QString* coordinatorAddress);
 
