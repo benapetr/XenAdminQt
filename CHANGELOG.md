@@ -183,6 +183,8 @@ are omitted.
   the buttons did anything
 - Dismissing alerts no longer crashes if one of them is deleted on the server while
   the question is open
+- Importing from a URL or from a compressed .gz file no longer fails at once with
+  "Unable to acquire XenAPI session"
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

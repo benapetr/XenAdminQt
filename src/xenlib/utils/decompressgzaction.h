@@ -62,6 +62,7 @@ class XENLIB_EXPORT DecompressGzAction : public AsyncOperation
 
     protected:
         void run() override;
+        bool needsSession() const override { return false; } // No server is involved
 
     private:
         QString m_sourceGzPath;
