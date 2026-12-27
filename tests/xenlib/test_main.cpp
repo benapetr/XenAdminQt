@@ -4269,6 +4269,41 @@ private slots:
         QVERIFY(!stopped.Collect([](int percent) { return percent == 0; }));
     }
 
+    void transfersFollowTheServerToTheRightHost()
+    {
+        if (!QSslSocket::supportsSsl())
+            QSKIP("TLS backend unavailable");
+        QTemporaryDir dir;
+        const QString path = dir.filePath("disk.vhd");
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly) && file.write(QByteArray(1024 * 1024, 'x')) > 0);
+        file.close();
+
+        using Mode = UploadTestServer::Mode;
+        UploadTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"), QFINDTESTDATA("transport-testdata/server-key.pem"),
+                                QVector<Mode>{Mode::Redirect, Mode::Accept, Mode::Redirect, Mode::Accept} + QVector<Mode>(6, Mode::Redirect));
+        server.setDownload("the disk");
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+        QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::HttpProxy, "127.0.0.1", quint16(port)));
+        const auto noProxy = qScopeGuard([]() { QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::NoProxy)); });
+
+        HttpClient client;
+        QVERIFY2(client.putFile(path, "127.0.0.1", "/import_raw_vdi", {{"session_id", "OpaqueRef:s"}, {"vdi", "v"}}), qPrintable(client.lastError()));
+        QTRY_COMPARE_WITH_TIMEOUT(server.received().size(), 1, 5000);
+        QCOMPARE(server.received().at(0).size(), 1024 * 1024);
+        QVERIFY2(client.getFile("127.0.0.1", "/export_raw_vdi", {{"session_id", "OpaqueRef:s"}, {"vdi", "v"}}, path), qPrintable(client.lastError()));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), QByteArray("the disk"));
+        const QString put = "PUT /import_raw_vdi?session_id=OpaqueRef:s&vdi=v HTTP/1.1", get = "GET /export_raw_vdi?session_id=OpaqueRef:s&vdi=v HTTP/1.1";
+        QCOMPARE(server.requests(), QStringList({"127.0.0.1:443 " + put, "127.0.0.2:443 " + put, "127.0.0.1:443 " + get, "127.0.0.2:443 " + get}));
+
+        // Not for ever
+        QVERIFY(!client.getFile("127.0.0.1", "/export_raw_vdi", {}, path));
+        QVERIFY2(client.lastError().contains("redirected"), qPrintable(client.lastError()));
+        QCOMPARE(server.requests().size(), 10);
+    }
+
     void uploadReadsTheAnswerBeforeTheFileIsSent()
     {
         if (!QSslSocket::supportsSsl())

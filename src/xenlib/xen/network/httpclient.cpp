@@ -184,8 +184,10 @@ bool HttpClient::readResponseLine(QSslSocket* socket, QByteArray& line, const Ca
     return true;
 }
 
-bool HttpClient::readHttpResponse(QSslSocket* socket, const CancelCallback& cancelCallback)
+bool HttpClient::readHttpResponse(QSslSocket* socket, const CancelCallback& cancelCallback, QString& location)
 {
+    location.clear();
+
     // Read status line
     QByteArray statusLine;
     if (!this->readResponseLine(socket, statusLine, cancelCallback))
@@ -201,7 +203,9 @@ bool HttpClient::readHttpResponse(QSslSocket* socket, const CancelCallback& canc
         if (!this->readResponseLine(socket, line, cancelCallback))
             return false;
         line = line.trimmed();
-        if (!line.isEmpty())
+        if (line.toLower().startsWith("location:"))
+            location = QString::fromLatin1(line.mid(line.indexOf(':') + 1)).trimmed(); // Not logged: it contains the session
+        else if (!line.isEmpty())
             qDebug() << "  Header:" << QString::fromLatin1(line);
     } while (!line.isEmpty());
 
@@ -214,6 +218,8 @@ bool HttpClient::readHttpResponse(QSslSocket* socket, const CancelCallback& canc
     }
 
     int statusCode = parts[1].toInt();
+    if (statusCode != 302)
+        location.clear();
     if (statusCode != 200)
     {
         this->lastError_ = QString("HTTP error %1: %2").arg(statusCode).arg(statusStr);
@@ -221,6 +227,41 @@ bool HttpClient::readHttpResponse(QSslSocket* socket, const CancelCallback& canc
     }
 
     return true;
+}
+
+QSslSocket* HttpClient::sendRequest(const QString& method, QUrl url, const QStringList& moreHeaders, const CancelCallback& cancelCallback)
+{
+    for (int redirects = 0; ; ++redirects)
+    {
+        qDebug() << "HTTP" << method << url.toString(QUrl::RemoveQuery); // The query contains the session
+
+        QSslSocket* socket = nullptr;
+        if (!this->connectToHost(url, socket))
+            return nullptr;
+
+        QStringList headers;
+        headers << QString("%1 %2?%3 HTTP/1.1").arg(method, url.path(QUrl::FullyEncoded), url.query(QUrl::FullyEncoded));
+        headers << QString("Host: %1").arg(url.host());
+        headers << moreHeaders;
+        headers << "Connection: close";
+
+        QString location;
+        if (!this->sendHttpHeaders(socket, headers))
+            this->lastError_ = "Failed to send HTTP headers";
+        else if (this->readHttpResponse(socket, cancelCallback, location))
+            return socket;
+        delete socket;
+        if (location.isEmpty())
+            return nullptr;
+
+        // Only some servers of a pool can reach a local storage; the others tell which one to ask (C# HTTP.ReadHttpHeaders)
+        url = url.resolved(QUrl(location));
+        if (redirects == MAX_REDIRECTS || url.scheme() != "https" || url.host().isEmpty())
+        {
+            this->lastError_ = QString("The server redirected the request to an address that can't be used");
+            return nullptr;
+        }
+    }
 }
 
 qint64 HttpClient::unsentBytes(QSslSocket* socket)
@@ -455,40 +496,12 @@ bool HttpClient::putFile(const QString& localFilePath,
     qint64 fileSize = file.size();
     QUrl url = buildUri(hostname, remotePath, queryParams);
 
-    qDebug() << "HTTP PUT:" << url.toString(QUrl::RemoveQuery); // The query contains the session
-    qDebug() << "File size:" << fileSize << "bytes";
-
-    // Connect to server
-    QSslSocket* socket = nullptr;
-    if (!this->connectToHost(url, socket))
-    {
-        emit this->error(this->lastError_);
-        file.close();
-        return false;
-    }
-
-    // Send HTTP PUT headers
-    QStringList headers;
-    headers << QString("PUT %1 HTTP/1.1").arg(url.path() + "?" + url.query());
-    headers << QString("Host: %1").arg(url.host());
-    headers << QString("Content-Length: %1").arg(fileSize);
-    headers << "Connection: close";
-
-    if (!this->sendHttpHeaders(socket, headers))
-    {
-        this->lastError_ = "Failed to send HTTP headers";
-        emit this->error(this->lastError_);
-        delete socket;
-        file.close();
-        return false;
-    }
-
     // The server answers before it reads the file (C# HTTP.DoHttp also reads the answer first). Whether it
     // could use the file is up to its task.
-    if (!this->readHttpResponse(socket, cancelCallback))
+    QSslSocket* socket = this->sendRequest("PUT", url, {QString("Content-Length: %1").arg(fileSize)}, cancelCallback);
+    if (!socket)
     {
         emit this->error(this->lastError_);
-        delete socket;
         file.close();
         return false;
     }
@@ -532,35 +545,10 @@ bool HttpClient::getFile(const QString& hostname,
     this->isDiskFull_ = false;   // Reset per-call flag before each download
     QUrl url = buildUri(hostname, remotePath, queryParams);
 
-    qDebug() << "HTTP GET:" << url.toString(QUrl::RemoveQuery); // The query contains the session
-
-    // Connect to server
-    QSslSocket* socket = nullptr;
-    if (!this->connectToHost(url, socket))
+    QSslSocket* socket = this->sendRequest("GET", url, {}, cancelCallback);
+    if (!socket)
     {
         emit this->error(this->lastError_);
-        return false;
-    }
-
-    // Send HTTP GET headers
-    QStringList headers;
-    headers << QString("GET %1 HTTP/1.1").arg(url.path() + "?" + url.query());
-    headers << QString("Host: %1").arg(url.host());
-    headers << "Connection: close";
-
-    if (!this->sendHttpHeaders(socket, headers))
-    {
-        this->lastError_ = "Failed to send HTTP headers";
-        emit this->error(this->lastError_);
-        delete socket;
-        return false;
-    }
-
-    // Read response headers
-    if (!this->readHttpResponse(socket, cancelCallback))
-    {
-        emit this->error(this->lastError_);
-        delete socket;
         return false;
     }
 

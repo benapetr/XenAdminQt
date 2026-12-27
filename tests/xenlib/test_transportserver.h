@@ -267,7 +267,8 @@ private:
 class UploadTestServer : public QThread
 {
 public:
-    enum Mode { Accept, Refuse, Silent, BreakOff, Stall };
+    enum Mode { Accept, Refuse, Silent, BreakOff, Stall, Forbid, Redirect };
+    // Forbid and Redirect are for downloads too
 
     UploadTestServer(const QString& certPath, const QString& keyPath, QVector<Mode> modes) : m_modes(std::move(modes))
     {
@@ -296,6 +297,13 @@ public:
 
     //! What a GET request gets, whatever the mode
     void setDownload(const QByteArray& data) { this->m_download = data; }
+
+    //! The server and the first line of each request
+    QStringList requests() const
+    {
+        QMutexLocker locker(&this->m_mutex);
+        return this->m_requests;
+    }
 
     //! What came after the headers, one for each finished transfer
     QList<QByteArray> received() const
@@ -345,7 +353,10 @@ private:
         socket.setLocalCertificate(this->m_certificate);
         socket.setPrivateKey(this->m_key);
         socket.setPeerVerifyMode(QSslSocket::VerifyNone);
-        if (!socket.setSocketDescriptor(descriptor) || !this->readHeaders(socket).startsWith("CONNECT "))
+        if (!socket.setSocketDescriptor(descriptor))
+            return;
+        const QByteArray proxyRequest = this->readHeaders(socket);
+        if (!proxyRequest.startsWith("CONNECT "))
             return;
         socket.write("HTTP/1.1 200 OK\r\n\r\n");
         socket.waitForBytesWritten(2000);
@@ -355,6 +366,20 @@ private:
 
         qint64 length = 0;
         const QByteArray headers = this->readHeaders(socket);
+        {
+            QMutexLocker locker(&this->m_mutex);
+            this->m_requests.append(QString::fromLatin1(proxyRequest.split(' ').value(1) + ' ' + headers.left(headers.indexOf('\r'))));
+        }
+        if (mode == Forbid || mode == Redirect)
+        {
+            socket.write(mode == Forbid ? QByteArray("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n")
+                                        : "HTTP/1.1 302 Found\r\nConnection: close\r\nLocation: https://127.0.0.2" + headers.split(' ').value(1) + "\r\n\r\n");
+            while ((socket.bytesToWrite() > 0 || socket.encryptedBytesToWrite() > 0) && socket.waitForBytesWritten(2000)) {}
+            socket.disconnectFromHost();
+            if (socket.state() != QAbstractSocket::UnconnectedState)
+                socket.waitForDisconnected(2000);
+            return;
+        }
         if (headers.startsWith("GET "))
         {
             socket.write("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n" + this->m_download);
@@ -410,6 +435,7 @@ private:
     QSemaphore m_ready;
     mutable QMutex m_mutex;
     QList<QByteArray> m_received;
+    QStringList m_requests;
     QAtomicInt m_stop = 0;
     QAtomicInt m_port = 0;
 };

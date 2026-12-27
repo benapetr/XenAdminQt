@@ -57,6 +57,7 @@ class XENLIB_EXPORT HttpClient : public QObject
         static const qint64 WRITE_HIGH_WATER_MARK = 1024 * 1024;
         static const qint64 WRITE_LOW_WATER_MARK = 256 * 1024;
         static const int WAIT_SLICE_MS = 250;
+        static const int MAX_REDIRECTS = 5;
 
         explicit HttpClient(QObject* parent = nullptr);
         ~HttpClient();
@@ -117,8 +118,11 @@ class XENLIB_EXPORT HttpClient : public QObject
     private:
         bool connectToHost(const QUrl& url, QSslSocket*& socket);
         bool sendHttpHeaders(QSslSocket* socket, const QStringList& headers);
+        //! Sends the request, to another server too if the first one points to it, until one accepts it.
+        //! Returns the connection with the headers of the answer already read, or nullptr.
+        QSslSocket* sendRequest(const QString& method, QUrl url, const QStringList& moreHeaders, const CancelCallback& cancelCallback);
         bool readResponseLine(QSslSocket* socket, QByteArray& line, const CancelCallback& cancelCallback);
-        bool readHttpResponse(QSslSocket* socket, const CancelCallback& cancelCallback);
+        bool readHttpResponse(QSslSocket* socket, const CancelCallback& cancelCallback, QString& location);
         static void waitForActivity(QSslSocket* socket);
         static qint64 unsentBytes(QSslSocket* socket);
         bool waitForWriteBuffer(QSslSocket* socket, qint64 targetBytes, CancelCallback cancelCallback);

@@ -214,6 +214,8 @@ are omitted.
   a disk image imported with UEFI becomes a VM that can boot
 - Moving a VM to another storage works, and if the copy of a disk can't be attached, the
   VM keeps the original and the copy is removed
+- OVF export and OVF/VHD import work for storage that only another server of the pool can
+  reach, such as its local storage
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 
