@@ -178,9 +178,25 @@ void ExportVmAction::run()
         }
     );
 
+    // Without this the progress thread would wait for ever (C# CA-11100)
+    QString refusal;
+    if (!success && !httpClient.WasAccepted())
+    {
+        try
+        {
+            this->destroyUnstartedTask(taskRef);
+        } catch (const std::exception& e)
+        {
+            refusal = QString::fromUtf8(e.what());
+        }
+    }
+
     // Wait for progress thread to finish
     this->progressThread_->quit();
     this->progressThread_->wait();
+
+    if (this->exception_.isEmpty())
+        this->exception_ = refusal;
 
     // Check for errors
     if (!success)

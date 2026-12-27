@@ -107,6 +107,11 @@ class XENLIB_EXPORT HttpClient : public QObject
         QString lastError() const { return this->lastError_; }
 
         /**
+        * @brief Whether the server accepted the last request. If it didn't, nobody but the client ends the task of the transfer.
+        */
+        bool WasAccepted() const { return this->accepted_; }
+
+        /**
         * @brief Returns true if the last getFile() failure was caused by a full destination disk.
         * Matches C# IOException check with ERROR_DISK_FULL.
         */
@@ -134,6 +139,7 @@ class XENLIB_EXPORT HttpClient : public QObject
 
         QString lastError_;
         bool isDiskFull_ = false;
+        bool accepted_ = false;
 };
 
 #endif // HTTPCLIENT_H

@@ -42,6 +42,8 @@
 #include "xenlib/xen/actions/vdi/movevirtualdiskaction.h"
 #include "xenlib/xen/actions/vm/importapplianceaction.h"
 #include "xenlib/xen/actions/vm/importimageaction.h"
+#include "xenlib/xen/actions/vm/importvmaction.h"
+#include "xenlib/xen/actions/vm/exportvmaction.h"
 #include "xenlib/xen/actions/vm/vmmoveaction.h"
 #include "xenlib/xen/actions/vdi/creatediskaction.h"
 #include "xenlib/xen/actions/vbd/vbdcreateandplugaction.h"
@@ -4469,6 +4471,7 @@ private slots:
         QTest::newRow("broken-off") << int(UploadTestServer::BreakOff) << QString() << false << "success";
         QTest::newRow("task-failed") << int(UploadTestServer::Accept) << QString() << false << "failure";
         QTest::newRow("task-cancelled") << int(UploadTestServer::Accept) << QString() << false << "cancelled";
+        QTest::newRow("refused") << int(UploadTestServer::Refuse) << QString() << false << "pending"; // The server won't end the task
     }
 
     void uploadedDiskIsKeptIfTheTaskHasIt()
@@ -4527,6 +4530,88 @@ private slots:
         for (const QJsonObject& request : api.recordedRequests())
             destroyed += request.value("method").toString() == "VDI.destroy";
         QCOMPARE(destroyed, kept ? 0 : 1);
+    }
+
+    void refusedVmTransferEnds_data()
+    {
+        QTest::addColumn<bool>("import");
+        QTest::addColumn<QString>("status");
+        QTest::addColumn<QString>("error");
+        for (const bool import : {true, false})
+        {
+            const QByteArray name = import ? "import" : "export";
+            QTest::newRow(name + " not started") << import << "pending" << "HTTP error 403";
+            QTest::newRow(name + " with a reason") << import << "failure" << "TEST_REASON";
+        }
+    }
+
+    void refusedVmTransferEnds()
+    {
+        if (!QSslSocket::supportsSsl())
+            QSKIP("TLS backend unavailable");
+        QFETCH(bool, import);
+        QFETCH(QString, status);
+        QFETCH(QString, error);
+        const QString cert = QFINDTESTDATA("transport-testdata/server-cert.pem");
+        const QString key = QFINDTESTDATA("transport-testdata/server-key.pem");
+        const auto destroyed = std::make_shared<std::atomic<bool>>(false);
+        TransportTestServer api(cert, key, {TransportTestServer::Login});
+        api.setKeepAlive();
+        api.setHandler([status, destroyed](const QString& method, const QJsonArray&, QJsonValue& answer)
+        {
+            if (method == "task.create")
+                answer = "OpaqueRef:task";
+            else if (method == "task.destroy")
+            {
+                *destroyed = true;
+                answer = "";
+            } else if (method == "task.get_record" && *destroyed)
+                answer = QJsonObject{{"api_error", QJsonArray{"HANDLE_INVALID", "task", "OpaqueRef:task"}}};
+            else if (method == "task.get_record")
+                answer = QJsonObject{{"status", status}, {"progress", 0.0}, {"result", ""}, {"error_info", QJsonArray{"TEST_REASON"}}};
+            else if (method == "VM.get_record")
+                answer = QJsonObject{{"uuid", "vm-uuid"}};
+            else
+                return false;
+            return true;
+        });
+        const int port = api.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected() && connection.IsConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+        const auto noSession = qScopeGuard([&connection]() { connection.SetSession(nullptr); });
+        connection.GetCache()->Update(XenObjectType::VM, "OpaqueRef:vm", QVariantMap{{"name_label", "web"}, {"uuid", "vm-uuid"}});
+
+        UploadTestServer server(cert, key, {UploadTestServer::Forbid});
+        const int transferPort = server.startListening();
+        QVERIFY(transferPort > 0);
+        QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::HttpProxy, "127.0.0.1", quint16(transferPort)));
+        const auto noProxy = qScopeGuard([]() { QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::NoProxy)); });
+
+        QTemporaryDir dir;
+        QFile file(dir.filePath("in.xva"));
+        QVERIFY(file.open(QIODevice::WriteOnly) && file.write("xva") == 3);
+        file.close();
+        std::unique_ptr<AsyncOperation> action;
+        if (import)
+            action.reset(new ImportVmAction(&connection, QString(), file.fileName(), "OpaqueRef:sr"));
+        else
+            action.reset(new ExportVmAction(connection.GetCache()->ResolveObject<VM>("OpaqueRef:vm"), QSharedPointer<Host>(), dir.filePath("out.xva")));
+        action->RunAsync();
+        const bool ended = QTest::qWaitFor([&action]() { return action->GetState() > AsyncOperation::Running; }, 8000);
+        if (!ended)
+            action->Cancel();
+        QThreadPool::globalInstance()->waitForDone(5000);
+        QVERIFY(ended);
+        QCOMPARE(action->GetState(), AsyncOperation::Failed);
+        QVERIFY2(action->GetErrorMessage().contains(error), qPrintable(action->GetErrorMessage()));
+        QVERIFY(*destroyed);
+        QCOMPARE(QDir(dir.path()).entryList(QDir::Files), QStringList({"in.xva"}));
     }
 
     void importReportsWhatWentWrong_data()

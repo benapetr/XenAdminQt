@@ -249,7 +249,10 @@ QSslSocket* HttpClient::sendRequest(const QString& method, QUrl url, const QStri
         if (!this->sendHttpHeaders(socket, headers))
             this->lastError_ = "Failed to send HTTP headers";
         else if (this->readHttpResponse(socket, cancelCallback, location))
+        {
+            this->accepted_ = true;
             return socket;
+        }
         delete socket;
         if (location.isEmpty())
             return nullptr;
@@ -484,6 +487,8 @@ bool HttpClient::putFile(const QString& localFilePath,
                          ProgressCallback progressCallback,
                          CancelCallback cancelCallback)
 {
+    this->accepted_ = false;
+
     // Open local file
     QFile file(localFilePath);
     if (!file.open(QIODevice::ReadOnly))
@@ -542,7 +547,8 @@ bool HttpClient::getFile(const QString& hostname,
                          DataCopiedCallback dataCopiedCallback,
                          CancelCallback cancelCallback)
 {
-    this->isDiskFull_ = false;   // Reset per-call flag before each download
+    this->isDiskFull_ = false;   // Reset per-call flags before each download
+    this->accepted_ = false;
     QUrl url = buildUri(hostname, remotePath, queryParams);
 
     QSslSocket* socket = this->sendRequest("GET", url, {}, cancelCallback);

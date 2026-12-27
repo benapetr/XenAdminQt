@@ -1275,6 +1275,20 @@ void AsyncOperation::destroyTask()
     this->SetRelatedTaskRef(QString());
 }
 
+void AsyncOperation::destroyUnstartedTask(const QString& taskRef)
+{
+    this->SetRelatedTaskRef(taskRef);
+    try
+    {
+        this->pollTask(taskRef, this->GetPercentComplete(), this->GetPercentComplete());
+    } catch (...)
+    {
+        this->destroyTask();
+        throw;
+    }
+    this->destroyTask();
+}
+
 QStringList AsyncOperation::lastTaskFailure() const
 {
     QMutexLocker locker(&this->m_mutex);

@@ -216,6 +216,8 @@ are omitted.
   VM keeps the original and the copy is removed
 - OVF export and OVF/VHD import work for storage that only another server of the pool can
   reach, such as its local storage
+- Importing or exporting a VM shows an error instead of running for ever if the server
+  refuses the transfer or can't be reached for it
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

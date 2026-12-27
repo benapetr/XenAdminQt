@@ -254,6 +254,9 @@ class XENLIB_EXPORT AsyncOperation : public QObject
         void pollToCompletion(const QString& taskRef, double start = 0, double finish = 100, bool suppressFailures = false);
         bool pollTask(const QString& taskRef, double start, double finish, bool suppressFailures = false);
         void destroyTask();
+        //! For a transfer that the server didn't accept: only the server's transfer code ends its task, so polling the task
+        //! would never end. If the server gave a reason in the task, this throws it.
+        void destroyUnstartedTask(const QString& taskRef);
         //! What the server said about the last task that failed, starting with the error code
         QStringList lastTaskFailure() const;
 

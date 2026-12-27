@@ -202,17 +202,28 @@ QString ImportVmAction::uploadFile()
     if (!success)
     {
         const QString httpError = httpClient.lastError();
+        const bool accepted = httpClient.WasAccepted();
 
         // XenServer may close the upload connection without returning a final HTTP
         // response even though the import task continues and completes successfully.
         // Treat the XenAPI task as authoritative before reporting the transport error.
         try
         {
-            this->pollToCompletion(this->importTaskRef_);
+            if (accepted)
+                this->pollToCompletion(this->importTaskRef_);
+            else
+                this->destroyUnstartedTask(this->importTaskRef_);
         }
         catch (const std::exception& e)
         {
             this->setError(QString("%1: %2").arg(httpError, e.what()));
+            return QString();
+        }
+
+        if (!accepted)
+        {
+            if (!this->IsCancelled())
+                this->setError(httpError);
             return QString();
         }
 

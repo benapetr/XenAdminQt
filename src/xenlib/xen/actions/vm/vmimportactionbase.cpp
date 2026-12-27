@@ -178,6 +178,13 @@ QString VmImportActionBase::uploadDisk(const QString& srRef,
             [this]() -> bool { return this->IsCancelled(); }
         );
 
+        if (!http.WasAccepted())
+        {
+            this->destroyUnstartedTask(taskRef);
+            this->checkCancelled();
+            throw std::runtime_error(http.lastError().toStdString());
+        }
+
         this->pollToCompletion(taskRef, progressStart, progressEnd, false);
         this->SetRelatedTaskRef(QString()); // clear after upload completes
 
