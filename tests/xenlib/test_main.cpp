@@ -4511,8 +4511,8 @@ private slots:
             const OvfPackage package(dir.filePath(file));
             QVERIFY2(package.IsValid(), qPrintable(package.ParseError()));
             QCOMPARE(package.DiskFileRefs(), QStringList({"web-vdi" + suffix, "shared-vdi" + suffix, "db-vdi" + suffix}));
-            QCOMPARE(package.DiskFileRefsBySystem().value("web"), QStringList({"web-vdi" + suffix, "shared-vdi" + suffix}));
-            QCOMPARE(package.DiskFileRefsBySystem().value("db"), QStringList({"db-vdi" + suffix, "shared-vdi" + suffix}));
+            QCOMPARE(package.DiskFileRefsBySystem().value("web-uuid"), QStringList({"web-vdi" + suffix, "shared-vdi" + suffix}));
+            QCOMPARE(package.DiskFileRefsBySystem().value("db-uuid"), QStringList({"db-vdi" + suffix, "shared-vdi" + suffix}));
         }
         QTemporaryDir extracted;
         QString error;
@@ -4575,6 +4575,40 @@ private slots:
         QVERIFY2(package.IsValid(), qPrintable(package.ParseError()));
         QCOMPARE(package.VirtualSystemNames(), QStringList({"web"}));
 #endif
+    }
+
+    void vmsInAPackageCanHaveTheSameName()
+    {
+        const auto system = [](const QString& id, const QString& name, int memory, const QString& disk)
+        {
+            return QString("<VirtualSystem%1>%2<VirtualHardwareSection>"
+                           "<Item><rasd:ResourceType>4</rasd:ResourceType><rasd:VirtualQuantity>%3</rasd:VirtualQuantity></Item>"
+                           "<Item><rasd:HostResource>ovf:/disk/%4</rasd:HostResource><rasd:ResourceType>17</rasd:ResourceType></Item>"
+                           "<xen:Data><xen:Name>PV_args</xen:Name><xen:Value>%4</xen:Value></xen:Data>"
+                           "</VirtualHardwareSection></VirtualSystem>")
+                .arg(id.isEmpty() ? id : QString(" ovf:id=\"%1\"").arg(id), name.isEmpty() ? name : QString("<Name>%1</Name>").arg(name))
+                .arg(memory).arg(disk);
+        };
+        const OvfPackage package = OvfPackage::FromXml(
+            "<Envelope xmlns=\"http://schemas.dmtf.org/ovf/envelope/1\" xmlns:ovf=\"http://schemas.dmtf.org/ovf/envelope/1\" "
+            "xmlns:xen=\"http://www.citrix.com/xencenter/2009/xen\" "
+            "xmlns:rasd=\"http://schemas.dmtf.org/wbem/wscim/1/cim-schema/2/CIM_ResourceAllocationSettingData\">"
+            "<References><File ovf:id=\"fa\" ovf:href=\"a.vhd\"/><File ovf:id=\"fb\" ovf:href=\"b.vhd\"/></References>"
+            "<DiskSection><Disk ovf:diskId=\"a\" ovf:fileRef=\"fa\"/><Disk ovf:diskId=\"b\" ovf:fileRef=\"fb\"/></DiskSection>"
+            "<VirtualSystemCollection ovf:id=\"all\">"
+            + system("1", "web", 1024, "a") + system("2", "web", 2048, "b") // Fine
+            + system("2", "db", 3072, "a") + system("", "", 4096, "b") // Wrong, but still not to be mixed up
+            + "</VirtualSystemCollection></Envelope>");
+        QVERIFY2(package.IsValid(), qPrintable(package.ParseError()));
+        QCOMPARE(package.VirtualSystemIds(), QStringList({"1", "2", "2 (2)", "VM 4"}));
+        QCOMPARE(package.VirtualSystemNames(), QStringList({"web", "web", "db", "VM 4"}));
+        for (int i = 0; i < 4; ++i)
+        {
+            const QString id = package.VirtualSystemIds().at(i), disk = i % 2 ? "b" : "a";
+            QCOMPARE(package.VirtualHardwareBySystem().value(id).memoryBytes, qint64(i + 1) * 1024 * 1024 * 1024);
+            QCOMPARE(package.DiskFileRefsBySystem().value(id), QStringList({disk + ".vhd"}));
+            QCOMPARE(package.XenConfigBySystem().value(id).value("PV_args"), disk);
+        }
     }
 
     void importedFilesAreRecognized_data()
@@ -4961,7 +4995,7 @@ private slots:
             : "ovf:compression=\"" + (compression == "damaged" ? QByteArray("gzip") : compression.toLatin1()) + "\"";
         QVERIFY(write("vm.ovf", "<?xml version=\"1.0\"?><Envelope xmlns=\"http://schemas.dmtf.org/ovf/envelope/1\" "
                                 "xmlns:ovf=\"http://schemas.dmtf.org/ovf/envelope/1\"><References><File ovf:id=\"f\" ovf:href=\"" + diskName.toLatin1() + "\" " + attribute + "/></References>"
-                                "<VirtualSystem ovf:id=\"web\"><Info>x</Info><Name>web</Name></VirtualSystem></Envelope>"));
+                                "<VirtualSystem ovf:id=\"vm-1\"><Info>x</Info><Name>web</Name></VirtualSystem></Envelope>"));
 
         const QString cert = QFINDTESTDATA("transport-testdata/server-cert.pem");
         const QString key = QFINDTESTDATA("transport-testdata/server-key.pem");
@@ -5029,7 +5063,7 @@ private slots:
         if (appliance)
         {
             OvfVmMapping vm;
-            vm.virtualSystemId = "web";
+            vm.virtualSystemId = "vm-1";
             OvfDiskMapping disk;
             disk.diskHref = diskName;
             disk.targetSrRef = "OpaqueRef:sr";
@@ -5054,6 +5088,8 @@ private slots:
                 QCOMPARE(request.value("params").toArray().at(1).toObject().value("virtual_size").toDouble(), 4.0 * 1024 * 1024);
             const QString method = request.value("method").toString();
             methods.append(method);
+            if (method == "VM.create")
+                QCOMPARE(request.value("params").toArray().at(1).toObject().value("name_label").toString(), QString("web"));
             if (method == "VM.destroy" || method == "VDI.destroy")
                 destroyed.append(request.value("params").toArray().at(1).toString());
         }

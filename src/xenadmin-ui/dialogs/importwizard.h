@@ -112,7 +112,7 @@ class ImportWizard : public QWizard
         bool GetVerifyManifest() const { return this->m_verifyManifest; }
         bool GetVerifySignature() const { return this->m_verifySignature; }
         XenConnection* GetSelectedConnection() const { return this->m_connection; }
-        QStringList GetOvfVirtualSystemNames() const { return this->m_ovfVirtualSystemNames; }
+        QStringList GetOvfVirtualSystemIds() const { return this->m_ovfVirtualSystemIds; }
         QStringList GetOvfNetworkNames() const { return this->m_ovfNetworkNames; }
         QStringList GetOvfDiskHrefs() const { return this->m_ovfDiskHrefs; }
         QMap<QString, QStringList> GetOvfDiskHrefsBySystem() const { return this->m_ovfDiskHrefsBySystem; }
@@ -183,6 +183,7 @@ class ImportWizard : public QWizard
         // OVF metadata populated after source-page validation
         QString m_ovfPackageName;
         QStringList m_ovfVirtualSystemNames;
+        QStringList m_ovfVirtualSystemIds;
         QStringList m_ovfNetworkNames;
         QStringList m_ovfEulas;
         bool m_ovfHasManifest;

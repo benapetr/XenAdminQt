@@ -1520,6 +1520,7 @@ bool ImportWizard::validateCurrentPage()
             // Cache metadata for downstream pages and metadata display
             this->m_ovfPackageName          = pkg.PackageName();
             this->m_ovfVirtualSystemNames   = pkg.VirtualSystemNames();
+            this->m_ovfVirtualSystemIds     = pkg.VirtualSystemIds();
             this->m_ovfNetworkNames         = pkg.NetworkNames();
             this->m_ovfDiskHrefs            = pkg.DiskFileRefs();
             this->m_ovfDiskHrefsBySystem    = pkg.DiskFileRefsBySystem();
@@ -1534,6 +1535,7 @@ bool ImportWizard::validateCurrentPage()
             // Clear any stale OVF metadata when switching file types
             this->m_ovfPackageName.clear();
             this->m_ovfVirtualSystemNames.clear();
+            this->m_ovfVirtualSystemIds.clear();
             this->m_ovfNetworkNames.clear();
             this->m_ovfDiskHrefs.clear();
             this->m_ovfDiskHrefsBySystem.clear();

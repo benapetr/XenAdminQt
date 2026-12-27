@@ -144,15 +144,14 @@ void ImportVMCommand::showImportWizard()
         const QMap<QString, QStringList> ovfDiskHrefsBySystem = wizard.GetOvfDiskHrefsBySystem();
 
         QList<OvfVmMapping> vmMappings;
-        const QStringList vsNames = wizard.GetOvfVirtualSystemNames();
         const QStringList netNames = wizard.GetOvfNetworkNames();
 
-        // Build one mapping per virtual system (or one generic mapping when names aren't exposed)
-        QStringList effectiveVsNames = vsNames;
-        if (effectiveVsNames.isEmpty())
-            effectiveVsNames << QString(); // one anonymous VM
+        // Build one mapping per virtual system
+        QStringList vsIds = wizard.GetOvfVirtualSystemIds();
+        if (vsIds.isEmpty())
+            vsIds << QString(); // one anonymous VM
 
-        for (const QString& vsId : effectiveVsNames)
+        for (const QString& vsId : vsIds)
         {
             OvfVmMapping mapping;
             mapping.virtualSystemId = vsId;

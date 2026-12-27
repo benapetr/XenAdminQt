@@ -181,7 +181,7 @@ class OvfPackage
         /**
          * @brief Disk file hrefs used by each VirtualSystem.
          *
-         * Keys match VirtualSystemNames(). Values are the hrefs from References/File
+         * Keys match VirtualSystemIds(). Values are the hrefs from References/File
          * that are linked from that VM's disk RASD HostResource entries.
          */
         QMap<QString, QStringList> DiskFileRefsBySystem() const
@@ -195,6 +195,13 @@ class OvfPackage
         QStringList VirtualSystemNames() const { return this->virtualSystemNames_; }
 
         /**
+         * @brief IDs of the virtual systems, in the same order as VirtualSystemNames().
+         *
+         * This is the ovf:id. Unlike the names, no two of them are the same.
+         */
+        QStringList VirtualSystemIds() const { return this->virtualSystemIds_; }
+
+        /**
          * @brief Number of virtual systems (VMs) in this package.
          */
         int VirtualSystemCount() const { return this->virtualSystemNames_.size(); }
@@ -205,9 +212,9 @@ class OvfPackage
         int NetworkCount() const { return this->networkNames_.size(); }
 
         /**
-         * @brief Xen-specific VM recommendations per virtual system, keyed by system name/id.
+         * @brief Xen-specific VM recommendations per virtual system, keyed by system id.
          *
-         * Keys match those returned by VirtualSystemNames(). An empty map means the OVF
+         * Keys match those returned by VirtualSystemIds(). An empty map means the OVF
          * does not contain Citrix/XenServer recommendation entries.
          *
          * C# equivalent: OVF.FindVirtualHardwareSectionByAffinity() + GetRestrictionValue()
@@ -218,7 +225,7 @@ class OvfPackage
         }
 
         /**
-         * @brief Xen-specific VM configuration data per virtual system, keyed by system name/id.
+         * @brief Xen-specific VM configuration data per virtual system, keyed by system id.
          *
          * Contains key→value pairs read from xen:Data elements (Qt OvfWriter format) and
          * VirtualSystemOtherConfigurationData elements (C# XenAdmin format).  Keys include
@@ -244,9 +251,9 @@ class OvfPackage
         bool AllowsNetworkSriov() const;
 
         /**
-         * @brief Virtual hardware (CPU/memory/disk) per virtual system, keyed by system name/id.
+         * @brief Virtual hardware (CPU/memory/disk) per virtual system, keyed by system id.
          *
-         * Keys match those returned by VirtualSystemNames(). An empty map means RASD parsing
+         * Keys match those returned by VirtualSystemIds(). An empty map means RASD parsing
          * was not possible for this package.
          */
         QMap<QString, OvfVirtualHardware> VirtualHardwareBySystem() const
@@ -348,7 +355,6 @@ class OvfPackage
         static QString firstAttributeByLocalName(const QDomElement& element, const QString& localName);
         static QDomNodeList elementsByLocalName(QDomDocument doc, const QString& localName);
         static void collectEulas(const QDomElement& root, QStringList& eulas);
-        static void collectVirtualSystemNames(const QDomElement& root, QStringList& names);
         static OvfVirtualHardware collectVirtualHardware(const QDomElement& virtualSystemElem,
                                                           const QMap<QString,qint64>& capacitiesByRef);
         static QStringList collectDiskFileRefsForSystem(const QDomElement& virtualSystemElem,
@@ -372,6 +378,7 @@ class OvfPackage
         QMap<QString, QString> compressionByHref_;
         QMap<QString, QStringList> diskFileRefsBySystem_;
         QStringList virtualSystemNames_;
+        QStringList virtualSystemIds_;
         QMap<QString, OvfVirtualHardware> virtualHardwareBySystem_;
         QMap<QString, OvfRecommendations> m_recommendationsBySystem;
         QMap<QString, QMap<QString, QString>> m_xenConfigBySystem_;

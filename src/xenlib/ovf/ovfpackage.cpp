@@ -266,53 +266,6 @@ void OvfPackage::collectEulas(const QDomElement& root, QStringList& eulas)
     }
 }
 
-void OvfPackage::collectVirtualSystemNames(const QDomElement& root, QStringList& names)
-{
-    // VirtualSystem elements may be direct children of Envelope, or nested inside
-    // VirtualSystemCollection for multi-VM appliances.
-    QDomNodeList vsList;
-    for (const QString& ns : {QString("http://schemas.dmtf.org/ovf/envelope/1"),
-                               QString("http://schemas.citrix.com/ovf/envelope/1")})
-    {
-        vsList = root.ownerDocument().elementsByTagNameNS(ns, "VirtualSystem");
-        if (!vsList.isEmpty()) break;
-    }
-    if (vsList.isEmpty())
-        vsList = root.ownerDocument().elementsByTagName("VirtualSystem");
-
-    for (int i = 0; i < vsList.count(); ++i)
-    {
-        QDomElement vs = vsList.at(i).toElement();
-
-        // Try <Name> child element first
-        QDomNodeList nameNodes = vs.elementsByTagName("Name");
-        if (nameNodes.isEmpty())
-        {
-            for (const QString& ns : {QString("http://schemas.dmtf.org/ovf/envelope/1"),
-                                       QString("http://schemas.citrix.com/ovf/envelope/1")})
-            {
-                nameNodes = vs.elementsByTagNameNS(ns, "Name");
-                if (!nameNodes.isEmpty()) break;
-            }
-        }
-
-        if (!nameNodes.isEmpty())
-        {
-            const QString name = nameNodes.at(0).toElement().text().trimmed();
-            if (!name.isEmpty())
-            {
-                names << name;
-                continue;
-            }
-        }
-
-        // Fall back to ovf:id attribute
-        QString id = firstAttributeByLocalName(vs, "id");
-        if (!id.isEmpty())
-            names << id;
-    }
-}
-
 // ─── RASD virtual hardware parsing ───────────────────────────────────────────
 
 // CIM 28 ResourceType values used in OVF RASD elements
@@ -755,9 +708,6 @@ void OvfPackage::parseFromOvfXml(const QString& xml){
         }
     }
 
-    // ── VirtualSystem names ───────────────────────────────────────────────────
-    collectVirtualSystemNames(root, this->virtualSystemNames_);
-
     // ── DiskSection capacities (used by RASD parsing) ─────────────────────────
     // DiskSection/Disk elements carry ovf:capacity attribute (in bytes by default,
     // or in units specified by ovf:capacityAllocationUnits).
@@ -813,35 +763,34 @@ void OvfPackage::parseFromOvfXml(const QString& xml){
     {
         QDomElement vs = vsList.at(i).toElement();
 
-        // Determine system name (match logic from collectVirtualSystemNames)
-        QString vsName;
-        QDomNodeList nameNodes = vs.elementsByTagName("Name");
-        if (nameNodes.isEmpty())
-        {
-            for (const QString& ns : {QString("http://schemas.dmtf.org/ovf/envelope/1"),
-                                       QString("http://schemas.citrix.com/ovf/envelope/1")})
-            {
-                nameNodes = vs.elementsByTagNameNS(ns, "Name");
-                if (!nameNodes.isEmpty()) break;
-            }
-        }
-        if (!nameNodes.isEmpty())
-            vsName = nameNodes.at(0).toElement().text().trimmed();
-        if (vsName.isEmpty())
-            vsName = firstAttributeByLocalName(vs, "id");
+        // VMs can have the same name, but not the same ID. Make one up if the package is wrong about that.
+        const QString ovfId = firstAttributeByLocalName(vs, "id");
+        QString vsId = ovfId.isEmpty() ? QString("VM %1").arg(i + 1) : ovfId;
+        for (int copy = 2; this->virtualSystemIds_.contains(vsId); ++copy)
+            vsId = QString("%1 (%2)").arg(ovfId.isEmpty() ? QString("VM %1").arg(i + 1) : ovfId).arg(copy);
 
+        // Only the VM's own name; its settings have names as well
+        QString vsName;
+        for (QDomElement child = vs.firstChildElement(); !child.isNull() && vsName.isEmpty(); child = child.nextSiblingElement())
+        {
+            if (child.localName() == "Name")
+                vsName = child.text().trimmed();
+        }
         if (vsName.isEmpty())
-            vsName = QString("VM %1").arg(i + 1);
+            vsName = vsId;
+
+        this->virtualSystemIds_ << vsId;
+        this->virtualSystemNames_ << vsName;
 
         const OvfVirtualHardware hw = collectVirtualHardware(vs, diskCapacities);
-        this->virtualHardwareBySystem_.insert(vsName, hw);
-        this->diskFileRefsBySystem_.insert(vsName, collectDiskFileRefsForSystem(vs, diskHrefById));
+        this->virtualHardwareBySystem_.insert(vsId, hw);
+        this->diskFileRefsBySystem_.insert(vsId, collectDiskFileRefsForSystem(vs, diskHrefById));
 
         const OvfRecommendations rec = parseRecommendations(vs);
-        this->m_recommendationsBySystem.insert(vsName, rec);
+        this->m_recommendationsBySystem.insert(vsId, rec);
 
         const QMap<QString, QString> xenCfg = parseXenConfig(vs);
-        this->m_xenConfigBySystem_.insert(vsName, xenCfg);
+        this->m_xenConfigBySystem_.insert(vsId, xenCfg);
     }
 
     // ── EULA sections ─────────────────────────────────────────────────────────

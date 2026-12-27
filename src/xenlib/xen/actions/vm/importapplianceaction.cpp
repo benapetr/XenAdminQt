@@ -266,9 +266,9 @@ void ImportApplianceAction::run()
             const int vmProgressBase = 15 + (vmIdx * 80 / vmCount);
             const int vmProgressEnd  = 15 + ((vmIdx + 1) * 80 / vmCount);
 
-            const QString vmName = mapping.virtualSystemId.isEmpty()
-                                   ? pkg.PackageName()
-                                   : mapping.virtualSystemId;
+            const QString systemId = mapping.virtualSystemId;
+            const QString vmName = pkg.VirtualSystemNames().value(pkg.VirtualSystemIds().indexOf(systemId),
+                                                                  systemId.isEmpty() ? pkg.PackageName() : systemId);
             this->setDescriptionSafe(QString("Importing VM '%1'...").arg(vmName));
             this->setPercentCompleteSafe(vmProgressBase);
             qDebug() << "ImportApplianceAction: importing VM" << vmName;
@@ -276,7 +276,7 @@ void ImportApplianceAction::run()
             // ── 4a: Build and submit VM.create record ─────────────────────
             // Use RASD virtual hardware if available; fall back to safe defaults.
             const QMap<QString, OvfVirtualHardware> hwMap = pkg.VirtualHardwareBySystem();
-            const OvfVirtualHardware hw = hwMap.value(vmName); // empty struct if not found
+            const OvfVirtualHardware hw = hwMap.value(systemId); // empty struct if not found
 
             const int    vcpus    = (hw.vcpuCount  > 0) ? hw.vcpuCount  : 1;
             const qint64 memMax   = (hw.memoryBytes > 0) ? hw.memoryBytes
@@ -302,7 +302,7 @@ void ImportApplianceAction::run()
             // Prefer values exported by OvfWriter (xen:Data elements) or C# XenAdmin
             // (VirtualSystemOtherConfigurationData). Fall back to HVM BIOS defaults only
             // when no xen config is present (e.g. third-party OVF tools).
-            const QMap<QString, QString> xenCfg = pkg.XenConfigBySystem().value(vmName);
+            const QMap<QString, QString> xenCfg = pkg.XenConfigBySystem().value(systemId);
 
             const bool hasPvConfig = xenCfg.contains("PV_bootloader")
                                   || xenCfg.contains("PV_kernel");
