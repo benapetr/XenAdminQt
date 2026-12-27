@@ -549,6 +549,8 @@ void ImportWizard::populateDiskSrTable()
     if (!table || !label)
         return;
 
+    table->setRowCount(0);
+
     // Only show for OVF imports with known disk hrefs
     if (this->m_importType != ImportType_OVF || this->m_ovfDiskHrefs.isEmpty())
     {
@@ -559,15 +561,9 @@ void ImportWizard::populateDiskSrTable()
 
     label->setVisible(true);
     table->setVisible(true);
-    table->setRowCount(0);
     table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
     table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
     table->verticalHeader()->setVisible(false);
-
-    // Snapshot the default SR so each per-disk combo can default to it
-    const QString defaultSrRef = this->ui->storageCombo
-        ? this->ui->storageCombo->currentData().toString()
-        : QString();
 
     for (const QString& href : this->m_ovfDiskHrefs)
     {
@@ -580,14 +576,11 @@ void ImportWizard::populateDiskSrTable()
         nameItem->setData(Qt::UserRole, href);   // store full href for lookup
         table->setItem(row, 0, nameItem);
 
-        // Column 1: SR combo with same entries as storageCombo
+        // Column 1: SR combo with same entries as storageCombo. A disk goes where that one says, unless something else is chosen.
         QComboBox* srCombo = new QComboBox(table);
         this->fillSrCombo(srCombo);
-
-        // Select the default SR when present
-        const int defaultIdx = srCombo->findData(defaultSrRef);
-        if (defaultIdx >= 0)
-            srCombo->setCurrentIndex(defaultIdx);
+        srCombo->insertItem(0, tr("(as selected above)"), QString());
+        srCombo->setCurrentIndex(0);
 
         table->setCellWidget(row, 1, srCombo);
     }
@@ -1752,7 +1745,7 @@ void ImportWizard::accept()
     if (this->m_importType == ImportType_OVF)
     {
         QTableWidget* diskTable = this->ui->diskSrTable;
-        if (diskTable && diskTable->isVisible())
+        if (diskTable) // Has no rows if there was nothing to choose. It isn't visible here, as this is another page.
         {
             for (int row = 0; row < diskTable->rowCount(); ++row)
             {

@@ -230,6 +230,7 @@ are omitted.
 - VHD files can be imported again: they were taken for XVA files, as were VMDK files
 - Imported appliances keep their network interfaces when the MAC address is left empty,
   and an incomplete MAC address is pointed out
+- The storage chosen for a single disk of an imported appliance is used
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 
