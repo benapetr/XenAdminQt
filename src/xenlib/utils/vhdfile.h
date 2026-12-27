@@ -37,6 +37,9 @@ class XENLIB_EXPORT VhdFile
     public:
         //! Whether the file has everything that its own tables list. Does not look at the content of the disk.
         static bool IsComplete(const QString& fileName);
+
+        //! Size of the disk in the file, which is mostly more than the size of the file. 0 if it isn't a VHD.
+        static qint64 VirtualSize(const QString& fileName);
 };
 
 #endif // VHDFILE_H

@@ -218,6 +218,8 @@ are omitted.
   reach, such as its local storage
 - Importing or exporting a VM shows an error instead of running for ever if the server
   refuses the transfer or can't be reached for it
+- Imported OVF/OVA disks and disk images get the size of the disk instead of the size of
+  the file, which made the upload fail
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

@@ -178,16 +178,11 @@ void ImportImageAction::run()
         this->setDescriptionSafe(QString("Uploading disk image..."));
         this->checkCancelled();
 
-        // Use provided capacity; fall back to file size for VMDK or undetected formats
-        qint64 virtualSizeBytes = this->m_diskCapacityBytes;
-        if (virtualSizeBytes <= 0)
-            virtualSizeBytes = QFileInfo(this->m_sourcePath).size();
-
         const QString diskLabel = this->m_vmName + " disk";
         QString vdiRef;
         this->step(tr("Failed to upload disk image"), [&]()
         {
-            vdiRef = this->uploadDisk(this->m_srRef, diskLabel, this->m_sourcePath, virtualSizeBytes, 15, 85);
+            vdiRef = this->uploadDisk(this->m_srRef, diskLabel, this->m_sourcePath, this->m_diskCapacityBytes, 15, 85);
         });
 
         this->setPercentCompleteSafe(85);

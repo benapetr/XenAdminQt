@@ -84,3 +84,14 @@ bool VhdFile::IsComplete(const QString& fileName)
     }
     return true;
 }
+
+qint64 VhdFile::VirtualSize(const QString& fileName)
+{
+    QFile file(fileName);
+    if (!file.open(QIODevice::ReadOnly) || file.size() < kFooterSize || !file.seek(file.size() - kFooterSize))
+        return 0;
+    const QByteArray footer = file.read(kFooterSize);
+    if (footer.size() != kFooterSize || !footer.startsWith("conectix"))
+        return 0;
+    return qint64(number<quint64>(footer, 48)); // The current size; the one before it is that of the original disk
+}

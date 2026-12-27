@@ -30,6 +30,7 @@
 #include "rbacwarningpage.h"
 #include "../settingsmanager.h"
 #include "ovfvalidationdialog.h"
+#include "xenlib/utils/vhdfile.h"
 #include "xenlib/xen/network/connection.h"
 #include "xenlib/ovf/ovfpackage.h"
 #include "xenlib/xencache.h"
@@ -1310,32 +1311,12 @@ bool ImportWizard::inspectDiskImage(const QString& filePath)
     if (!f.open(QIODevice::ReadOnly))
         return false;
 
-    // VHD: last 512 bytes are the footer.
-    // Cookie at footer offset 0 is "conectix" (8 bytes).
-    // Original size (virtual disk capacity) is at footer offset 40, big-endian uint64.
-    const qint64 fileSize = f.size();
-    if (fileSize >= 512)
+    const qint64 vhdCapacity = VhdFile::VirtualSize(filePath);
+    if (vhdCapacity > 0)
     {
-        // Read the first 512 bytes to detect magic inline with detectImportType(),
-        // but for capacity we need the footer (last 512 bytes).
-        if (f.seek(fileSize - 512))
-        {
-            const QByteArray footer = f.read(512);
-            if (footer.size() == 512 && footer.startsWith("conectix"))
-            {
-                // VHD footer: bytes 40-47 = original size (big-endian uint64)
-                quint64 capacity = 0;
-                for (int i = 0; i < 8; i++)
-                    capacity = (capacity << 8) | static_cast<quint8>(footer.at(40 + i));
-                if (capacity > 0)
-                {
-                    this->m_diskImageCapacityBytes = static_cast<qint64>(capacity);
-                    this->m_diskImageFormatName = "VHD";
-                    f.close();
-                    return true;
-                }
-            }
-        }
+        this->m_diskImageCapacityBytes = vhdCapacity;
+        this->m_diskImageFormatName = "VHD";
+        return true;
     }
 
     // VMDK: sparse extent has a 4-byte little-endian magic 0x564D444B at offset 0.

@@ -88,7 +88,7 @@ class XENLIB_EXPORT VmImportActionBase : public AsyncOperation
          * @param srRef             Target SR OpaqueRef
          * @param diskLabel         Human-readable disk name
          * @param diskFilePath      Local path of the disk file (.vhd or raw)
-         * @param virtualSizeBytes  Capacity to advertise when creating the VDI (0 = use file size)
+         * @param virtualSizeBytes  Capacity to advertise when creating the VDI (0 = look into the file)
          * @param progressStart     Lower bound of the overall percent range for this disk
          * @param progressEnd       Upper bound of the overall percent range for this disk
          * @return OpaqueRef of the created VDI

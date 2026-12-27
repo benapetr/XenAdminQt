@@ -4376,6 +4376,10 @@ private slots:
         QVERIFY(complete(QByteArray(6 * 1024 * 1024, 0) + fixedFooter));
         QVERIFY(!complete(QByteArray(5 * 1024 * 1024, 0) + fixedFooter));
         QVERIFY(!VhdFile::IsComplete(dir.filePath("missing.vhd")));
+        QVERIFY(!complete(QByteArray(4096, 'x')));
+        QCOMPARE(VhdFile::VirtualSize(dir.filePath("disk.vhd")), qint64(0));
+        QVERIFY(complete(vhd));
+        QCOMPARE(VhdFile::VirtualSize(dir.filePath("disk.vhd")), qint64(6 * 1024 * 1024));
     }
 
     void applianceExportNeedsTheWholeDisk_data()
@@ -4640,7 +4644,8 @@ private slots:
             QFile file(dir.filePath(name));
             return file.open(QIODevice::WriteOnly) && file.write(data) == data.size();
         };
-        QVERIFY(write("disk.vhd", QByteArray(1024 * 1024, 'x')));
+        const QByteArray vhd = makeVhd(1);
+        QVERIFY(write("disk.vhd", vhd));
         QVERIFY(write("vm.ovf", "<?xml version=\"1.0\"?><Envelope xmlns=\"http://schemas.dmtf.org/ovf/envelope/1\" "
                                 "xmlns:ovf=\"http://schemas.dmtf.org/ovf/envelope/1\"><References><File ovf:id=\"f\" ovf:href=\"disk.vhd\"/></References>"
                                 "<VirtualSystem ovf:id=\"web\"><Info>x</Info><Name>web</Name></VirtualSystem></Envelope>"));
@@ -4732,6 +4737,8 @@ private slots:
         QStringList destroyed, methods;
         for (const QJsonObject& request : api.recordedRequests())
         {
+            if (request.value("method").toString() == "VDI.create") // The disk is bigger than the file
+                QCOMPARE(request.value("params").toArray().at(1).toObject().value("virtual_size").toDouble(), 4.0 * 1024 * 1024);
             const QString method = request.value("method").toString();
             methods.append(method);
             if (method == "VM.destroy" || method == "VDI.destroy")

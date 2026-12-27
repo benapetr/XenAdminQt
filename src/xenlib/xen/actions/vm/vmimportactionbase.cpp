@@ -37,6 +37,7 @@
 #include "../../xenobject.h"
 #include "../../network/connection.h"
 #include "../../network/httpclient.h"
+#include "../../../utils/vhdfile.h"
 #include <QFileInfo>
 #include <QDebug>
 #include <QThread>
@@ -113,7 +114,9 @@ QString VmImportActionBase::uploadDisk(const QString& srRef,
 {
     XenAPI::Session* session = this->GetSession();
 
-    // Determine virtual size from file size when not provided by caller
+    // The disk must have room for the whole image, not only for what the file contains (C# uses vhdDisk.Capacity)
+    if (virtualSizeBytes <= 0)
+        virtualSizeBytes = VhdFile::VirtualSize(diskFilePath);
     if (virtualSizeBytes <= 0)
     {
         QFileInfo fi(diskFilePath);
