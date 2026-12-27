@@ -4305,6 +4305,55 @@ private slots:
         QCOMPARE(destroyed, kept ? 0 : 1);
     }
 
+    void userMayLookAtACertificateForLong()
+    {
+        TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"),
+                                   QFINDTESTDATA("transport-testdata/server-key.pem"), {TransportTestServer::Login});
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+
+        XenCertificateManager* certificates = XenCertificateManager::instance();
+        const QHash<QString, QString> known = certificates->GetKnownServers();
+        certificates->SetKnownServers({});
+        std::atomic<int> questions{0};
+        certificates->SetPromptHandler([&questions](XenCertificateManager::CertificatePrompt, const QSslCertificate&, const QString&, bool)
+        {
+            ++questions;
+            QThread::msleep(1500); // Longer than the connection timeout
+            XenCertificateManager::PromptResult result;
+            result.accept = true;
+            return result;
+        });
+        QCoreApplication::instance()->setProperty("ConnectionTimeoutMs", 1000);
+        const auto restore = qScopeGuard([&]()
+        {
+            QCoreApplication::instance()->setProperty("ConnectionTimeoutMs", QVariant());
+            certificates->SetPromptHandler(nullptr);
+            certificates->SetKnownServers(known);
+        });
+
+        // The question must not use up the attempt
+        XenConnection connection;
+        QSignalSpy failed(&connection, &XenConnection::Error);
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "root", "test"));
+        QVERIFY(connection.WaitForTransport());
+        QCOMPARE(questions.load(), 1);
+        QCOMPARE(failed.count(), 0);
+
+        // Giving up while the question is open has to wait for the answer, not kill the thread that asks
+        certificates->SetKnownServers({});
+        {
+            XenConnection impatient;
+            QVERIFY(impatient.ConnectToHost("127.0.0.1", port, "root", "test"));
+            QTRY_COMPARE_WITH_TIMEOUT(questions.load(), 2, 5000);
+        }
+        certificates->SetKnownServers({});
+        XenConnection after;
+        QVERIFY(after.ConnectToHost("127.0.0.1", port, "root", "test"));
+        QVERIFY(after.WaitForTransport());
+        QCOMPARE(questions.load(), 3);
+    }
+
     void failedConnectionCanBeTriedAgain_data()
     {
         QTest::addColumn<bool>("breakSync");

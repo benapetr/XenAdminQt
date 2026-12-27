@@ -42,8 +42,6 @@
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtCore/QJsonArray>
-#include <QtCore/QEventLoop>
-#include <QtCore/QTimer>
 
 namespace XenAPI
 {
@@ -254,22 +252,11 @@ namespace XenAPI
             return nullptr;
         }
 
-        if (!newConn->IsConnected())
+        if (!newConn->WaitForTransport())
         {
-            QEventLoop loop;
-            QTimer timer;
-            timer.setSingleShot(true);
-            QObject::connect(&timer, &QTimer::timeout, &loop, &QEventLoop::quit);
-            QObject::connect(newConn, &XenConnection::Connected, &loop, &QEventLoop::quit);
-            QObject::connect(newConn, &XenConnection::Error, &loop, &QEventLoop::quit);
-            timer.start(10000);
-            loop.exec();
-            if (!newConn->IsConnected())
-            {
-                qWarning() << "XenSession::duplicateSession: Timed out waiting for duplicate connection";
-                delete newConn;
-                return nullptr;
-            }
+            qWarning() << "XenSession::duplicateSession: No duplicate connection";
+            delete newConn;
+            return nullptr;
         }
 
         // Create new session with the duplicate connection

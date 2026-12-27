@@ -28,6 +28,8 @@
 #include "connectionworker.h"
 #include "certificatemanager.h"
 #include <QCoreApplication>
+#include <QScopeGuard>
+#include <climits>
 #include <QSslConfiguration>
 #include <QElapsedTimer>
 #include <QDebug>
@@ -66,15 +68,19 @@ namespace Xen
     {
         this->RequestStop();
 
-        // Wait for thread to finish (max 5 seconds)
-        if (!this->wait(5000))
-        {
-            qWarning() << "ConnectionWorker: Thread did not finish in time, terminating";
-            this->terminate();
-            this->wait();
-        }
+        // Everything the thread waits for has a time limit, except the user's answer about a
+        // certificate. Killing it there would leave the prompt's lock taken for ever.
+        WaitForFinished(this);
         qDeleteAll(this->m_pendingQueue);
         qDeleteAll(this->m_completedQueue);
+    }
+
+    void ConnectionWorker::WaitForFinished(QThread* thread)
+    {
+        QCoreApplication* app = QCoreApplication::instance();
+        const bool isGuiThread = app && QThread::currentThread() == app->thread();
+        while (!thread->wait(isGuiThread ? 50 : ULONG_MAX))
+            QCoreApplication::sendPostedEvents(app, QEvent::MetaCall); // It may be waiting for this thread to ask the user
     }
 
     void ConnectionWorker::RequestStop()
@@ -188,6 +194,9 @@ namespace Xen
 
         // C# SSL.ValidateServerCertificate: trust on first use, may ask the user.
         // Runs inside waitForEncrypted() on this worker thread.
+        QElapsedTimer decision;
+        decision.start();
+        const auto measure = qScopeGuard([this, &decision]() { this->m_decisionTookLong = decision.elapsed() > 1000; });
         if (XenCertificateManager::instance()->ValidateServerCertificate(this->m_socket->peerCertificate(),
                                                                         errors, this->m_hostname))
         {
@@ -237,6 +246,19 @@ namespace Xen
                 return true;
         }
 
+        this->m_decisionTookLong = false;
+        if (this->openTransport(timeoutMs))
+            return true;
+
+        // The user has accepted the certificate, but took longer than we or the server wait for a
+        // handshake. The answer is remembered, so this time nobody is asked.
+        if (this->m_decisionTookLong && !this->m_certificateRejected.loadAcquire() && !this->m_stopped.loadRelaxed())
+            return this->openTransport(timeoutMs);
+        return false;
+    }
+
+    bool ConnectionWorker::openTransport(int timeoutMs)
+    {
         this->invalidateTransport();
         this->m_socket = new QSslSocket();
         connect(this->m_socket, QOverload<const QList<QSslError>&>::of(&QSslSocket::sslErrors),

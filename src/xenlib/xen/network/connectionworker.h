@@ -99,6 +99,8 @@ namespace Xen
              * The thread will finish its current operation and then terminate.
              */
             void RequestStop();
+            //! Waits for a thread that may have a question for the user, also when called on the GUI thread
+            static void WaitForFinished(QThread* thread);
             // Last observed TCP/TLS state; a connected socket can still fail on I/O.
             bool IsTransportConnected() const;
 
@@ -194,6 +196,7 @@ namespace Xen
              * @return true if connection successful, false otherwise
              */
             bool ensureTransportConnected(int timeoutMs);
+            bool openTransport(int timeoutMs);
             void invalidateTransport();
             void setTransportConnected(bool connected);
             bool connectToHostSync(int timeoutMs);
@@ -255,6 +258,7 @@ namespace Xen
             QSslSocket* m_socket = nullptr;
             QAtomicInt m_transportConnected = 0;
             QAtomicInt m_certificateRejected = 0; // last handshake's certificate was rejected
+            bool m_decisionTookLong = false; // Used by the worker thread only
 
             // Thread control
             QAtomicInt m_stopped = 0; // Thread-safe stop flag

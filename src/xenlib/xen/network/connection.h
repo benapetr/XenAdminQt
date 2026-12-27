@@ -70,6 +70,8 @@ class XENLIB_EXPORT XenConnection : public QObject
 
         // Connection management
         bool ConnectToHost(const QString& hostname, int port, const QString& username, const QString& password); // OBSOLETE: legacy direct connection flow (use BeginConnect)
+        //! After ConnectToHost: waits, with an event loop, until the transport is open or has failed. Returns true if it is open.
+        bool WaitForTransport();
         void DisconnectTransport();
         bool IsConnected() const;
         bool IsTransportConnected() const;

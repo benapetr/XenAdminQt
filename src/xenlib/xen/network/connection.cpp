@@ -205,6 +205,26 @@ bool XenConnection::ConnectToHost(const QString& host, int port, const QString& 
     return true;
 }
 
+bool XenConnection::WaitForTransport()
+{
+    if (this->d->connected)
+        return true;
+
+    // The worker has the time limit, and it doesn't count the time the user needs to look at a certificate
+    QEventLoop loop;
+    QTimer timer;
+    connect(&timer, &QTimer::timeout, &loop, [this, &loop]()
+    {
+        if (!this->d->worker || this->d->worker->isFinished())
+            loop.quit();
+    });
+    connect(this, &XenConnection::Connected, &loop, &QEventLoop::quit);
+    connect(this, &XenConnection::Error, &loop, &QEventLoop::quit);
+    timer.start(100);
+    loop.exec();
+    return this->IsTransportConnected();
+}
+
 void XenConnection::DisconnectTransport()
 {
     qDebug() << "XenConnection: Disconnecting" << this->d->host;
@@ -333,19 +353,7 @@ Session* XenConnection::GetNewSession(const QString& hostname,
             continue;
         }
 
-        if (!newConn->IsTransportConnected())
-        {
-            QEventLoop loop;
-            QTimer timer;
-            timer.setSingleShot(true);
-            QObject::connect(&timer, &QTimer::timeout, &loop, &QEventLoop::quit);
-            QObject::connect(newConn, &XenConnection::Connected, &loop, &QEventLoop::quit);
-            QObject::connect(newConn, &XenConnection::Error, &loop, &QEventLoop::quit);
-            timer.start(10000);
-            loop.exec();
-        }
-
-        if (!newConn->IsTransportConnected())
+        if (!newConn->WaitForTransport())
         {
             if (outError)
                 *outError = "Failed to establish transport connection";

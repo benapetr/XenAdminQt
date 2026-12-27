@@ -189,6 +189,9 @@ are omitted.
   reported instead of leaving a truncated file
 - A failed automatic reconnect no longer leaves a server "connecting" for ever, and after
   losing the pool coordinator the other pool members are tried for up to six minutes
+- Taking time over a certificate question no longer fails the connection or blocks all
+  later certificate questions, and the connection timeout option now also works above 10
+  seconds
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 
