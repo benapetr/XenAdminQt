@@ -194,6 +194,9 @@ are omitted.
   seconds
 - Removing a server right after cancelling its connection attempt can no longer crash the
   application
+- A server whose event connection can't be opened is reconnected instead of staying
+  connected without any updates, and disconnecting right after connecting no longer
+  crashes
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

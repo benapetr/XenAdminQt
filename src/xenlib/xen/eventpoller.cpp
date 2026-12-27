@@ -34,6 +34,7 @@
 #include "../utils/misc.h"
 #include <QDebug>
 #include <QThread>
+#include <QPointer>
 
 using namespace XenAPI;
 
@@ -160,11 +161,20 @@ void EventPoller::Initialize(Session* originalSession)
 
     // Create a duplicate session with its own connection stack
     // This is the C# XenAdmin pattern - separate TCP connection prevents blocking
-    this->d->session = Session::DuplicateSession(originalSession, this);
+    const QPointer<Session> original(originalSession);
+    for (int attempt = 1; attempt <= this->d->MAX_CONSECUTIVE_ERRORS && !this->d->session && original; ++attempt)
+    {
+        if (attempt > 1)
+            QThread::msleep(1000);
+        this->d->session = Session::DuplicateSession(original, this);
+    }
 
     if (!this->d->session)
     {
-        qWarning() << "EventPoller: Failed to duplicate session";
+        // Without events nothing would be up to date any more, and nobody else would notice.
+        // If the connection was ended meanwhile, nobody listens.
+        qWarning() << "EventPoller: Failed to duplicate session, giving up";
+        emit this->connectionLost();
         return;
     } else
     {

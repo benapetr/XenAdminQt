@@ -542,6 +542,8 @@ void XenConnection::EndConnect(bool clearCache, bool exiting)
 
     if (event_poller)
     {
+        // What it still finds out is not about the next connection
+        QObject::disconnect(event_poller, nullptr, this, nullptr);
         QMetaObject::invokeMethod(event_poller, [event_poller]() {
             event_poller->Stop();
             event_poller->Reset();
@@ -1341,11 +1343,17 @@ bool XenConnection::connectWorkerThread(const QSharedPointer<ConnectTask>& task,
 
     const QStringList classes = { "*" };
 
-    QMetaObject::invokeMethod(this->d->eventPoller, [this, session, classes, token]()
+    // Runs on the poller's thread, where EndConnect also queues its Stop and the deletion. By then
+    // this->d->eventPoller may be null and the session gone.
+    EventPoller* poller = this->d->eventPoller;
+    const QPointer<Session> pollerSession(session);
+    QMetaObject::invokeMethod(poller, [poller, pollerSession, classes, token]()
     {
-        this->d->eventPoller->Reset();
-        this->d->eventPoller->Initialize(session);
-        this->d->eventPoller->Start(classes, token);
+        poller->Reset();
+        if (!pollerSession)
+            return;
+        poller->Initialize(pollerSession);
+        poller->Start(classes, token);
     }, Qt::QueuedConnection);
 
     emit this->ConnectionResult(true, QString());

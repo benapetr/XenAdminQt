@@ -29,6 +29,7 @@
 #include "xenlib/xen/actions/host/reboothostaction.h"
 #include "xenlib/xen/actions/host/shutdownhostaction.h"
 #include "xenlib/xen/session.h"
+#include "xenlib/xen/eventpoller.h"
 #include "xenlib/xen/actions/vm/createvmaction.h"
 #include "xenlib/xen/actions/vm/vmstartabstractaction.h"
 #include "xenlib/xen/network/connection.h"
@@ -4408,6 +4409,52 @@ private slots:
         }
         QCOMPARE(results.count(), 0);
         QCOMPARE(logouts.load(), 1); // Nobody else would end this session
+    }
+
+    void missingEventConnectionIsALostConnection()
+    {
+        std::unique_ptr<TransportTestServer> server(new TransportTestServer(QFINDTESTDATA("transport-testdata/server-cert.pem"),
+            QFINDTESTDATA("transport-testdata/server-key.pem"), {TransportTestServer::Login}));
+        const int port = server->startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "root", "test"));
+        QVERIFY(connection.WaitForTransport());
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("root", "test"));
+        session.SetOwnsSessionToken(false);
+
+        // Nobody answers when the poller opens its own connection
+        server.reset();
+        EventPoller poller;
+        QSignalSpy lost(&poller, &EventPoller::connectionLost);
+        poller.Initialize(&session);
+        poller.Start({"*"}, "1");
+        QCOMPARE(lost.count(), 1);
+        QVERIFY(!poller.IsRunning());
+    }
+
+    void disconnectingRightAfterConnectingIsSafe()
+    {
+        FakePool pool(QFINDTESTDATA("transport-testdata/server-cert.pem"), QFINDTESTDATA("transport-testdata/server-key.pem"));
+        const int port = pool.api.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        connection.SetHostname("127.0.0.1");
+        connection.SetPort(port);
+        connection.SetUsername("root");
+        connection.SetPassword("test");
+        QSignalSpy results(&connection, &XenConnection::ConnectionResult);
+        for (int i = 0; i < 5; ++i)
+        {
+            connection.BeginConnect(false);
+            QTRY_COMPARE_WITH_TIMEOUT(results.count(), 1, 20000);
+            QCOMPARE(results.takeFirst().at(0).toBool(), true);
+            QTest::qWait(i * 5); // The poller is still opening its own connection
+            connection.EndConnect();
+            QTRY_VERIFY_WITH_TIMEOUT(!connection.InProgress(), 5000);
+            QTest::qWait(100);
+        }
     }
 
     void failedConnectionCanBeTriedAgain_data()

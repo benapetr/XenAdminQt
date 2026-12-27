@@ -28,6 +28,7 @@
 #ifndef EVENTPOLLER_H
 #define EVENTPOLLER_H
 
+#include "../xenlib_global.h"
 #include <QObject>
 #include <QTimer>
 #include <QThread>
@@ -56,7 +57,7 @@ namespace XenAPI
  * - Subsequent calls return only changes since the last token
  * - Token must be preserved across calls
  */
-class EventPoller : public QObject
+class XENLIB_EXPORT EventPoller : public QObject
 {
     Q_OBJECT
 
