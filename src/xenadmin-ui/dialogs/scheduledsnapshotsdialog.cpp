@@ -26,6 +26,7 @@
  */
 
 #include "scheduledsnapshotsdialog.h"
+#include "closewithconnection.h"
 #include "ui_scheduledsnapshotsdialog.h"
 #include "newpolicywizard.h"
 #include "vmsspropertiesdialog.h"
@@ -120,6 +121,7 @@ ScheduledSnapshotsDialog::ScheduledSnapshotsDialog(QSharedPointer<Pool> pool, QW
 {
     this->ui->setupUi(this);
     this->setAttribute(Qt::WA_DeleteOnClose);
+    CloseWithConnection::Register(this, pool->GetConnection());
     this->ui->historyPanel->setVisible(false);
     this->ui->tableHistory->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
     this->ui->tableHistory->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);

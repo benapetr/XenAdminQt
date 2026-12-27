@@ -452,6 +452,19 @@ private slots:
         QCOMPARE(manager->AlertCount(), 3);
     }
 
+    void objectOutlivesItsConnection()
+    {
+        std::unique_ptr<XenConnection> connection(new XenConnection);
+        connection->GetCache()->Update(XenObjectType::VM, "OpaqueRef:vm", QVariantMap{{"name_label", "vm"}});
+        const QSharedPointer<VM> vm = connection->GetCache()->ResolveObject<VM>("OpaqueRef:vm");
+        QCOMPARE(vm->GetName(), QString("vm"));
+        connection.reset(); // The server is removed while a window still shows its VM
+        QVERIFY(!vm->GetConnection());
+        QCOMPARE(vm->GetCache(), XenCache::GetDummy());
+        QVERIFY(!vm->IsValid());
+        QCOMPARE(vm->GetName(), QString());
+    }
+
     void failedLoginAttemptAlert()
     {
         XenConnection connection;

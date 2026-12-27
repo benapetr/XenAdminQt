@@ -26,6 +26,7 @@
  */
 
 #include "migratevirtualdiskcommand.h"
+#include "../../dialogs/closewithconnection.h"
 #include "mainwindow.h"
 #include "xen/vdi.h"
 #include "xen/sr.h"
@@ -73,6 +74,7 @@ void MigrateVirtualDiskCommand::Run()
     MigrateVirtualDiskDialog* dialog = new MigrateVirtualDiskDialog(vdis, MainWindow::instance());
 
     dialog->setAttribute(Qt::WA_DeleteOnClose);
+    CloseWithConnection::Register(dialog, vdis.first()->GetConnection());
     dialog->show();
 }
 

@@ -6,6 +6,7 @@
 #include "iconmanager.h"
 #include "dialogs/savesearchdialog.h"
 #include "dialogs/debugwindow.h"
+#include "dialogs/closewithconnection.h"
 #include <QTextEdit>
 #include <QTextDocument>
 #include "settingspanels/perfmonalertoptionspage.h"
@@ -1458,6 +1459,29 @@ private slots:
         for (const char* terminal : {"x-terminal-emulator", "gnome-terminal", "konsole", "xfce4-terminal", "xterm"})
             QCOMPARE(SshCommand::TerminalArguments(terminal, "root@10.0.0.5").mid(1), QStringList({"ssh", "root@10.0.0.5"}));
         QVERIFY(SshCommand::TerminalArguments("other", "root@10.0.0.5").isEmpty());
+    }
+
+    void windowsCloseWithTheirConnection()
+    {
+        XenConnection connection, other;
+        QPointer<QDialog> dialog(new QDialog);
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        CloseWithConnection::Register(dialog, &connection);
+        dialog->show();
+        other.EndConnect();
+        QVERIFY(dialog->isVisible());
+
+        // The server goes while the window asks something: the code that asks goes on using the window
+        bool stillThere = false;
+        QTimer::singleShot(100, &connection, [&connection]() { connection.EndConnect(); });
+        {
+            QDialog question(dialog);
+            question.exec();
+            QTest::qWait(0);
+            stillThere = !dialog.isNull();
+        }
+        QVERIFY(stillThere);
+        QTRY_VERIFY_WITH_TIMEOUT(!dialog, 3000);
     }
 };
 

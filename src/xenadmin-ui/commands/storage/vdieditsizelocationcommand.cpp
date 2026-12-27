@@ -26,6 +26,7 @@
  */
 
 #include "vdieditsizelocationcommand.h"
+#include "../../dialogs/closewithconnection.h"
 #include "../../mainwindow.h"
 #include "../../dialogs/vdipropertiesdialog.h"
 #include "xen/vdi.h"
@@ -54,6 +55,7 @@ void VdiEditSizeLocationCommand::Run()
     // For location changes, user can use "Move Virtual Disk" command
     VdiPropertiesDialog* dialog = new VdiPropertiesDialog(vdi, MainWindow::instance());
     dialog->setAttribute(Qt::WA_DeleteOnClose);
+    CloseWithConnection::Register(dialog, vdi->GetConnection());
     dialog->show();
 }
 

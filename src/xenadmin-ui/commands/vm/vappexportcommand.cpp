@@ -26,6 +26,7 @@
  */
 
 #include "vappexportcommand.h"
+#include "../../dialogs/closewithconnection.h"
 #include "../../dialogs/exportwizard.h"
 #include "../../mainwindow.h"
 #include "xenlib/xen/vmappliance.h"
@@ -83,6 +84,7 @@ void VappExportCommand::Run()
     wizard->SetPreselectedVMs(memberVms);
     wizard->SetOvfModeOnly();
     wizard->setAttribute(Qt::WA_DeleteOnClose);
+    CloseWithConnection::Register(wizard, conn);
     wizard->show();
     wizard->raise();
     wizard->activateWindow();

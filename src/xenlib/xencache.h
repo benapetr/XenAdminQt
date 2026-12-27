@@ -330,7 +330,6 @@ class XenCache : public QObject
         void bulkUpdateComplete(XenObjectType type, int count);
 
     private:
-        static XenCache *dummyCache;
 
         // Type -> (Ref -> ObjectData)
         mutable QMutex m_mutex;

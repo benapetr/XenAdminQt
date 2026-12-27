@@ -26,6 +26,7 @@
  */
 
 #include "newvmappliancewizard.h"
+#include "closewithconnection.h"
 #include "ui_newvmappliancewizard.h"
 #include "../settingspanels/vmgroupvmspage.h"
 #include "../settingspanels/vmappliancestartorderpage.h"
@@ -89,6 +90,7 @@ NewVMApplianceWizard::NewVMApplianceWizard(QSharedPointer<Pool> pool, const QLis
     this->setSideWidget(this->m_navigationPane);
     connect(this, &QWizard::currentIdChanged, this, &NewVMApplianceWizard::onCurrentIdChanged);
     this->setAttribute(Qt::WA_DeleteOnClose);
+    CloseWithConnection::Register(this, pool->GetConnection());
 }
 
 NewVMApplianceWizard::~NewVMApplianceWizard()

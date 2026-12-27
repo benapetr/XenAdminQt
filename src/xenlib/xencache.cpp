@@ -88,13 +88,10 @@ namespace XenLib
     }
 }
 
-XenCache *XenCache::dummyCache = nullptr;
-
 XenCache *XenCache::GetDummy()
 {
-    if (!XenCache::dummyCache)
-        XenCache::dummyCache = new XenCache(nullptr);
-    return XenCache::dummyCache;
+    static XenCache* dummyCache = new XenCache(nullptr); // Asked for on any thread
+    return dummyCache;
 }
 
 XenCache::XenCache(XenConnection* connection) : QObject(connection)

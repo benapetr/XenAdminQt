@@ -26,6 +26,7 @@
  */
 
 #include "reattachsrcommand.h"
+#include "../../dialogs/closewithconnection.h"
 #include "../../mainwindow.h"
 #include "../../dialogs/newsrwizard.h"
 #include "xenlib/xen/sr.h"
@@ -65,6 +66,7 @@ void ReattachSRCommand::Run()
     XenConnection* connection = ob ? ob->GetConnection() : nullptr;
     NewSRWizard* wizard = new NewSRWizard(connection, sr, MainWindow::instance());
     wizard->setAttribute(Qt::WA_DeleteOnClose);
+    CloseWithConnection::Register(wizard, connection);
     wizard->show();
 }
 

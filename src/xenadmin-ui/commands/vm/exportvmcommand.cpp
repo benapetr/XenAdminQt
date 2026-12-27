@@ -26,6 +26,7 @@
  */
 
 #include "exportvmcommand.h"
+#include "../../dialogs/closewithconnection.h"
 #include "../../mainwindow.h"
 #include "../../dialogs/exportwizard.h"
 #include "xenlib/xen/vm.h"
@@ -64,6 +65,7 @@ void ExportVMCommand::Run()
     ExportWizard* wizard = new ExportWizard(vm->GetConnection(), MainWindow::instance());
     wizard->SetPreselectedVMs({vm});
     wizard->setAttribute(Qt::WA_DeleteOnClose);
+    CloseWithConnection::Register(wizard, vm->GetConnection());
     wizard->show();
     wizard->raise();
     wizard->activateWindow();

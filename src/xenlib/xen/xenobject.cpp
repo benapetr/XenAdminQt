@@ -167,6 +167,11 @@ XenObject::XenObject(XenConnection* connection, const QString& opaqueRef, QObjec
         this->m_cache = XenCache::GetDummy();
 }
 
+XenCache* XenObject::GetCache() const
+{
+    return this->m_connection ? this->m_cache : XenCache::GetDummy();
+}
+
 XenObject::~XenObject()
 {
     XenObject::totalObjects--;
@@ -296,10 +301,7 @@ QVariantMap XenObject::GetData() const
     if (this->m_opaqueRef.isEmpty())
         return this->m_localData;
 
-    if (!this->m_cache)
-        return QVariantMap();
-
-    return this->m_cache->ResolveObjectData(this->GetObjectType(), this->m_opaqueRef);
+    return this->GetCache()->ResolveObjectData(this->GetObjectType(), this->m_opaqueRef);
 }
 
 void XenObject::SetLocalData(const QVariantMap& data)

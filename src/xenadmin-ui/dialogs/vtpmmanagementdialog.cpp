@@ -26,6 +26,7 @@
  */
 
 #include "vtpmmanagementdialog.h"
+#include "closewithconnection.h"
 #include "ui_vtpmmanagementdialog.h"
 #include "actionprogressdialog.h"
 #include "warningdialogs/warningdialog.h"
@@ -72,6 +73,7 @@ VtpmManagementDialog::VtpmManagementDialog(const QSharedPointer<VM>& vm, QWidget
 {
     this->ui->setupUi(this);
     this->setAttribute(Qt::WA_DeleteOnClose);
+    CloseWithConnection::Register(this, vm->GetConnection());
     this->setWindowTitle(this->windowTitle().arg(ellipsise(vm->GetName(), 50)));
     this->ui->blurbLabel->setText(this->ui->blurbLabel->text().arg(ellipsise(vm->GetName(), 80)));
 

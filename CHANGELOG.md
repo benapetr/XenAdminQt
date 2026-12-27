@@ -203,6 +203,8 @@ are omitted.
   page after removing a server could crash
 - The Alerts page and the alert count include the messages that were already on a server
   when connecting, not only new ones
+- Windows that show a server, such as the export wizard or the scheduled snapshots, close
+  when the server is disconnected or removed instead of crashing later
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

@@ -26,6 +26,7 @@
  */
 
 #include "movevirtualdiskcommand.h"
+#include "../../dialogs/closewithconnection.h"
 #include "../../mainwindow.h"
 #include "../../dialogs/movevirtualdiskdialog.h"
 #include "xenlib/xen/vdi.h"
@@ -63,6 +64,7 @@ void MoveVirtualDiskCommand::Run()
     MoveVirtualDiskDialog* dialog = new MoveVirtualDiskDialog(vdis, MainWindow::instance());
 
     dialog->setAttribute(Qt::WA_DeleteOnClose);
+    CloseWithConnection::Register(dialog, vdis.first()->GetConnection());
     dialog->show();
 }
 

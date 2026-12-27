@@ -374,6 +374,7 @@ HEADERS += \
     connectionprofile.h \
     dialogs/addserverdialog.h \
     dialogs/connectingtoserverdialog.h \
+    dialogs/closewithconnection.h \
     dialogs/changeserverpassworddialog.h \
     dialogs/vncpassworddialog.h \
     dialogs/controldomainmemorydialog.h \

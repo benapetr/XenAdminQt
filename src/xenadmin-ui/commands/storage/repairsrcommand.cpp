@@ -26,6 +26,7 @@
  */
 
 #include "repairsrcommand.h"
+#include "../../dialogs/closewithconnection.h"
 #include "../../mainwindow.h"
 #include "../../dialogs/repairsrdialog.h"
 #include "xen/sr.h"
@@ -105,6 +106,7 @@ void RepairSRCommand::Run()
         ? new RepairSRDialog(srs.first(), true, MainWindow::instance())
         : new RepairSRDialog(srs, true, MainWindow::instance());
     dialog->setAttribute(Qt::WA_DeleteOnClose);
+    CloseWithConnection::Register(dialog, srs.first()->GetConnection());
     dialog->show();
 }
 

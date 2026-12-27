@@ -26,6 +26,7 @@
  */
 
 #include "vmappliancesdialog.h"
+#include "closewithconnection.h"
 #include "ui_vmappliancesdialog.h"
 #include "newvmappliancewizard.h"
 #include "vmappliancepropertiesdialog.h"
@@ -79,6 +80,7 @@ VMAppliancesDialog::VMAppliancesDialog(QSharedPointer<Pool> pool, QWidget* paren
 {
     this->ui->setupUi(this);
     this->setAttribute(Qt::WA_DeleteOnClose);
+    CloseWithConnection::Register(this, pool->GetConnection());
 
     const QString name = pool->GetName();
     this->setWindowTitle(tr("Manage vApps - pool %1").arg(name));

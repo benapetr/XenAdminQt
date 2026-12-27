@@ -202,13 +202,11 @@ class XENLIB_EXPORT XenObject : public QObject
             return this->m_evicted;
         }
 
-        //! Returns a pointer to cache of related connection, in case there is no connection associated with this XenObject
+        //! Returns a pointer to cache of related connection, in case there is no connection associated with this XenObject,
+        //! or the connection was deleted meanwhile (somebody may keep an object of a removed server),
         //! dummy cache pointer is returned instead
         //! That means this is guaranteed to never return nullptr
-        XenCache *GetCache() const
-        {
-            return this->m_cache;
-        }
+        XenCache *GetCache() const;
 
     signals:
         /**
@@ -239,7 +237,7 @@ class XENLIB_EXPORT XenObject : public QObject
         QPointer<XenConnection> m_connection;
         QString m_opaqueRef;
         bool m_evicted = false;
-        // So that we don't need to call GetConnection() so much
+        // So that we don't need to call GetConnection() so much. Belongs to the connection: use GetCache().
         XenCache *m_cache;
         bool m_locked = false;
         QVariantMap m_localData;

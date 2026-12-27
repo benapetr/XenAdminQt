@@ -26,6 +26,7 @@
  */
 
 #include "newpolicywizard.h"
+#include "closewithconnection.h"
 #include "ui_newpolicywizard.h"
 #include "../settingspanels/vmgroupvmspage.h"
 #include "../settingspanels/policysnapshottypepage.h"
@@ -95,6 +96,7 @@ NewPolicyWizard::NewPolicyWizard(QSharedPointer<Pool> pool, const QList<QSharedP
     this->setSideWidget(this->m_navigationPane);
     connect(this, &QWizard::currentIdChanged, this, &NewPolicyWizard::onCurrentIdChanged);
     this->setAttribute(Qt::WA_DeleteOnClose);
+    CloseWithConnection::Register(this, pool->GetConnection());
 }
 
 NewPolicyWizard::~NewPolicyWizard()
