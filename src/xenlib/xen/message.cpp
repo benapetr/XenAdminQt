@@ -26,6 +26,7 @@
  */
 
 #include "message.h"
+#include "../utils/misc.h"
 #include "network/connection.h"
 #include "friendlynames.h"
 #include <QSet>
@@ -58,7 +59,7 @@ QString Message::ObjUuid() const
 
 QDateTime Message::Timestamp() const
 {
-    return this->property("timestamp").toDateTime();
+    return Misc::ParseXenDateTime(this->stringProperty("timestamp"));
 }
 
 QDateTime Message::TimestampLocal() const

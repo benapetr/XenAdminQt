@@ -293,6 +293,33 @@ private slots:
         QVERIFY(Message::FriendlyName("NOT_A_REAL_MESSAGE").isEmpty());
     }
 
+    void serverAlertsHaveTheirDateAndServer()
+    {
+        XenConnection connection;
+        XenCache* cache = connection.GetCache();
+        cache->Update(XenObjectType::Pool, "OpaqueRef:pool", QVariantMap{{"name_label", "pool"}, {"master", "OpaqueRef:first"}});
+        cache->Update(XenObjectType::Host, "OpaqueRef:first", QVariantMap{{"name_label", "first"}, {"uuid", "first-uuid"}});
+        cache->Update(XenObjectType::Host, "OpaqueRef:second", QVariantMap{{"name_label", "second"}, {"uuid", "second-uuid"}});
+        cache->Update(XenObjectType::VM, "OpaqueRef:vm", QVariantMap{{"name_label", "vm"}, {"uuid", "vm-uuid"}});
+
+        const QDateTime expected(QDate(2026, 2, 4), QTime(8, 31, 23), Qt::UTC);
+        const auto make = [&](const QString& cls, const QString& uuid, const QString& timestamp)
+        {
+            return QSharedPointer<XenLib::Alert>(XenLib::MessageAlert::ParseMessage(&connection, QVariantMap{
+                {"ref", "OpaqueRef:msg"}, {"name", "TEST"}, {"cls", cls}, {"obj_uuid", uuid}, {"priority", 3}, {"timestamp", timestamp}}));
+        };
+        const auto ofHost = make("Host", "second-uuid", "20260204T08:31:23Z");
+        QCOMPARE(ofHost->GetTimestamp(), expected);
+        QCOMPARE(ofHost->GetTimestamp().timeSpec(), Qt::LocalTime);
+        QCOMPARE(ofHost->GetHostUuid(), QString("second-uuid"));
+        const auto ofVm = make("VM", "vm-uuid", "2026-02-04T08:31:23Z");
+        QCOMPARE(ofVm->GetTimestamp(), expected);
+        QCOMPARE(ofVm->GetHostUuid(), QString("first-uuid")); // the coordinator, as in C#
+
+        cache->Update(XenObjectType::Message, "OpaqueRef:msg", QVariantMap{{"timestamp", "20260204T08:31:23Z"}});
+        QCOMPARE(cache->ResolveObject<Message>("OpaqueRef:msg")->Timestamp(), expected);
+    }
+
     void failedLoginAttemptAlert()
     {
         XenConnection connection;

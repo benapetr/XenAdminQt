@@ -177,6 +177,7 @@ are omitted.
   still being created can't be edited or removed there either
 - The Storage tab of a VM no longer deletes disks that other VMs use too, nor the
   system disk of a running VM
+- Alerts from a server show their real date instead of 1 January 1970
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

@@ -42,6 +42,7 @@
 #include "../xen/pool.h"
 #include "../xencache.h"
 #include "../xen/friendlynames.h"
+#include "../utils/misc.h"
 #include <QDateTime>
 #include <QRegularExpression>
 #include <QSet>
@@ -375,9 +376,7 @@ void MessageAlert::RemoveAlert(const QString& messageRef)
 
 void MessageAlert::parseMessageData()
 {
-    // Extract timestamp
-    qint64 timestamp = this->m_messageData.value("timestamp").toLongLong();
-    this->m_timestamp = QDateTime::fromSecsSinceEpoch(timestamp);
+    this->m_timestamp = Misc::ParseXenDateTime(this->m_messageData.value("timestamp").toString()).toLocalTime();
     
     // Extract priority (1-5, 1=highest)
     int priorityValue = this->m_messageData.value("priority").toInt();
@@ -391,6 +390,13 @@ void MessageAlert::parseMessageData()
     }
     
     this->m_name = this->GetMessageType();
+
+    // C# MessageAlert: what doesn't belong to a server counts as the coordinator's
+    QSharedPointer<Host> host = qSharedPointerDynamicCast<Host>(this->GetXenObject());
+    if (!host)
+        host = Host::GetCoordinator(this->GetConnection());
+    if (host)
+        this->m_hostUuid = host->GetUUID();
 }
 
 QString MessageAlert::getXenObjectName() const
