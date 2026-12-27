@@ -9,9 +9,6 @@
 #include "../xen/asyncoperation.h"
 #include <QUrl>
 
-class QNetworkAccessManager;
-class QNetworkReply;
-
 class XENLIB_EXPORT DownloadFileAction : public AsyncOperation
 {
     public:
@@ -24,12 +21,10 @@ class XENLIB_EXPORT DownloadFileAction : public AsyncOperation
     protected:
         void run() override;
         bool needsSession() const override { return false; } // No server is involved
-        void onCancel() override;
 
     private:
         QUrl m_sourceUrl;
         QString m_destPath;
-        QNetworkReply* m_reply;
 };
 
 #endif // DOWNLOADFILEACTION_H

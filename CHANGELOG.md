@@ -185,6 +185,8 @@ are omitted.
   the question is open
 - Importing from a URL or from a compressed .gz file no longer fails at once with
   "Unable to acquire XenAPI session"
+- Importing from a URL no longer risks a damaged file or a frozen window, and a full disk is
+  reported instead of leaving a truncated file
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

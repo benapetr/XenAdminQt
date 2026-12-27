@@ -8,7 +8,6 @@
 #include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
-#include <QMetaObject>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
@@ -24,14 +23,7 @@ DownloadFileAction::DownloadFileAction(const QUrl& sourceUrl,
                      parent)
     , m_sourceUrl(sourceUrl)
     , m_destPath(destPath)
-    , m_reply(nullptr)
 {
-}
-
-void DownloadFileAction::onCancel()
-{
-    if (this->m_reply)
-        QMetaObject::invokeMethod(this->m_reply, "abort", Qt::QueuedConnection);
 }
 
 void DownloadFileAction::run()
@@ -54,16 +46,27 @@ void DownloadFileAction::run()
     QTimer cancelTimer;
     cancelTimer.setInterval(100);
 
-    this->m_reply = manager.get(request);
+    QNetworkReply* reply = manager.get(request);
 
-    connect(this->m_reply, &QNetworkReply::readyRead, this, [this, &out]()
+    // A full disk must not end in a truncated file that looks complete
+    QString writeError;
+    auto save = [&out, &writeError, reply]()
     {
-        if (this->m_reply)
-            out.write(this->m_reply->readAll());
+        const QByteArray data = reply->readAll();
+        if (writeError.isEmpty() && out.write(data) != data.size())
+            writeError = out.errorString();
+    };
+
+    // The action itself lives in the GUI thread. The loop is the context of these connections, so
+    // that they run here, where the reply is, and never after this function has returned.
+    connect(reply, &QNetworkReply::readyRead, &loop, [&save, &writeError, reply]()
+    {
+        save();
+        if (!writeError.isEmpty())
+            reply->abort();
     });
 
-    connect(this->m_reply, &QNetworkReply::downloadProgress, this,
-            [this](qint64 received, qint64 total)
+    connect(reply, &QNetworkReply::downloadProgress, &loop, [this](qint64 received, qint64 total)
     {
         if (total > 0)
             this->setPercentCompleteSafe(qBound(0, static_cast<int>((received * 100) / total), 99));
@@ -73,29 +76,37 @@ void DownloadFileAction::run()
                                  .arg(total));
     });
 
-    connect(this->m_reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
-    connect(&cancelTimer, &QTimer::timeout, this, [this]()
+    connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
+    connect(&cancelTimer, &QTimer::timeout, &loop, [this, reply]()
     {
-        if (this->IsCancelled() && this->m_reply)
-            this->m_reply->abort();
+        if (this->IsCancelled())
+            reply->abort();
     });
 
     cancelTimer.start();
     loop.exec();
     cancelTimer.stop();
 
-    out.write(this->m_reply->readAll());
+    const QNetworkReply::NetworkError err = reply->error();
+    const QString errStr = reply->errorString();
+    if (err == QNetworkReply::NoError)
+        save();
+    if (writeError.isEmpty() && !out.flush())
+        writeError = out.errorString();
     out.close();
 
-    const QNetworkReply::NetworkError err = this->m_reply->error();
-    const QString errStr = this->m_reply->errorString();
-    this->m_reply->deleteLater();
-    this->m_reply = nullptr;
-
-    if (this->IsCancelled() || err == QNetworkReply::OperationCanceledError)
+    if (this->IsCancelled())
     {
         QFile::remove(this->m_destPath);
         this->setState(Cancelled);
+        return;
+    }
+
+    if (!writeError.isEmpty())
+    {
+        QFile::remove(this->m_destPath);
+        this->setError(tr("Cannot write to %1: %2").arg(this->m_destPath, writeError));
+        this->setState(Failed);
         return;
     }
 

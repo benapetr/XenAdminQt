@@ -79,6 +79,7 @@
 #include "xenlib/operations/operationmanager.h"
 #include "xenlib/operations/parallelaction.h"
 #include "xenlib/alerts/leafcoalescealert.h"
+#include "xenlib/utils/downloadfileaction.h"
 #include "xenlib/utils/filelogger.h"
 #include "xenlib/xen/hiddenobjects.h"
 #include "xenlib/xen/vmappliance.h"
@@ -87,6 +88,12 @@
 #include "xenlib/xen/actions/nrpe/nrpehostconfiguration.h"
 #include "xenlib/xen/sr.h"
 #include <QTemporaryDir>
+#include <QTcpServer>
+#include <QTcpSocket>
+#ifdef Q_OS_UNIX
+#include <csignal>
+#include <sys/resource.h>
+#endif
 #include <cmath>
 #include <QNetworkProxy>
 #include <QTemporaryFile>
@@ -4224,6 +4231,90 @@ private slots:
         for (const QJsonObject& request : api.recordedRequests())
             destroyed += request.value("method").toString() == "VDI.destroy";
         QCOMPARE(destroyed, kept ? 0 : 1);
+    }
+
+    void downloadedFileIsCompleteOrGone_data()
+    {
+        QTest::addColumn<bool>("diskFull");
+        QTest::newRow("complete") << false;
+#ifdef Q_OS_UNIX
+        QTest::newRow("disk full") << true;
+#endif
+    }
+
+    void downloadedFileIsCompleteOrGone()
+    {
+        QFETCH(bool, diskFull);
+
+        QByteArray content;
+        for (int i = 0; content.size() < 8 * 1024 * 1024; ++i)
+            content += QByteArray::number(i) + '\n';
+
+        QSemaphore ready;
+        std::atomic<int> port{0};
+        std::unique_ptr<QThread> server(QThread::create([&]()
+        {
+            QTcpServer listener;
+            if (listener.listen(QHostAddress::LocalHost, 0))
+                port = listener.serverPort();
+            ready.release();
+            if (!listener.waitForNewConnection(10000))
+                return;
+            QTcpSocket* socket = listener.nextPendingConnection();
+            socket->waitForReadyRead(5000);
+            socket->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: " +
+                          QByteArray::number(content.size()) + "\r\n\r\n");
+            for (int at = 0; at < content.size() && socket->state() == QAbstractSocket::ConnectedState; at += 65536)
+            {
+                socket->write(content.mid(at, 65536));
+                while (socket->bytesToWrite() > 0 && socket->waitForBytesWritten(5000)) {}
+            }
+            socket->disconnectFromHost();
+            if (socket->state() != QAbstractSocket::UnconnectedState)
+                socket->waitForDisconnected(5000);
+        }));
+        server->start();
+        const auto stopServer = qScopeGuard([&server]() { server->wait(); });
+        QVERIFY(ready.tryAcquire(1, 5000));
+        QVERIFY(port > 0);
+
+        QTemporaryDir directory;
+        const QString path = directory.filePath("disk.vhd");
+#ifdef Q_OS_UNIX
+        // Writing beyond this size fails, like on a full disk
+        rlimit unlimited{};
+        QCOMPARE(getrlimit(RLIMIT_FSIZE, &unlimited), 0);
+        const auto oldHandler = std::signal(SIGXFSZ, SIG_IGN);
+        const auto restore = qScopeGuard([&]()
+        {
+            setrlimit(RLIMIT_FSIZE, &unlimited);
+            std::signal(SIGXFSZ, oldHandler);
+        });
+        if (diskFull)
+        {
+            rlimit limited = unlimited;
+            limited.rlim_cur = 4 * 1024 * 1024;
+            QCOMPARE(setrlimit(RLIMIT_FSIZE, &limited), 0);
+        }
+#endif
+
+        // Like the import wizard: the action belongs to this thread, whose event loop is running
+        DownloadFileAction action(QUrl(QString("http://127.0.0.1:%1/disk.vhd").arg(port.load())), path);
+        action.RunAsync();
+        QTRY_VERIFY_WITH_TIMEOUT(action.GetState() > AsyncOperation::Running, 20000);
+        QThreadPool::globalInstance()->waitForDone(5000);
+
+        QCOMPARE(action.GetState(), diskFull ? AsyncOperation::Failed : AsyncOperation::Completed);
+        QFile file(path);
+        QCOMPARE(file.exists(), !diskFull);
+        if (diskFull)
+        {
+            QVERIFY2(action.GetErrorMessage().contains(path), qPrintable(action.GetErrorMessage()));
+        } else
+        {
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            QVERIFY(file.readAll() == content);
+        }
     }
 
     void workbookContainsTextAndNumbers()
