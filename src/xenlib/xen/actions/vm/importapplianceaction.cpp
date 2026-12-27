@@ -280,7 +280,7 @@ void ImportApplianceAction::run()
             const qint64 memMax   = (hw.memoryBytes > 0) ? hw.memoryBytes
                                                           : static_cast<qint64>(512 * 1024 * 1024);
             // Enforce minimum 64 MB; dynamic_min = 25 % of max (matches C# defaults)
-            const qint64 memMin   = qMax(static_cast<qint64>(64 * 1024 * 1024), memMax / 4);
+            const qint64 memMin   = qMin(memMax, qMax(static_cast<qint64>(64 * 1024 * 1024), memMax / 4));
 
             QVariantMap vmRecord;
             vmRecord["name_label"]             = vmName;

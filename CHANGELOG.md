@@ -220,6 +220,8 @@ are omitted.
   refuses the transfer or can't be reached for it
 - Imported OVF/OVA disks and disk images get the size of the disk instead of the size of
   the file, which made the upload fail
+- The memory of VMs in OVF packages of XenCenter and VMware is no longer read as a few
+  kilobytes, and disk sizes without a unit are bytes
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

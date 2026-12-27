@@ -35,6 +35,8 @@
 #include <QDataStream>
 #include <QCryptographicHash>
 #include <QDebug>
+#include <QRegularExpression>
+#include <cmath>
 
 // ─── TAR extraction ──────────────────────────────────────────────────────────
 
@@ -391,6 +393,37 @@ static QString rasdChildText(const QDomElement& rasdItem, const QString& localNa
     return QString();
 }
 
+// How many bytes a unit of size stands for: "byte * 2^20" (the standard, DSP0004), "MegaBytes", "MB", ...
+static qint64 bytesPerUnit(const QString& unit, qint64 defaultValue)
+{
+    const QString text = unit.trimmed().toLower();
+    if (text.isEmpty())
+        return defaultValue;
+
+    static const QRegularExpression factor(QStringLiteral("(\\d+)(?:\\s*\\^\\s*(\\d+))?"));
+    const double most = 1LL << 50;
+    double bytes = 1;
+    bool found = false;
+    QRegularExpressionMatchIterator factors = factor.globalMatch(text);
+    while (factors.hasNext())
+    {
+        const QRegularExpressionMatch match = factors.next();
+        bytes *= std::pow(match.captured(1).toDouble(), match.captured(2).isEmpty() ? 1 : match.captured(2).toInt());
+        found = true;
+    }
+    if (found)
+        return bytes >= 1 && bytes <= most ? qint64(bytes) : defaultValue;
+
+    const QStringList names{"kilo", "mega", "giga", "tera"};
+    const QStringList symbols{"kb", "mb", "gb", "tb"};
+    for (int i = 0; i < names.size(); ++i)
+    {
+        if (text.startsWith(names.at(i)) || text == symbols.at(i))
+            return 1LL << (10 * (i + 1));
+    }
+    return text.startsWith("byte") ? 1 : defaultValue;
+}
+
 OvfVirtualHardware OvfPackage::collectVirtualHardware(const QDomElement& virtualSystemElem,
                                                         const QMap<QString,qint64>& capacitiesByRef)
 {
@@ -449,15 +482,7 @@ OvfVirtualHardware OvfPackage::collectVirtualHardware(const QDomElement& virtual
                 const qint64 q = quantity.toLongLong(&ok);
                 if (ok && q > 0)
                 {
-                    // AllocationUnits examples: "MegaBytes", "byte * 2^20", "GigaBytes"
-                    if (allocUnit.contains("giga") || allocUnit.contains("2^30"))
-                        hw.memoryBytes = q * 1024LL * 1024 * 1024;
-                    else if (allocUnit.contains("kilo") || allocUnit.contains("2^10"))
-                        hw.memoryBytes = q * 1024LL;
-                    else if (allocUnit.contains("byte") && !allocUnit.contains("mega") && !allocUnit.contains("kilo"))
-                        hw.memoryBytes = q;
-                    else
-                        hw.memoryBytes = q * 1024LL * 1024; // default: MB
+                    hw.memoryBytes = q * bytesPerUnit(allocUnit, 1024LL * 1024); // C#: MB is the default
                 }
             }
             else if (resourceType == RasdType::Ethernet)
@@ -782,7 +807,7 @@ void OvfPackage::parseFromOvfXml(const QString& xml){
     collectVirtualSystemNames(root, this->virtualSystemNames_);
 
     // ── DiskSection capacities (used by RASD parsing) ─────────────────────────
-    // DiskSection/Disk elements carry ovf:capacity attribute (in MB by default,
+    // DiskSection/Disk elements carry ovf:capacity attribute (in bytes by default,
     // or in units specified by ovf:capacityAllocationUnits).
     QMap<QString, qint64> diskCapacities; // diskId → bytes
     QMap<QString, QString> diskHrefById;  // diskId → file href
@@ -817,16 +842,7 @@ void OvfPackage::parseFromOvfXml(const QString& xml){
             const qint64 cap = capStr.toLongLong(&ok);
             if (!ok || diskId.isEmpty()) continue;
 
-            qint64 bytes = cap;
-            if (capUnits.contains("giga") || capUnits.contains("2^30"))
-                bytes = cap * 1024LL * 1024 * 1024;
-            else if (capUnits.contains("mega") || capUnits.contains("2^20") || capUnits.isEmpty())
-                bytes = cap * 1024LL * 1024;
-            else if (capUnits.contains("kilo") || capUnits.contains("2^10"))
-                bytes = cap * 1024LL;
-            // else assume bytes
-
-            diskCapacities.insert(diskId, bytes);
+            diskCapacities.insert(diskId, cap * bytesPerUnit(capUnits, 1));
         }
     }
 

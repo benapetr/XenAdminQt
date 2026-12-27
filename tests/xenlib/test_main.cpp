@@ -4382,6 +4382,47 @@ private slots:
         QCOMPARE(VhdFile::VirtualSize(dir.filePath("disk.vhd")), qint64(6 * 1024 * 1024));
     }
 
+    void ovfSizesHaveUnits_data()
+    {
+        QTest::addColumn<QString>("unit");
+        QTest::addColumn<double>("memoryBytes"); // of 4096
+        QTest::addColumn<double>("diskBytes"); // of 4096
+        const double kb = 4096.0 * 1024, mb = kb * 1024, gb = mb * 1024;
+        QTest::newRow("none") << QString() << mb << 4096.0;
+        QTest::newRow("unknown") << QString("pages") << mb << 4096.0;
+        QTest::newRow("bytes") << QString("bytes") << 4096.0 << 4096.0;
+        QTest::newRow("byte") << QString("byte") << 4096.0 << 4096.0;
+        QTest::newRow("2^10") << QString("byte * 2^10") << kb << kb;
+        QTest::newRow("2^20") << QString("byte * 2^20") << mb << mb; // XenCenter and VMware
+        QTest::newRow("no spaces") << QString("byte*2^30") << gb << gb;
+        QTest::newRow("product") << QString("byte * 1024 * 1024") << mb << mb;
+        QTest::newRow("names") << QString("MegaBytes") << mb << mb;
+        QTest::newRow("symbols") << QString("GB") << gb << gb;
+        QTest::newRow("absurd") << QString("byte * 2^2000") << mb << 4096.0;
+    }
+
+    void ovfSizesHaveUnits()
+    {
+        QFETCH(QString, unit);
+        QFETCH(double, memoryBytes);
+        QFETCH(double, diskBytes);
+        const QString xml = QString("<Envelope xmlns=\"http://schemas.dmtf.org/ovf/envelope/1\" xmlns:ovf=\"http://schemas.dmtf.org/ovf/envelope/1\" "
+            "xmlns:rasd=\"http://schemas.dmtf.org/wbem/wscim/1/cim-schema/2/CIM_ResourceAllocationSettingData\">"
+            "<References><File ovf:id=\"f\" ovf:href=\"disk.vhd\"/></References>"
+            "<DiskSection><Disk ovf:diskId=\"d\" ovf:fileRef=\"f\" ovf:capacity=\"4096\"%1/></DiskSection>"
+            "<VirtualSystem ovf:id=\"web\"><VirtualHardwareSection>"
+            "<Item>%2<rasd:ResourceType>4</rasd:ResourceType><rasd:VirtualQuantity>4096</rasd:VirtualQuantity></Item>"
+            "<Item><rasd:HostResource>ovf:/disk/d</rasd:HostResource><rasd:ResourceType>17</rasd:ResourceType></Item>"
+            "</VirtualHardwareSection></VirtualSystem></Envelope>")
+            .arg(unit.isEmpty() ? QString() : QString(" ovf:capacityAllocationUnits=\"%1\"").arg(unit),
+                 unit.isEmpty() ? QString() : QString("<rasd:AllocationUnits>%1</rasd:AllocationUnits>").arg(unit));
+        const OvfPackage package = OvfPackage::FromXml(xml);
+        QVERIFY2(package.IsValid(), qPrintable(package.ParseError()));
+        const OvfVirtualHardware hardware = package.VirtualHardwareBySystem().value("web");
+        QCOMPARE(double(hardware.memoryBytes), memoryBytes);
+        QCOMPARE(double(hardware.diskSizesByHref.value("d")), diskBytes);
+    }
+
     void applianceExportNeedsTheWholeDisk_data()
     {
         QTest::addColumn<bool>("whole");
