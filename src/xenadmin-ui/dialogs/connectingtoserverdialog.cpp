@@ -60,8 +60,10 @@ bool ConnectingToServerDialog::BeginConnect(QWidget* owner, bool initiateCoordin
     this->m_ownerForm = owner;
 
     this->RegisterEventHandlers();
-    this->m_connection->BeginConnect(initiateCoordinatorSearch, [this](const QString& oldPassword, QString* newPassword) {
-        return this->HideAndPromptForNewPassword(oldPassword, newPassword);
+    // Called on the connect thread, which may outlive this dialog
+    QPointer<ConnectingToServerDialog> self(this);
+    this->m_connection->BeginConnect(initiateCoordinatorSearch, [self](const QString& oldPassword, QString* newPassword) {
+        return self && self->HideAndPromptForNewPassword(oldPassword, newPassword);
     });
 
     if (this->m_connection->InProgress())

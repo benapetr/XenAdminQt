@@ -191,7 +191,7 @@ void RemoveHostFromPoolCommand::Run()
             if (newConnection)
             {
                 Xen::ConnectionsManager::instance()->RemoveConnection(newConnection);
-                newConnection->deleteLater();
+                newConnection->DeleteLaterWhenIdle();
             }
         };
         connect(action, &AsyncOperation::failed, this, dropNewConnection);

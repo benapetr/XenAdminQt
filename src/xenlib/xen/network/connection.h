@@ -67,11 +67,13 @@ class XENLIB_EXPORT XenConnection : public QObject
     public:
         explicit XenConnection(QObject* parent = nullptr);
         ~XenConnection();
+        //! deleteLater(), once a connection attempt that was ended has really stopped using this object. Doesn't block.
+        void DeleteLaterWhenIdle();
 
         // Connection management
         bool ConnectToHost(const QString& hostname, int port, const QString& username, const QString& password); // OBSOLETE: legacy direct connection flow (use BeginConnect)
         //! After ConnectToHost: waits, with an event loop, until the transport is open or has failed. Returns true if it is open.
-        bool WaitForTransport();
+        bool WaitForTransport(const std::function<bool()>& cancelled = {});
         void DisconnectTransport();
         bool IsConnected() const;
         bool IsTransportConnected() const;
@@ -107,7 +109,8 @@ class XENLIB_EXPORT XenConnection : public QObject
                                   bool isElevated,
                                   const PasswordPrompt& promptForNewPassword = PasswordPrompt(),
                                   QString* outError = nullptr,
-                                  QString* redirectHostname = nullptr);
+                                  QString* redirectHostname = nullptr,
+                                  const std::function<bool()>& cancelled = {});
 
         void BeginConnect(bool initiateCoordinatorSearch, const PasswordPrompt& promptForNewPassword = PasswordPrompt());
         void EndConnect(bool clearCache = true, bool exiting = false);

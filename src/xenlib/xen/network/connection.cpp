@@ -165,6 +165,11 @@ XenConnection::~XenConnection()
     if (this->d->connectTask)
         this->EndConnect(false, true);
 
+    // The connect thread uses this object until it notices that its task was ended.
+    // DeleteLaterWhenIdle() is there to avoid this wait.
+    if (this->d->connectThread)
+        Xen::ConnectionWorker::WaitForFinished(this->d->connectThread);
+
     this->DisconnectTransport();
     delete this->d->cache;
     delete this->d;
@@ -205,7 +210,15 @@ bool XenConnection::ConnectToHost(const QString& host, int port, const QString& 
     return true;
 }
 
-bool XenConnection::WaitForTransport()
+void XenConnection::DeleteLaterWhenIdle()
+{
+    if (this->d->connectThread && this->d->connectThread->isRunning())
+        connect(this->d->connectThread, &QThread::finished, this, &QObject::deleteLater);
+    else
+        this->deleteLater();
+}
+
+bool XenConnection::WaitForTransport(const std::function<bool()>& cancelled)
 {
     if (this->d->connected)
         return true;
@@ -213,9 +226,9 @@ bool XenConnection::WaitForTransport()
     // The worker has the time limit, and it doesn't count the time the user needs to look at a certificate
     QEventLoop loop;
     QTimer timer;
-    connect(&timer, &QTimer::timeout, &loop, [this, &loop]()
+    connect(&timer, &QTimer::timeout, &loop, [this, &loop, &cancelled]()
     {
-        if (!this->d->worker || this->d->worker->isFinished())
+        if (!this->d->worker || this->d->worker->isFinished() || (cancelled && cancelled()))
             loop.quit();
     });
     connect(this, &XenConnection::Connected, &loop, &QEventLoop::quit);
@@ -326,7 +339,8 @@ Session* XenConnection::GetNewSession(const QString& hostname,
                                          bool isElevated,
                                          const PasswordPrompt& promptForNewPassword,
                                          QString* outError,
-                                         QString* redirectHostname)
+                                         QString* redirectHostname,
+                                         const std::function<bool()>& cancelled)
 {
     static const int kMaxAttempts = 3;
     static const int kDelayMs = 250;
@@ -334,7 +348,7 @@ Session* XenConnection::GetNewSession(const QString& hostname,
     QString currentUsername = username;
     QString currentPassword = password;
 
-    for (int attempt = 0; attempt < kMaxAttempts; ++attempt)
+    for (int attempt = 0; attempt < kMaxAttempts && !(cancelled && cancelled()); ++attempt)
     {
         // Each attempt reports its own failure; a transport failure mustn't leave the previous
         // attempt's xapi error behind for XenConnectionUI to show
@@ -353,7 +367,7 @@ Session* XenConnection::GetNewSession(const QString& hostname,
             continue;
         }
 
-        if (!newConn->WaitForTransport())
+        if (!newConn->WaitForTransport(cancelled))
         {
             if (outError)
                 *outError = "Failed to establish transport connection";
@@ -392,7 +406,7 @@ Session* XenConnection::GetNewSession(const QString& hostname,
         }
 
         const QString lastError = session->GetLastError();
-        if (!isElevated && promptForNewPassword)
+        if (!isElevated && promptForNewPassword && !(cancelled && cancelled())) // The dialog that asks may be gone
         {
             QString newPassword;
             if (promptForNewPassword(currentPassword, &newPassword))
@@ -1140,7 +1154,8 @@ bool XenConnection::connectWorkerThread(const QSharedPointer<ConnectTask>& task,
                                            false,
                                            prompt,
                                            &error,
-                                           &redirectHost);
+                                           &redirectHost,
+                                           [task]() { return task->Cancelled.load(); });
 
     if (task->Cancelled)
     {

@@ -223,7 +223,7 @@ void RemoveHostCommand::ForgetConnection(XenConnection* connection)
     }
 
     connectionManager->RemoveConnection(connection);
-    connection->deleteLater();
+    connection->DeleteLaterWhenIdle();
 
     SettingsManager::instance().Sync();
     MainWindow::instance()->SaveServerList();

@@ -4354,6 +4354,62 @@ private slots:
         QCOMPARE(questions.load(), 3);
     }
 
+    void removedConnectionOutlivesItsConnectThread_data()
+    {
+        QTest::addColumn<bool>("destroyAtOnce");
+        QTest::newRow("removed from the list") << false;
+        QTest::newRow("destroyed") << true;
+    }
+
+    void removedConnectionOutlivesItsConnectThread()
+    {
+        QFETCH(bool, destroyAtOnce);
+        std::atomic<bool> loggingIn{false};
+        std::atomic<int> logouts{0};
+        TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"), QFINDTESTDATA("transport-testdata/server-key.pem"), {});
+        server.setHandler([&](const QString& method, const QJsonArray&, QJsonValue& answer)
+        {
+            answer = QJsonValue(QJsonValue::Null);
+            if (method == "session.login_with_password")
+            {
+                loggingIn = true;
+                QThread::msleep(1500);
+                answer = "OpaqueRef:session";
+            } else if (method == "session.logout")
+                ++logouts;
+            return true;
+        });
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+
+        QPointer<XenConnection> connection(new XenConnection);
+        connection->SetHostname("127.0.0.1");
+        connection->SetPort(port);
+        connection->SetUsername("root");
+        connection->SetPassword("test");
+        QSignalSpy results(connection.data(), &XenConnection::ConnectionResult);
+        connection->BeginConnect(false);
+        QTRY_VERIFY_WITH_TIMEOUT(loggingIn, 10000);
+
+        // The user cancels and removes the server while it still thinks about the login
+        QElapsedTimer blocked;
+        blocked.start();
+        connection->EndConnect();
+        if (destroyAtOnce)
+        {
+            delete connection.data();
+        } else
+        {
+            connection->DeleteLaterWhenIdle();
+            QVERIFY(blocked.elapsed() < 500);
+            QTest::qWait(200);
+            QVERIFY(connection);
+            QTRY_VERIFY_WITH_TIMEOUT(!connection, 10000);
+        }
+        QCOMPARE(results.count(), 0);
+        QCOMPARE(logouts.load(), 1); // Nobody else would end this session
+    }
+
     void failedConnectionCanBeTriedAgain_data()
     {
         QTest::addColumn<bool>("breakSync");

@@ -192,6 +192,8 @@ are omitted.
 - Taking time over a certificate question no longer fails the connection or blocks all
   later certificate questions, and the connection timeout option now also works above 10
   seconds
+- Removing a server right after cancelling its connection attempt can no longer crash the
+  application
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 
