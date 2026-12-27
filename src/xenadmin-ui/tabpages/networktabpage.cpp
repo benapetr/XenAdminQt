@@ -451,6 +451,7 @@ void NetworkTabPage::populateNetworksForHost()
     TableClipboardUtils::RestoreSortState(this->ui->networksTable, sortState, 1, Qt::AscendingOrder);
 
     //qDebug() << "NetworkTabPage::populateNetworksForHost - Added" << this->ui->networksTable->rowCount() << "rows";
+    this->updateButtonStates();
 }
 
 bool NetworkTabPage::shouldShowNetwork(QSharedPointer<Network> network)
@@ -970,23 +971,16 @@ void NetworkTabPage::showNetworksContextMenu(const QPoint& pos)
         QAction* addAction = contextMenu.addAction(tr("Add Network..."));
         connect(addAction, &QAction::triggered, this, &NetworkTabPage::onAddNetwork);
 
-        QString selectedNetworkRef = this->getSelectedNetworkRef();
-        if (!selectedNetworkRef.isEmpty() && this->m_connection && this->m_connection->GetCache())
+        const QSharedPointer<Network> network = this->getSelectedNetwork();
+        if (this->canEditNetwork(network))
         {
-            QSharedPointer<Network> network = this->m_connection->GetCache()->ResolveObject<Network>(selectedNetworkRef);
-            if (!network || !network->IsValid())
-                return;
-
-            bool isGuestInstaller = network->IsGuestInstallerNetwork();
-
-            if (!isGuestInstaller)
-            {
-                QAction* propertiesAction = contextMenu.addAction(tr("Properties..."));
-                connect(propertiesAction, &QAction::triggered, this, &NetworkTabPage::onEditNetwork);
-
-                QAction* removeAction = contextMenu.addAction(tr("Remove Network"));
-                connect(removeAction, &QAction::triggered, this, &NetworkTabPage::onRemoveNetwork);
-            }
+            QAction* propertiesAction = contextMenu.addAction(tr("Properties..."));
+            connect(propertiesAction, &QAction::triggered, this, &NetworkTabPage::onEditNetwork);
+        }
+        if (this->canRemoveNetwork(network))
+        {
+            QAction* removeAction = contextMenu.addAction(tr("Remove Network"));
+            connect(removeAction, &QAction::triggered, this, &NetworkTabPage::onRemoveNetwork);
         }
     }
 
@@ -1381,12 +1375,8 @@ void NetworkTabPage::onRemoveNetwork()
     } else
     {
         // C#: Use NetworkAction for hosts/pools, and DestroyBondCommand for bond networks
-        QString selectedNetworkRef = this->getSelectedNetworkRef();
-        if (selectedNetworkRef.isEmpty() || !this->m_connection || !this->m_connection->GetCache())
-            return;
-
-        QSharedPointer<Network> network = this->m_connection->GetCache()->ResolveObject<Network>(selectedNetworkRef);
-        if (!network || !network->IsValid())
+        const QSharedPointer<Network> network = this->getSelectedNetwork();
+        if (!this->canRemoveNetwork(network))
             return;
 
         if (network->IsBond())
@@ -1404,7 +1394,8 @@ void NetworkTabPage::onRemoveNetwork()
                 .arg(network->GetName()),
             QMessageBox::Yes | QMessageBox::No);
 
-        if (reply == QMessageBox::Yes)
+        // The network can have got a NIC in the meantime, which removing it would make the servers forget
+        if (reply == QMessageBox::Yes && this->canRemoveNetwork(network))
         {
             NetworkAction* action = new NetworkAction(network, false, this);
             connect(action, &NetworkAction::completed, this, [this, action]() {
@@ -1639,15 +1630,34 @@ void NetworkTabPage::updateButtonStates()
         this->ui->activateButton->setVisible(false);
         this->ui->separator->setVisible(false);
 
-        QString networkRef = getSelectedNetworkRef();
-        bool hasSelection = !networkRef.isEmpty();
-        bool locked = this->m_objectData.value("Locked", false).toBool();
-
-        this->ui->addButton->setEnabled(!locked);
-        this->ui->removeButton->setEnabled(hasSelection && !locked);
-        this->canEnterPropertiesWindow = hasSelection && !locked;
-        this->ui->propertiesButton->setEnabled(hasSelection && !locked);
+        const QSharedPointer<Network> network = this->getSelectedNetwork();
+        this->ui->addButton->setEnabled(!this->m_object->IsLocked());
+        this->ui->removeButton->setEnabled(this->canRemoveNetwork(network));
+        this->ui->removeButton->setToolTip(network && network->HasPhysicalNonBondNIC()
+                                               ? tr("This network cannot be removed because it is a physical device") : QString());
+        this->canEnterPropertiesWindow = this->canEditNetwork(network);
+        this->ui->propertiesButton->setEnabled(this->canEnterPropertiesWindow);
     }
+}
+
+QSharedPointer<Network> NetworkTabPage::getSelectedNetwork() const
+{
+    const QString networkRef = this->getSelectedNetworkRef();
+    if (networkRef.isEmpty() || !this->m_connection || !this->m_connection->GetCache())
+        return QSharedPointer<Network>();
+    return this->m_connection->GetCache()->ResolveObject<Network>(networkRef);
+}
+
+bool NetworkTabPage::canEditNetwork(const QSharedPointer<Network>& network) const
+{
+    return this->m_object && !this->m_object->IsLocked() && network && network->IsValid() && !network->IsLocked()
+        && !network->IsMember() && !network->IsCreateInProgress() && !network->IsGuestInstallerNetwork();
+}
+
+bool NetworkTabPage::canRemoveNetwork(const QSharedPointer<Network>& network) const
+{
+    // Removing the network of a physical NIC would make every server forget that NIC
+    return this->canEditNetwork(network) && !network->HasPhysicalNonBondNIC();
 }
 
 // ===== PIF/Network Helper Methods (matching C# XenAPI extension methods) =====

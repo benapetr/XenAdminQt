@@ -70,6 +70,13 @@ class XENLIB_EXPORT Network : public XenObject
         bool IsMember() const;
         bool IsGuestInstallerNetwork() const;
 
+        //! The other_config key that marks a network whose bond is still being created
+        static constexpr const char* CREATE_IN_PROGRESS = "XenCenterCreateInProgress";
+        bool IsCreateInProgress() const;
+
+        //! Whether the network belongs to a physical NIC (not a bond, VLAN or tunnel) on any server
+        bool HasPhysicalNonBondNIC() const;
+
         /**
          * @brief Whether this network is backed by SR-IOV (SR-IOV logical network).
          *

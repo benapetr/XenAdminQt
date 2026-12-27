@@ -93,6 +93,28 @@ bool Network::IsGuestInstallerNetwork() const
     return guestInstaller == "true" || guestInstaller == "1";
 }
 
+bool Network::IsCreateInProgress() const
+{
+    return this->GetOtherConfig().value(CREATE_IN_PROGRESS).toString().compare("true", Qt::CaseInsensitive) == 0;
+}
+
+bool Network::HasPhysicalNonBondNIC() const
+{
+    XenCache* cache = this->GetCache();
+    if (!cache)
+        return false;
+
+    const QStringList pifRefs = this->GetPIFRefs();
+    for (const QString& pifRef : pifRefs)
+    {
+        QSharedPointer<PIF> pif = cache->ResolveObject<PIF>(pifRef);
+        if (pif && pif->IsValid() && pif->IsPhysical() && !pif->IsBondNIC())
+            return true;
+    }
+
+    return false;
+}
+
 bool Network::IsSriov() const
 {
     XenCache* cache = this->GetCache();

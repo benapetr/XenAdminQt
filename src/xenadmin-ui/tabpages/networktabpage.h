@@ -114,6 +114,9 @@ class NetworkTabPage : public BaseTabPage
 
         // Button enablement (matches C# UpdateEnablement)
         void updateButtonStates();
+        QSharedPointer<Network> getSelectedNetwork() const;
+        bool canEditNetwork(const QSharedPointer<Network>& network) const;
+        bool canRemoveNetwork(const QSharedPointer<Network>& network) const;
 
         bool canEnterPropertiesWindow = false;
 

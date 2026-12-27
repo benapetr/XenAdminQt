@@ -122,7 +122,7 @@ void CreateBondAction::run()
 
         QVariantMap otherConfig;
         otherConfig["automatic"] = this->m_autoplug ? "true" : "false";
-        otherConfig[QString::fromUtf8("create_in_progress")] = "true";
+        otherConfig[Network::CREATE_IN_PROGRESS] = "true";
         networkRecord["other_config"] = otherConfig;
 
         this->SetDescription(QString("Creating network '%1'").arg(this->m_networkName));
@@ -137,8 +137,8 @@ void CreateBondAction::run()
         network->Lock();
         this->m_lockedNetworkRef = this->m_networkRef;
 
-        // Remove create_in_progress flag
-        XenAPI::Network::remove_from_other_config(this->GetSession(), this->m_networkRef, "create_in_progress");
+        // Remove the flag set above
+        XenAPI::Network::remove_from_other_config(this->GetSession(), this->m_networkRef, Network::CREATE_IN_PROGRESS);
 
         try
         {

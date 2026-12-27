@@ -2531,6 +2531,30 @@ private slots:
         QVERIFY(refused.HasError());
     }
 
+    // Removing the network of a physical NIC would make the servers forget the NIC
+    void networkOfPhysicalNicIsRecognised()
+    {
+        XenConnection connection;
+        XenCache* cache = connection.GetCache();
+        const auto network = [cache](const QString& ref, const QVariantMap& pif)
+        {
+            QVariantMap record{{"VLAN", -1}};
+            for (auto it = pif.constBegin(); it != pif.constEnd(); ++it)
+                record.insert(it.key(), it.value());
+            cache->Update(XenObjectType::PIF, "pif-" + ref, record);
+            cache->Update(XenObjectType::Network, ref, QVariantMap{{"name_label", ref}, {"PIFs", QStringList{"pif-" + ref}}});
+            return cache->ResolveObject<Network>(ref);
+        };
+        QVERIFY(network("nic", {})->HasPhysicalNonBondNIC());
+        QVERIFY(network("member", {{"bond_slave_of", "bond"}})->HasPhysicalNonBondNIC());
+        QVERIFY(!network("bond", {{"bond_master_of", QStringList{"bond"}}})->HasPhysicalNonBondNIC());
+        QVERIFY(!network("vlan", {{"VLAN", 5}})->HasPhysicalNonBondNIC());
+        QVERIFY(!network("tunnel", {{"tunnel_access_PIF_of", QStringList{"tunnel"}}})->HasPhysicalNonBondNIC());
+        QVERIFY(!network("sriov", {{"sriov_logical_PIF_of", QStringList{"sriov"}}})->HasPhysicalNonBondNIC());
+        cache->Update(XenObjectType::Network, "internal", QVariantMap{{"name_label", "internal"}});
+        QVERIFY(!cache->ResolveObject<Network>("internal")->HasPhysicalNonBondNIC());
+    }
+
     void newVmOwnsOnlyTheDisksMadeForIt_data()
     {
         QTest::addColumn<bool>("fails");
