@@ -146,7 +146,7 @@ void AttachVirtualDiskCommand::performAttachment(AttachVirtualDiskDialog* dialog
             break;
         }
     }
-    vbdRecord["owner"] = isOwner;
+    vbdRecord["other_config"] = isOwner ? QVariantMap{{"owner", "true"}} : QVariantMap();
     qDebug() << "[AttachVirtualDiskCommand] VBD owner flag:" << isOwner;
 
     // Create and execute the action (matches C# AttachDiskDialog.cs lines 218-221)

@@ -28,6 +28,7 @@
 #include "xenlib/xen/actions/host/reboothostaction.h"
 #include "xenlib/xen/actions/host/shutdownhostaction.h"
 #include "xenlib/xen/session.h"
+#include "xenlib/xen/actions/vm/createvmaction.h"
 #include "xenlib/xen/actions/vm/vmstartabstractaction.h"
 #include "xenlib/xen/network/connection.h"
 #include "xenlib/xen/network/connectionsmanager.h"
@@ -2431,6 +2432,7 @@ private slots:
                 const QJsonObject record = request.value("params").toArray().at(1).toObject();
                 QCOMPARE(record.value("userdevice").toString(), devices == TransportTestServer::BootDevice ? QString("0") : QString("1"));
                 QCOMPARE(record.value("bootable").toBool(), devices == TransportTestServer::BootDevice && (!create || !existingBootable));
+                QCOMPARE(record.value("other_config").toObject().contains("owner"), create);
             }
         }
         QCOMPARE(methods.count("VM.get_allowed_VBD_devices"), 1);
@@ -2440,6 +2442,97 @@ private slots:
         if (create && !full)
             QVERIFY(methods.indexOf("VM.get_allowed_VBD_devices") < methods.indexOf("VDI.create"));
         connection.SetSession(nullptr);
+    }
+
+    void newVmOwnsOnlyTheDisksMadeForIt_data()
+    {
+        QTest::addColumn<bool>("fails");
+        QTest::newRow("created") << false;
+        QTest::newRow("failed") << true;
+    }
+
+    void newVmOwnsOnlyTheDisksMadeForIt()
+    {
+        if (!QSslSocket::supportsSsl())
+            QSKIP("TLS backend unavailable");
+        QFETCH(bool, fails);
+        TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"),
+                                   QFINDTESTDATA("transport-testdata/server-key.pem"), {TransportTestServer::Login});
+        server.setKeepAlive();
+        QMutex mutex;
+        QJsonObject vbds;
+        server.setHandler([&](const QString& method, const QJsonArray& params, QJsonValue& answer)
+        {
+            const QMutexLocker locker(&mutex);
+            const QString ref = params.at(1).toString();
+            if (method == "Async.VM.clone")
+                answer = "task:OpaqueRef:new";
+            else if (method == "Async.VDI.create")
+                answer = "task:OpaqueRef:created-vdi";
+            else if (method == "Async.VBD.create")
+            {
+                const QString vbd = QString("OpaqueRef:vbd%1").arg(vbds.size());
+                vbds.insert(vbd, params.at(1));
+                answer = "task:" + vbd;
+            } else if (method.startsWith("Async."))
+                answer = "task:";
+            else if (method == "task.get_record")
+                answer = QJsonObject{{"status", "success"}, {"progress", 1.0}, {"result", ref.mid(5)}};
+            else if (method == "VM.get_record")
+                answer = QJsonObject{{"VBDs", ref == "OpaqueRef:new" ? QJsonArray::fromStringList(vbds.keys()) : QJsonArray()}, {"HVM_boot_policy", "BIOS order"}};
+            else if (method == "VBD.get_record")
+                answer = vbds.value(ref);
+            else if (method == "VDI.get_record")
+                answer = QJsonObject{{"SR", "OpaqueRef:sr"}};
+            else if (method == "VM.get_allowed_VBD_devices")
+                answer = QJsonArray{"0", "1", "2"};
+            else if (method == "VM.set_suspend_SR" && fails)
+                answer = QJsonObject{{"api_error", QJsonArray{"SR_NOT_ATTACHED"}}};
+            else if (method != "session.login_with_password")
+                answer = "";
+            else
+                return false;
+            return true;
+        });
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected() && connection.IsConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+        const auto noSession = qScopeGuard([&connection]() { connection.SetSession(nullptr); });
+        connection.GetCache()->Update(XenObjectType::VM, "OpaqueRef:template", QVariantMap{{"name_label", "template"}, {"is_a_template", true}});
+        connection.GetCache()->Update(XenObjectType::VM, "OpaqueRef:new", QVariantMap{{"name_label", "new"}});
+
+        CreateVMAction::DiskConfig created;
+        created.srRef = "OpaqueRef:sr";
+        created.device = "0";
+        created.sizeBytes = 1024;
+        CreateVMAction::DiskConfig ofTemplate;
+        ofTemplate.srRef = "OpaqueRef:sr";
+        ofTemplate.device = "1";
+        ofTemplate.vdiRef = "OpaqueRef:template-vdi";
+        CreateVMAction action(&connection, "OpaqueRef:template", "new", "", CreateVMAction::InstallMethod::None, "", "", "",
+                              CreateVMAction::BootMode::Auto, "", 1, 1, 0, 0, 0, 0, {created, ofTemplate}, {}, false, false, {}, false);
+        action.RunSync(&session);
+        QCOMPARE(action.HasError(), fails);
+
+        QStringList owned, notOwned, destroyed;
+        for (const QJsonObject& request : server.recordedRequests())
+        {
+            const QJsonArray params = request.value("params").toArray();
+            const QJsonObject record = params.at(1).toObject();
+            if (request.value("method").toString() == "Async.VBD.create")
+                (record.value("other_config").toObject().contains("owner") ? owned : notOwned) << record.value("VDI").toString();
+            else if (request.value("method").toString() == "VDI.destroy")
+                destroyed << params.at(1).toString();
+        }
+        QCOMPARE(owned, QStringList("OpaqueRef:created-vdi"));
+        QCOMPARE(notOwned, QStringList("OpaqueRef:template-vdi"));
+        QCOMPARE(destroyed, fails ? QStringList("OpaqueRef:created-vdi") : QStringList());
     }
 
     void protectedVmStart_data()

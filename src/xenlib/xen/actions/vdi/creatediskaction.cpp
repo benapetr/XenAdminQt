@@ -158,6 +158,11 @@ void CreateDiskAction::run()
         vbdRecord["userdevice"] = userdevice;
         vbdRecord["bootable"] = shouldBeBootable;
 
+        // The disk is made for this VM, and is moved and deleted with it (C# NewDiskDialog.NewDevice)
+        QVariantMap otherConfig = vbdRecord.value("other_config").toMap();
+        otherConfig["owner"] = "true";
+        vbdRecord["other_config"] = otherConfig;
+
         // Set defaults if not specified
         if (!vbdRecord.contains("mode"))
         {

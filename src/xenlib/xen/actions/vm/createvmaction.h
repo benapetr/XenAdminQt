@@ -121,7 +121,7 @@ class CreateVMAction : public AsyncOperation
         QString createDisk(XenAPI::Session* session, const QString& vmRef, const DiskConfig& disk, double progress, double step);
         void addVmHint(XenAPI::Session* session, const QString& vmRef, const QString& vdiRef);
         QString createVdi(XenAPI::Session* session, const DiskConfig& disk, double progress1, double progress2);
-        void createVbd(XenAPI::Session* session, const QString& vmRef, const DiskConfig& disk, const QString& vdiRef, double progress1, double progress2, bool bootable);
+        void createVbd(XenAPI::Session* session, const QString& vmRef, const DiskConfig& disk, const QString& vdiRef, double progress1, double progress2, bool bootable, bool isOwner);
         void assignVgpu(XenAPI::Session* session, const QString& vmRef);
         bool isDeviceAtPositionZero(const DiskConfig& disk) const;
         bool srIsHbaLunPerVdi(XenAPI::Session* session, const QString& srRef);

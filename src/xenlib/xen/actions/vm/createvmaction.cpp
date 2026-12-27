@@ -620,7 +620,7 @@ QString CreateVMAction::moveDisk(XenAPI::Session* session, const QString& vmRef,
     QString destroyVdiTask = XenAPI::VDI::async_destroy(session, oldVdiRef);
     this->pollToCompletion(destroyVdiTask, progress + 0.5 * step, progress + 0.75 * step);
 
-    createVbd(session, vmRef, disk, newVdiRef, progress + 0.75 * step, progress + step, isDeviceAtPositionZero(disk));
+    createVbd(session, vmRef, disk, newVdiRef, progress + 0.75 * step, progress + step, isDeviceAtPositionZero(disk), true);
     return newVdiRef;
 }
 
@@ -636,7 +636,9 @@ QString CreateVMAction::createDisk(XenAPI::Session* session, const QString& vmRe
     }
 
     addVmHint(session, vmRef, vdiRef);
-    createVbd(session, vmRef, disk, vdiRef, progress + 0.75 * step, progress + step, bootable);
+    // C# marks a disk that already existed too. But that is a disk of the template: neither the clean-up after an error
+    // nor deleting the VM later may destroy it.
+    createVbd(session, vmRef, disk, vdiRef, progress + 0.75 * step, progress + step, bootable, disk.vdiRef.isEmpty());
     return vdiRef;
 }
 
@@ -686,7 +688,7 @@ QString CreateVMAction::createVdi(XenAPI::Session* session, const DiskConfig& di
     return vdiRef;
 }
 
-void CreateVMAction::createVbd(XenAPI::Session* session, const QString& vmRef, const DiskConfig& disk, const QString& vdiRef, double progress1, double progress2, bool bootable)
+void CreateVMAction::createVbd(XenAPI::Session* session, const QString& vmRef, const DiskConfig& disk, const QString& vdiRef, double progress1, double progress2, bool bootable, bool isOwner)
 {
     QVariantList devices = XenAPI::VM::get_allowed_VBD_devices(session, vmRef).toList();
     if (devices.isEmpty())
@@ -706,7 +708,7 @@ void CreateVMAction::createVbd(XenAPI::Session* session, const QString& vmRef, c
     vbdRecord["type"] = "Disk";
     vbdRecord["userdevice"] = userdevice;
     vbdRecord["device"] = "";
-    vbdRecord["other_config"] = QVariantMap();
+    vbdRecord["other_config"] = isOwner ? QVariantMap{{"owner", "true"}} : QVariantMap();
     vbdRecord["qos_algorithm_type"] = "";
     vbdRecord["qos_algorithm_params"] = QVariantMap();
 
