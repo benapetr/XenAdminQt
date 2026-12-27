@@ -26,6 +26,7 @@
  */
 
 #include "ovfwriter.h"
+#include "tarheader.h"
 
 #include <QXmlStreamWriter>
 #include <QFile>
@@ -394,53 +395,6 @@ bool OvfWriter::createManifest(const OvfEnvelopeData& envelope,
 
 // ── OVA (POSIX TAR) packaging ────────────────────────────────────────────────
 
-// Writes a 512-byte POSIX ustar header into buf for the given filename and size.
-// Returns the octal checksum value (already embedded in buf).
-static void fillTarHeader(char buf[512], const QString& name, qint64 fileSize)
-{
-    std::memset(buf, 0, 512);
-
-    // name field: 100 bytes
-    QByteArray nameBytes = name.toLocal8Bit();
-    if (nameBytes.size() > 99)
-        nameBytes = nameBytes.left(99);
-    std::memcpy(buf, nameBytes.constData(), nameBytes.size());
-
-    // mode: 0000644
-    std::memcpy(buf + 100, "0000644\0", 8);
-
-    // uid/gid
-    std::memcpy(buf + 108, "0000000\0", 8);
-    std::memcpy(buf + 116, "0000000\0", 8);
-
-    // size: octal, 11 digits + space
-    QByteArray sizeStr = QByteArray::number(fileSize, 8).rightJustified(11, '0');
-    std::memcpy(buf + 124, sizeStr.constData(), 11);
-    buf[135] = ' ';
-
-    // mtime: 0
-    std::memcpy(buf + 136, "00000000000\0", 12);
-
-    // checksum placeholder: all spaces
-    std::memset(buf + 148, ' ', 8);
-
-    // type flag: '0' = regular file
-    buf[156] = '0';
-
-    // ustar magic + version
-    std::memcpy(buf + 257, "ustar  \0", 8);
-
-    // Calculate checksum over the 512-byte header with spaces in checksum field
-    unsigned int checksum = 0;
-    for (int i = 0; i < 512; ++i)
-        checksum += static_cast<unsigned char>(buf[i]);
-
-    QByteArray csStr = QByteArray::number(checksum, 8).rightJustified(6, '0');
-    std::memcpy(buf + 148, csStr.constData(), 6);
-    buf[154] = '\0';
-    buf[155] = ' ';
-}
-
 bool OvfWriter::writeTarEntry(QFile& tarFile,
                               const QString& memberPath,
                               const QString& memberName) const
@@ -450,10 +404,8 @@ bool OvfWriter::writeTarEntry(QFile& tarFile,
         return false;
 
     const qint64 fileSize = src.size();
-    char header[512];
-    fillTarHeader(header, memberName, fileSize);
-
-    if (tarFile.write(header, 512) != 512)
+    const QByteArray header = TarHeader::Create(memberName, fileSize);
+    if (tarFile.write(header) != header.size())
         return false;
 
     // Write file data
@@ -472,15 +424,8 @@ bool OvfWriter::writeTarEntry(QFile& tarFile,
     }
 
     // Pad to 512-byte boundary
-    const qint64 remainder = fileSize % 512;
-    if (remainder != 0)
-    {
-        char pad[512] = {};
-        if (tarFile.write(pad, 512 - remainder) != 512 - remainder)
-            return false;
-    }
-
-    return true;
+    const QByteArray padding(TarHeader::PaddingAfter(fileSize), '\0');
+    return tarFile.write(padding) == padding.size();
 }
 
 bool OvfWriter::createOva(const OvfEnvelopeData& envelope,
@@ -518,12 +463,19 @@ bool OvfWriter::createOva(const OvfEnvelopeData& envelope,
         if (!QFile::exists(path))
             continue;
         if (!this->writeTarEntry(ova, path, name))
+        {
+            ova.remove();
             return false;
+        }
     }
 
-    // Two 512-byte zero blocks mark end of archive
-    char eofBlocks[1024] = {};
-    ova.write(eofBlocks, 1024);
+    // Two zero blocks mark end of archive
+    const QByteArray end(2 * TarHeader::BLOCK_SIZE, '\0');
+    if (ova.write(end) != end.size() || !ova.flush())
+    {
+        ova.remove();
+        return false;
+    }
 
     return true;
 }

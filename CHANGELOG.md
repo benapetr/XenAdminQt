@@ -222,6 +222,8 @@ are omitted.
   the file, which made the upload fail
 - The memory of VMs in OVF packages of XenCenter and VMware is no longer read as a few
   kilobytes, and disk sizes without a unit are bytes
+- OVA packages with disk files of 8 GiB and more are written and read correctly, and a
+  damaged package or a full disk is reported
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

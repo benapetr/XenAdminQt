@@ -21,6 +21,7 @@ set(XENLIB_SOURCES
     otherconfig/otherconfigandtagswatcher.cpp
     ovf/ovfpackage.cpp
     ovf/ovfwriter.cpp
+    ovf/tarheader.cpp
     utils/decompressgzaction.cpp
     utils/downloadfileaction.cpp
     utils/tcpkeepalive.cpp

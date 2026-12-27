@@ -347,6 +347,7 @@ HEADERS += \
     xen/vbdmetrics.h \
     otherconfig/otherconfigandtagswatcher.h \
     folders/foldersmanager.h \
+    ovf/tarheader.h \
     ovf/ovfpackage.h \
     ovf/ovfwriter.h \
     xva/xvaverifier.h
@@ -643,6 +644,7 @@ SOURCES += \
     xen/vmmetrics.cpp \
     otherconfig/otherconfigandtagswatcher.cpp \
     folders/foldersmanager.cpp \
+    ovf/tarheader.cpp \
     ovf/ovfpackage.cpp \
     ovf/ovfwriter.cpp \
     xva/xvaverifier.cpp

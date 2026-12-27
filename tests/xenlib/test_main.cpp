@@ -16,6 +16,9 @@
 #include "xenlib/xen/actions/wlb/wlbrecommendations.h"
 #include "xenlib/xen/xenobjecttype.h"
 #include "xenlib/ovf/ovfpackage.h"
+#include "xenlib/ovf/ovfwriter.h"
+#include "xenlib/ovf/tarheader.h"
+#include <QBuffer>
 #include "test_helpers.h"
 #include "test_ovfdata.h"
 #include "test_transportserver.h"
@@ -4380,6 +4383,62 @@ private slots:
         QCOMPARE(VhdFile::VirtualSize(dir.filePath("disk.vhd")), qint64(0));
         QVERIFY(complete(vhd));
         QCOMPARE(VhdFile::VirtualSize(dir.filePath("disk.vhd")), qint64(6 * 1024 * 1024));
+    }
+
+    void ovaMayHaveBigFiles()
+    {
+        const qint64 big = 9LL * 1024 * 1024 * 1024; // More than fits in the usual size field
+        const QByteArray header = TarHeader::Create("disk.vhd", big);
+        QCOMPARE(header.size(), 512);
+        QCOMPARE(header.mid(124, 12), QByteArray::fromHex("800000000000000240000000")); // As GNU tar writes it
+        QCOMPARE(TarHeader::Create("disk.vhd", (1LL << 33) - 1).mid(124, 12), QByteArray("77777777777\0", 12));
+
+        // Reads the headers of an archive: names and sizes
+        const auto read = [](QByteArray archive)
+        {
+            QBuffer buffer(&archive);
+            buffer.open(QIODevice::ReadOnly);
+            QStringList entries;
+            TarHeader entry;
+            TarHeader::Result result;
+            while ((result = entry.Read(buffer)) == TarHeader::Entry)
+                entries.append(QString("%1 %2").arg(entry.Name).arg(entry.Size));
+            if (result == TarHeader::Damaged)
+                entries.append("damaged");
+            return entries.join(", ");
+        };
+        const QString longName = QString("n").repeated(150) + ".vhd";
+        QCOMPARE(read(header), QString("disk.vhd %1").arg(big));
+        QCOMPARE(read(TarHeader::Create(longName, big) + QByteArray(1024, '\0')), QString("%1 %2").arg(longName).arg(big));
+
+        // A size that is only in the pax header, like Python and others write it
+        QByteArray pax = TarHeader::Create("pax", 0), entry = TarHeader::Create("disk.vhd", 0);
+        const QByteArray records = "19 size=9663676416\n16 path=big.vhd\n";
+        QByteArray extension = TarHeader::Create("pax", records.size());
+        extension[156] = 'x';
+        quint32 sum = 0;
+        for (int i = 0; i < 512; ++i)
+            sum += i >= 148 && i < 156 ? uchar(' ') : uchar(extension.at(i));
+        extension.replace(148, 6, QByteArray::number(sum, 8).rightJustified(6, '0'));
+        QCOMPARE(read(extension + records + QByteArray(512 - records.size(), '\0') + entry), QString("big.vhd %1").arg(big));
+
+        // Something that isn't a header must not be taken for one
+        QCOMPARE(read(QByteArray(512, 'x')), QString("damaged"));
+        QCOMPARE(read(QByteArray(header).replace(124, 3, "zzz")), QString("damaged"));
+
+#ifdef Q_OS_UNIX // The file has a hole there
+        QTemporaryDir dir;
+        const QByteArray ovf = "<Envelope xmlns=\"http://schemas.dmtf.org/ovf/envelope/1\"><VirtualSystem id=\"web\"/></Envelope>";
+        QFile ova(dir.filePath("big.ova"));
+        QVERIFY(ova.open(QIODevice::WriteOnly));
+        ova.write(header);
+        QVERIFY(ova.seek(512 + big));
+        ova.write(TarHeader::Create("vm.ovf", ovf.size()) + ovf + QByteArray(TarHeader::PaddingAfter(ovf.size()) + 1024, '\0'));
+        ova.close();
+        const OvfPackage package(ova.fileName());
+        QVERIFY2(package.IsValid(), qPrintable(package.ParseError()));
+        QCOMPARE(package.VirtualSystemNames(), QStringList({"web"}));
+#endif
     }
 
     void ovfSizesHaveUnits_data()

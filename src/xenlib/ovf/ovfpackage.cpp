@@ -26,6 +26,7 @@
  */
 
 #include "ovfpackage.h"
+#include "tarheader.h"
 #include <QFile>
 #include <QFileInfo>
 #include <QDir>
@@ -37,61 +38,6 @@
 #include <QDebug>
 #include <QRegularExpression>
 #include <cmath>
-
-// ─── TAR extraction ──────────────────────────────────────────────────────────
-
-// Minimal POSIX ustar/GNU TAR reader.
-// We only need the OVF descriptor (first .ovf entry in the archive).
-//
-// TAR block size is always 512 bytes.
-// Header layout (POSIX ustar):
-//   offset  size  field
-//      0   100   filename
-//    100     8   permissions (octal, ASCII)
-//    ...
-//    124    12   file size (octal, ASCII)
-//    ...
-//    257     6   "ustar" magic
-//    ...
-// For GNU TAR extended headers (long filename) the first header has type 'L'
-// and the data block contains the real filename.
-
-static bool readTarHeader(QFile& file, QString& entryName, qint64& entrySize)
-{
-    const int BLOCK = 512;
-    QByteArray header = file.read(BLOCK);
-    if (header.size() < BLOCK)
-        return false;
-
-    // All-zero block signals end of archive
-    bool allZero = true;
-    for (char c : header) { if (c != 0) { allZero = false; break; } }
-    if (allZero)
-        return false;
-
-    // File name: first 100 bytes, null-terminated
-    entryName = QString::fromLatin1(header.constData(), qstrnlen(header.constData(), 100));
-
-    // GNU TAR prefix at offset 345 extends the filename for long paths (ustar format)
-    // Prefix is at bytes 345–499 for POSIX ustar
-    const QByteArray magic = header.mid(257, 5);
-    if (magic == "ustar")
-    {
-        QByteArray prefix = header.mid(345, 155);
-        QString prefixStr = QString::fromLatin1(prefix.constData(), qstrnlen(prefix.constData(), 155));
-        if (!prefixStr.isEmpty())
-            entryName = prefixStr + "/" + entryName;
-    }
-
-    // Size field: 12 bytes at offset 124, octal ASCII
-    QByteArray sizeField = header.mid(124, 12);
-    bool ok = false;
-    entrySize = QString::fromLatin1(sizeField.constData(), qstrnlen(sizeField.constData(), 12)).toLongLong(&ok, 8);
-    if (!ok)
-        entrySize = 0;
-
-    return true;
-}
 
 // ─── OvfPackage ──────────────────────────────────────────────────────────────
 
@@ -182,16 +128,19 @@ QString OvfPackage::extractOvfFromTar(const QString& tarFilePath)
         return QString();
     }
 
-    const int BLOCK = 512;
+    const int BLOCK = TarHeader::BLOCK_SIZE;
     QString ovfXml;
 
     while (!file.atEnd())
     {
-        QString entryName;
-        qint64 entrySize = 0;
-
-        if (!readTarHeader(file, entryName, entrySize))
+        TarHeader header;
+        const TarHeader::Result result = header.Read(file);
+        if (result == TarHeader::Damaged && ovfXml.isEmpty())
+            this->parseError_ = "The OVA archive is damaged.";
+        if (result != TarHeader::Entry)
             break;
+        const QString entryName = header.Name;
+        const qint64 entrySize = header.Size;
 
         const bool isOvf = entryName.endsWith(".ovf", Qt::CaseInsensitive);
         const bool isMf  = entryName.endsWith(".mf",  Qt::CaseInsensitive);
@@ -953,7 +902,7 @@ bool OvfPackage::ExtractAllToDir(const QString& ovaPath,
         return false;
     }
 
-    const int BLOCK = 512;
+    const int BLOCK = TarHeader::BLOCK_SIZE;
 
     while (!archive.atEnd())
     {
@@ -964,11 +913,17 @@ bool OvfPackage::ExtractAllToDir(const QString& ovaPath,
             return false;
         }
 
-        QString entryName;
-        qint64 entrySize = 0;
-
-        if (!readTarHeader(archive, entryName, entrySize))
-            break;  // end of archive or error
+        TarHeader header;
+        const TarHeader::Result result = header.Read(archive);
+        if (result == TarHeader::Damaged)
+        {
+            errorOut = "The OVA archive is damaged";
+            return false;
+        }
+        if (result != TarHeader::Entry)
+            break;
+        const QString entryName = header.Name;
+        const qint64 entrySize = header.Size;
 
         // Strip any leading directory components — all files land flat in destDir.
         // This matches how most OVA archives are structured (single top-level folder).
@@ -1008,8 +963,14 @@ bool OvfPackage::ExtractAllToDir(const QString& ovaPath,
                     archive.close();
                     return false;
                 }
-                outFile.write(buf.constData(), got);
+                if (outFile.write(buf.constData(), got) != got)
+                    break;
                 remaining -= got;
+            }
+            if (remaining > 0 || !outFile.flush())
+            {
+                errorOut = QString("Cannot write extracted file %1: %2").arg(outPath, outFile.errorString());
+                return false;
             }
             outFile.close();
 
