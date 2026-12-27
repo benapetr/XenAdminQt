@@ -1449,7 +1449,8 @@ bool ImportWizard::validateCurrentPage()
         }
 
         // Detect and validate import type; caches result in m_importType
-        QString detectedType = this->detectImportType(filePath);
+        const ImportFile::Format format = ImportFile::Detect(filePath);
+        const QString detectedType = this->setImportFormat(format);
         if (detectedType.isEmpty())
         {
             QMessageBox::warning(this, tr("Unsupported File"),
@@ -1463,7 +1464,7 @@ bool ImportWizard::validateCurrentPage()
             return false;
         }
 
-        if (this->m_importType == ImportType_VHD && filePath.endsWith(".vmdk", Qt::CaseInsensitive))
+        if (format == ImportFile::Vmdk || (format == ImportFile::Vhd && filePath.endsWith(".vmdk", Qt::CaseInsensitive)))
         {
             QMessageBox::warning(this, tr("Unsupported Disk Image"),
                                  tr("VMDK disk-image import is not supported yet. "
@@ -1798,121 +1799,35 @@ void ImportWizard::reject()
     QWizard::reject();
 }
 
-QString ImportWizard::detectImportType(const QString& filePath)
+QString ImportWizard::setImportFormat(ImportFile::Format format)
 {
-    const QString lower = filePath.toLower();
-
-    // ── Content-based detection ──────────────────────────────────────────
-    // Read the first 512 bytes to determine actual file format, regardless of extension.
-    QFile f(filePath);
-    QByteArray header;
-    if (f.open(QIODevice::ReadOnly))
+    switch (format)
     {
-        header = f.read(512);
-        f.close();
+        case ImportFile::Xva:
+            this->m_importType = ImportType_XVA;
+            return tr("XenServer Virtual Appliance (XVA)");
+        case ImportFile::CompressedXva:
+            this->m_importType = ImportType_XVA;
+            return tr("XenServer Virtual Appliance (XVA, compressed)");
+        case ImportFile::Ovf:
+            this->m_importType = ImportType_OVF;
+            return tr("Open Virtualization Format (OVF)");
+        case ImportFile::Ova:
+            this->m_importType = ImportType_OVF;
+            return tr("Open Virtualization Format (OVA)");
+        case ImportFile::CompressedOva:
+            this->m_importType = ImportType_OVF;
+            return tr("Open Virtualization Format (OVA, compressed)");
+        case ImportFile::Vhd:
+            this->m_importType = ImportType_VHD;
+            return tr("Virtual Hard Disk (VHD)");
+        case ImportFile::Vmdk:
+            this->m_importType = ImportType_VHD;
+            return tr("Virtual Hard Disk (VMDK)");
+        case ImportFile::Unknown:
+            break;
     }
-
-    // GZip magic: 0x1F 0x8B
-    const bool isGzip = (header.size() >= 2) &&
-                        (static_cast<unsigned char>(header[0]) == 0x1F) &&
-                        (static_cast<unsigned char>(header[1]) == 0x8B);
-
-    // POSIX/GNU TAR magic: "ustar" at offset 257 (in a 512-byte TAR header block)
-    const bool isTar = (header.size() >= 262) &&
-                       (header.mid(257, 5) == QByteArrayLiteral("ustar"));
-
-    // Old-format TAR: no magic, but NUL-padded 100-byte filename field at offset 0.
-    // XVA files created by XenServer use this format. Heuristic: first char printable,
-    // rest of name field contains at least some printable ASCII before the NUL.
-    const bool isOldTar = !isTar && (header.size() >= 512) &&
-                          (static_cast<unsigned char>(header[0]) >= 0x20) &&
-                          (static_cast<unsigned char>(header[0]) < 0x7F) &&
-                          (header.indexOf('\0', 0) > 0) &&    // NUL-terminated name
-                          (header.indexOf('\0', 0) < 100);    // within 100-byte name field
-
-    // OVF XML: starts with "<?xml" or "<Envelope"
-    const bool isOvfXml = header.startsWith("<?xml") || header.startsWith("<Envelope") ||
-                          header.startsWith("\xEF\xBB\xBF<?xml");  // BOM-prefixed XML
-
-    // ── Map content to import type ────────────────────────────────────────
-
-    // XVA.GZ: gzip-compressed TAR (the GZ wraps a TAR)
-    if (isGzip && (lower.endsWith(".xva.gz") || lower.endsWith(".xva")))
-    {
-        this->m_importType = ImportType_XVA;
-        return tr("XenServer Virtual Appliance (XVA, compressed)");
-    }
-
-    // OVA.GZ: gzip-compressed OVA
-    if (isGzip && (lower.endsWith(".ova.gz") || lower.endsWith(".ova")))
-    {
-        this->m_importType = ImportType_OVF;
-        return tr("Open Virtualization Format (OVA, compressed)");
-    }
-
-    // Plain GZ without a recognised inner extension — reject
-    if (isGzip)
-    {
-        // Fall through to extension-based check for unusual naming
-    }
-
-    // TAR/XVA: a TAR that isn't OVA-named
-    if ((isTar || isOldTar) && !lower.endsWith(".ova"))
-    {
-        this->m_importType = ImportType_XVA;
-        return tr("XenServer Virtual Appliance (XVA)");
-    }
-
-    // OVA: a TAR with .ova extension
-    if ((isTar || isOldTar) && lower.endsWith(".ova"))
-    {
-        this->m_importType = ImportType_OVF;
-        return tr("Open Virtualization Format (OVA)");
-    }
-
-    // OVF XML descriptor
-    if (isOvfXml || lower.endsWith(".ovf"))
-    {
-        this->m_importType = ImportType_OVF;
-        return tr("Open Virtualization Format (OVF)");
-    }
-
-    // VHD: starts with "conectix" cookie at offset 0 (VHD footer) or offset 512 (VHD with header)
-    if (header.startsWith("conectix") || (header.size() >= 520 && header.mid(512, 8).startsWith("conectix")))
-    {
-        this->m_importType = ImportType_VHD;
-        return tr("Virtual Hard Disk (VHD)");
-    }
-
-    // VMDK: sparse extent header magic 0x44 0x4D 0x44 0x4B ("KDMV" little-endian)
-    if (header.size() >= 4 &&
-        static_cast<unsigned char>(header[0]) == 0x4B &&
-        static_cast<unsigned char>(header[1]) == 0x44 &&
-        static_cast<unsigned char>(header[2]) == 0x4D &&
-        static_cast<unsigned char>(header[3]) == 0x56)
-    {
-        this->m_importType = ImportType_VHD;
-        return tr("Virtual Hard Disk (VMDK)");
-    }
-
-    // ── Extension-only fallback (file too small / empty / no content read) ────
-    if (lower.endsWith(".xva") || lower.endsWith(".xva.gz"))
-    {
-        this->m_importType = ImportType_XVA;
-        return tr("XenServer Virtual Appliance (XVA)");
-    }
-    if (lower.endsWith(".ovf") || lower.endsWith(".ova") || lower.endsWith(".ova.gz"))
-    {
-        this->m_importType = ImportType_OVF;
-        return tr("Open Virtualization Format (OVF/OVA)");
-    }
-    if (lower.endsWith(".vhd") || lower.endsWith(".vmdk"))
-    {
-        this->m_importType = ImportType_VHD;
-        return tr("Virtual Hard Disk (VHD/VMDK)");
-    }
-
-    return QString(); // Unsupported type
+    return QString();
 }
 
 void ImportWizard::onCurrentIdChanged(int id)

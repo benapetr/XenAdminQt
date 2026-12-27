@@ -29,6 +29,7 @@ set(XENLIB_SOURCES
     utils/encryption.cpp
     utils/vncdes.cpp
     utils/filelogger.cpp
+    utils/importfile.cpp
     utils/misc.cpp
     utils/vhdfile.cpp
     utils/xlsxwriter.cpp

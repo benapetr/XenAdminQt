@@ -11,6 +11,7 @@
 #include "xenlib/xen/host.h"
 #include "xenlib/xen/role.h"
 #include "xenlib/utils/vhdfile.h"
+#include "xenlib/utils/importfile.h"
 #include "xenlib/utils/vncdes.h"
 #include "xenlib/alerts/alertmanager.h"
 #include "xenlib/xen/actions/wlb/wlbrecommendations.h"
@@ -4574,6 +4575,59 @@ private slots:
         QVERIFY2(package.IsValid(), qPrintable(package.ParseError()));
         QCOMPARE(package.VirtualSystemNames(), QStringList({"web"}));
 #endif
+    }
+
+    void importedFilesAreRecognized_data()
+    {
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<QByteArray>("content");
+        QTest::addColumn<int>("format");
+
+        const QByteArray tar = TarHeader::Create("ova.xml", 0) + QByteArray(1024, '\0');
+        QByteArray oldTar = tar; // Without the "ustar" mark, like the archives of XenServer
+        oldTar.replace(257, 8, QByteArray(8, '\0'));
+        quint32 sum = 0;
+        for (int i = 0; i < 512; ++i)
+            sum += i >= 148 && i < 156 ? uchar(' ') : uchar(oldTar.at(i));
+        oldTar.replace(148, 6, QByteArray::number(sum, 8).rightJustified(6, '0'));
+
+        const QByteArray vhd = makeVhd(1);
+        // A fixed VHD is the disk itself and a footer. This one starts like the boot code of Windows.
+        QByteArray boot = QByteArray::fromHex("33c08ed0bc007c8ec08ed8be007cbf00");
+        const QByteArray fixed = boot + QByteArray(4096 - boot.size(), '\0') + vhd.right(512);
+        const QByteArray vmdk = QByteArray("KDMV\1\0\0\0", 8) + QByteArray(1024, '\0');
+        const QByteArray ovf = "<?xml version=\"1.0\"?><Envelope/>";
+        const QByteArray gz = QByteArray::fromHex("1f8b0800000000000003");
+
+        QTest::newRow("dynamic vhd") << "disk.vhd" << vhd << int(ImportFile::Vhd);
+        QTest::newRow("fixed vhd") << "disk.vhd" << fixed << int(ImportFile::Vhd);
+        QTest::newRow("vhd by content") << "disk.img" << fixed << int(ImportFile::Vhd);
+        QTest::newRow("vhd by name") << "DISK.VHD" << boot + QByteArray(1024, '\0') << int(ImportFile::Vhd);
+        QTest::newRow("vmdk") << "disk.vmdk" << vmdk << int(ImportFile::Vmdk);
+        QTest::newRow("renamed vmdk") << "disk.vhd" << vmdk << int(ImportFile::Vmdk);
+        QTest::newRow("xva") << "vm.xva" << tar << int(ImportFile::Xva);
+        QTest::newRow("old xva") << "vm.xva" << oldTar << int(ImportFile::Xva);
+        QTest::newRow("xva by content") << "vm.backup" << oldTar << int(ImportFile::Xva);
+        QTest::newRow("compressed xva") << "vm.xva.gz" << gz << int(ImportFile::CompressedXva);
+        QTest::newRow("ova") << "vm.ova" << tar << int(ImportFile::Ova);
+        QTest::newRow("compressed ova") << "vm.ova" << gz << int(ImportFile::CompressedOva);
+        QTest::newRow("ovf") << "vm.ovf" << ovf << int(ImportFile::Ovf);
+        QTest::newRow("ovf by content") << "vm.xml" << ovf << int(ImportFile::Ovf);
+        QTest::newRow("something else") << "disk.img" << boot + QByteArray(1024, '\0') << int(ImportFile::Unknown);
+        QTest::newRow("empty") << "empty" << QByteArray() << int(ImportFile::Unknown);
+    }
+
+    void importedFilesAreRecognized()
+    {
+        QFETCH(QString, name);
+        QFETCH(QByteArray, content);
+        QFETCH(int, format);
+        QTemporaryDir dir;
+        QFile file(dir.filePath(name));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(content), qint64(content.size()));
+        file.close();
+        QCOMPARE(int(ImportFile::Detect(file.fileName())), format);
     }
 
     void ovfSizesHaveUnits_data()

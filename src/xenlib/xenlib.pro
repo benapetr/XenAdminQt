@@ -66,6 +66,7 @@ HEADERS += \
     utils/filelogger.h \
     utils/misc.h \
     utils/vhdfile.h \
+    utils/importfile.h \
     utils/gzfile.h \
     utils/xlsxwriter.h \
     xen/resourcereport.h \
@@ -371,6 +372,7 @@ SOURCES += \
     utils/filelogger.cpp \
     utils/misc.cpp \
     utils/vhdfile.cpp \
+    utils/importfile.cpp \
     utils/gzfile.cpp \
     utils/xlsxwriter.cpp \
     xen/resourcereport.cpp \

@@ -28,6 +28,7 @@
 #ifndef IMPORTWIZARD_H
 #define IMPORTWIZARD_H
 
+#include "xenlib/utils/importfile.h"
 #include <QWizard>
 #include <QComboBox>
 #include <QMap>
@@ -138,7 +139,8 @@ class ImportWizard : public QWizard
         void populateStorageCombo();
         void populateNetworkCombo();
         void populateFixupIsoCombo();
-        QString detectImportType(const QString& filePath);
+        //! Sets the import type, and returns the name of the format. Empty if it can't be imported.
+        QString setImportFormat(ImportFile::Format format);
         bool isSourceUri(const QString& text) const;
         bool downloadSourceUri(QString& filePath);
         bool downloadUrlToFile(const QUrl& url, const QString& destPath, bool optional = false);
