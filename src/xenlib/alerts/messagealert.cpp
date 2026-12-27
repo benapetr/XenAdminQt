@@ -355,6 +355,42 @@ Alert* MessageAlert::ParseMessage(XenConnection* connection, const QVariantMap& 
     return new MessageAlert(connection, messageData);
 }
 
+void MessageAlert::AddMessages(XenConnection* connection, const QList<QVariantMap>& messages)
+{
+    // C# MainWindow.MessageCollectionChanged: IsShownInGraphs (VM_STARTED etc.), and the squelched
+    // HA_POOL_OVERCOMMITTED, instead of which HA_POOL_DROP_IN_PLAN_EXISTS_FOR is shown
+    static const QSet<QString> notShown = {
+        "VM_CLONED",
+        "VM_CRASHED",
+        "VM_REBOOTED",
+        "VM_RESUMED",
+        "VM_SHUTDOWN",
+        "VM_STARTED",
+        "VM_SUSPENDED",
+        "HA_POOL_OVERCOMMITTED"
+    };
+
+    QSet<QString> shown;
+    for (Alert* alert : AlertManager::instance()->GetAllAlerts())
+    {
+        const MessageAlert* existing = dynamic_cast<MessageAlert*>(alert);
+        if (existing && existing->GetConnection() == connection)
+            shown.insert(existing->GetOpaqueRef());
+    }
+
+    QList<Alert*> alerts;
+    for (const QVariantMap& message : messages)
+    {
+        const QString ref = message.value("ref").toString();
+        if (shown.contains(ref) || notShown.contains(message.value("name").toString().toUpper()))
+            continue;
+        shown.insert(ref);
+        if (Alert* alert = ParseMessage(connection, message))
+            alerts.append(alert);
+    }
+    AlertManager::instance()->AddAlerts(alerts);
+}
+
 void MessageAlert::RemoveAlert(const QString& messageRef)
 {
     // C# Reference: MessageAlert.cs line 447 - RemoveWithMessage()
@@ -392,7 +428,9 @@ void MessageAlert::parseMessageData()
     this->m_name = this->GetMessageType();
 
     // C# MessageAlert: what doesn't belong to a server counts as the coordinator's
-    QSharedPointer<Host> host = qSharedPointerDynamicCast<Host>(this->GetXenObject());
+    QSharedPointer<Host> host;
+    if (XenObjectTypeFromString(this->GetObjClass()) == XenObjectType::Host) // Don't go through all VMs for each message
+        host = qSharedPointerDynamicCast<Host>(this->GetXenObject());
     if (!host)
         host = Host::GetCoordinator(this->GetConnection());
     if (host)

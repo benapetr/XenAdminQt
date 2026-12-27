@@ -753,6 +753,9 @@ void MainWindow::onCachePopulated()
     for (const QSharedPointer<Host>& host : cache->GetAll<Host>(XenObjectType::Host))
         this->checkMaintenanceMode(host);
 
+    // The messages that were already there; MessageReceived is only about new ones
+    XenLib::MessageAlert::AddMessages(connection, cache->GetAllData(XenObjectType::Message));
+
     // Refresh tree now that cache has data
     if (this->m_navigationPane)
         this->m_navigationPane->RequestRefreshTreeView();
@@ -2835,36 +2838,11 @@ void MainWindow::onCacheObjectChanged(QSharedPointer<XenObject> object)
 void MainWindow::onMessageReceived(const QString& messageRef, const QVariantMap& messageData)
 {
     (void) messageRef;
-    // C# Reference: MainWindow.cs line 1000 - Alert.AddAlert(MessageAlert.ParseMessage(m))
-    // Create alert from XenAPI message and add to AlertManager
-    
-    // Use factory method to create appropriate alert type
     XenConnection* connection = qobject_cast<XenConnection*>(sender());
     if (!connection)
         return;
 
-    const QString messageType = messageData.value("name").toString().toUpper();
-
-    // Match C# MainWindow.MessageCollectionChanged:
-    // - Do not show graph-only messages in Alerts (VM_STARTED, etc.)
-    // - Do not show squelched HA_POOL_OVERCOMMITTED (HA_POOL_DROP_IN_PLAN_EXISTS_FOR is shown instead)
-    static const QSet<QString> graphOnlyMessages = {
-        "VM_CLONED",
-        "VM_CRASHED",
-        "VM_REBOOTED",
-        "VM_RESUMED",
-        "VM_SHUTDOWN",
-        "VM_STARTED",
-        "VM_SUSPENDED"
-    };
-    if (graphOnlyMessages.contains(messageType) || messageType == "HA_POOL_OVERCOMMITTED")
-        return;
-
-    XenLib::Alert* alert = XenLib::MessageAlert::ParseMessage(connection, messageData);
-    if (alert)
-    {
-        XenLib::AlertManager::instance()->AddAlert(alert);
-    }
+    XenLib::MessageAlert::AddMessages(connection, {messageData});
 }
 
 void MainWindow::onMessageRemoved(const QString& messageRef)

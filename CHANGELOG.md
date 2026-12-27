@@ -201,6 +201,8 @@ are omitted.
   are no longer reported as failed while the server still works on them
 - The alerts of a server disappear when it is disconnected or removed; opening the Alerts
   page after removing a server could crash
+- The Alerts page and the alert count include the messages that were already on a server
+  when connecting, not only new ones
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

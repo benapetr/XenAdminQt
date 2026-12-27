@@ -75,6 +75,10 @@ class XENLIB_EXPORT MessageAlert : public Alert
         // C# Reference: MessageAlert.cs line 462 - ParseMessage()
         static Alert* ParseMessage(XenConnection* connection, const QVariantMap& messageData);
 
+        // Shows messages as alerts, except those that only belong in the graphs, and those that
+        // are shown already. C# Reference: MainWindow.MessageCollectionChanged
+        static void AddMessages(XenConnection* connection, const QList<QVariantMap>& messages);
+
         // Remove alert when message is destroyed
         static void RemoveAlert(const QString& messageRef);
 

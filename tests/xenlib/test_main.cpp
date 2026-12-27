@@ -429,6 +429,29 @@ private slots:
         QVERIFY(alert->IsAllowedToDismiss());
     }
 
+    void existingMessagesBecomeAlerts()
+    {
+        XenLib::AlertManager* manager = XenLib::AlertManager::instance();
+        const auto clear = qScopeGuard([manager]() { manager->ClearAllAlerts(); });
+        XenConnection connection, other;
+        XenCache* cache = connection.GetCache();
+        for (const QString& name : {"PBD_PLUG_FAILED_ON_SERVER_START", "VM_STARTED", "HA_POOL_OVERCOMMITTED", "ALARM"})
+        {
+            cache->Update(XenObjectType::Message, "OpaqueRef:" + name, QVariantMap{{"ref", "OpaqueRef:" + name}, {"name", name},
+                {"cls", "Host"}, {"obj_uuid", "u"}, {"priority", 3}, {"timestamp", "20260204T08:31:23Z"}});
+        }
+        QSignalSpy changes(manager, &XenLib::AlertManager::collectionChanged);
+        XenLib::MessageAlert::AddMessages(&connection, cache->GetAllData(XenObjectType::Message));
+        QCOMPARE(manager->AlertCount(), 2);
+        QCOMPARE(changes.count(), 1); // The page is rebuilt once, not for each message
+
+        // Changes of a message, and one that arrives in both ways, don't show it twice
+        XenLib::MessageAlert::AddMessages(&connection, cache->GetAllData(XenObjectType::Message));
+        QCOMPARE(manager->AlertCount(), 2);
+        XenLib::MessageAlert::AddMessages(&other, {QVariantMap{{"ref", "OpaqueRef:ALARM"}, {"name", "ALARM"}}});
+        QCOMPARE(manager->AlertCount(), 3);
+    }
+
     void failedLoginAttemptAlert()
     {
         XenConnection connection;
