@@ -859,6 +859,7 @@ win32 {
     CONFIG += static
     QMAKE_LFLAGS += -static -static-libstdc++ -static-libgcc
     LIBS += -lopengl32
+    LIBS += -lws2_32
     LIBS_PRIVATE += -lopengl32
     CONFIG(debug, debug|release) {
         LIBS += -L$$OUT_PWD/../xenlib/debug -lxenlib

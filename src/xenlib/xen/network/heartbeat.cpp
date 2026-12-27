@@ -218,6 +218,7 @@ bool XenHeartbeat::createSession()
         qWarning() << "Failed to duplicate session for heartbeat";
         return false;
     }
+    this->m_session->SetRequestTimeout(this->m_connectionTimeout);
 
     this->m_masterHostRef.clear();
     // Get pool master host reference for heartbeat target

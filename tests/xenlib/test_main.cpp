@@ -4457,6 +4457,62 @@ private slots:
         }
     }
 
+    void longCallsAreNotGivenUp()
+    {
+        std::atomic<bool> working{false};
+        std::atomic<int> thinkMs{800};
+        TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"), QFINDTESTDATA("transport-testdata/server-key.pem"),
+                                   {TransportTestServer::Login});
+        server.setKeepAlive();
+        server.setHandler([&](const QString& method, const QJsonArray&, QJsonValue& answer)
+        {
+            if (method != "SR.create")
+                return false;
+            working = true;
+            for (int i = 0; i < thinkMs / 50; ++i)
+                QThread::msleep(50);
+            answer = "OpaqueRef:sr";
+            return true;
+        });
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "root", "test"));
+        QVERIFY(connection.WaitForTransport());
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("root", "test"));
+        session.SetOwnsSessionToken(false);
+        QVERIFY(XenAPI::Session::STANDARD_TIMEOUT_MS >= 60 * 60 * 1000);
+
+        // The answer is waited for in short steps, which must not end the wait
+        const QString request = R"({"jsonrpc":"2.0","id":7,"method":"SR.create","params":[]})";
+        QVERIFY(session.SendApiRequest(request).contains("OpaqueRef:sr"));
+
+        session.SetRequestTimeout(300);
+        QElapsedTimer timer;
+        timer.start();
+        QVERIFY_EXCEPTION_THROWN(session.SendApiRequest(request), Failure);
+        QVERIFY(timer.elapsed() < 700);
+
+        // Closing the connection doesn't wait for the server
+        QTest::qWait(700);
+        session.SetRequestTimeout(XenAPI::Session::STANDARD_TIMEOUT_MS);
+        thinkMs = 2500;
+        working = false;
+        std::atomic<bool> gaveUp{false};
+        std::unique_ptr<QThread> action(QThread::create([&]()
+        {
+            try { session.SendApiRequest(request); } catch (const std::exception&) { gaveUp = true; }
+        }));
+        action->start();
+        QTRY_VERIFY_WITH_TIMEOUT(working, 5000);
+        timer.start();
+        connection.DisconnectTransport();
+        QVERIFY(timer.elapsed() < 1200);
+        QVERIFY(action->wait(1000));
+        QVERIFY(gaveUp);
+    }
+
     void failedConnectionCanBeTriedAgain_data()
     {
         QTest::addColumn<bool>("breakSync");

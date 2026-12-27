@@ -151,7 +151,7 @@ class XENLIB_EXPORT XenConnection : public QObject
          * @param data request body
          * @return API response body (extracted from HTTP response)
          */
-        QByteArray SendRequest(const QByteArray& data); // OBSOLETE: legacy direct request path
+        QByteArray SendRequest(const QByteArray& data, int timeoutMs = 60000); // OBSOLETE: legacy direct request path
 
         /**
          * @brief Send an API request asynchronously (non-blocking)

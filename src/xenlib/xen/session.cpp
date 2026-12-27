@@ -36,6 +36,8 @@
 #include "xenapi/xenapi_Role.h"
 #include "xenapi/xenapi_Helper.h"
 #include <QPointer>
+#include <QtCore/QCoreApplication>
+#include <QtCore/QThread>
 #include <QtNetwork/QNetworkReply>
 #include <QtCore/QByteArray>
 #include <QtCore/QDebug>
@@ -56,6 +58,7 @@ namespace XenAPI
             QString password; // Store password for session duplication
             QString lastError;
             QStringList lastErrorDescription;
+            int requestTimeoutMs = Session::STANDARD_TIMEOUT_MS;
             QNetworkReply* currentReply = nullptr;
             APIVersion apiVersion = APIVersion::UNKNOWN;
             bool ownsSessionToken = false;
@@ -308,7 +311,12 @@ namespace XenAPI
         if (!this->d->connection || !this->d->loggedIn)
             throw std::runtime_error("Not connected or not logged in");
 
-        const QByteArray response = this->d->connection->SendRequest(jsonRequest.toUtf8());
+        // The user interface must never wait for hours
+        const QCoreApplication* app = QCoreApplication::instance();
+        const bool isGuiThread = app && QThread::currentThread() == app->thread();
+        const int timeoutMs = isGuiThread ? qMin(this->d->requestTimeoutMs, int(SHORT_TIMEOUT_MS)) : this->d->requestTimeoutMs;
+
+        const QByteArray response = this->d->connection->SendRequest(jsonRequest.toUtf8(), timeoutMs);
         if (response.isEmpty())
             throw std::runtime_error("API transport returned no response");
         // Validate before returning to bindings, including those for void methods.
@@ -322,6 +330,11 @@ namespace XenAPI
             throw;
         }
         return response;
+    }
+
+    void Session::SetRequestTimeout(int timeoutMs)
+    {
+        this->d->requestTimeoutMs = timeoutMs;
     }
 
     bool Session::GetOwnsSessionToken() const

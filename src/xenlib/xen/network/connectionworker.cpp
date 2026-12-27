@@ -41,12 +41,14 @@
 #include <stdexcept>
 #include "../jsonrpcclient.h"
 #include "../failure.h"
+#include "../../utils/tcpkeepalive.h"
 
 namespace Xen
 {
     namespace
     {
-        constexpr int requestTimeoutMs = 60000;
+        // How long the server may take to accept what we send. The time it has to answer is the request's own.
+        constexpr int sendTimeoutMs = 60000;
 
         QByteArray requestError(const QByteArray& request, const QString& detail, bool mayHaveExecuted)
         {
@@ -92,7 +94,7 @@ namespace Xen
         this->m_requestCondition.wakeAll();
     }
 
-    int ConnectionWorker::QueueRequest(const QByteArray& data, bool emitSignal)
+    int ConnectionWorker::QueueRequest(const QByteArray& data, bool emitSignal, int timeoutMs)
     {
         QMutexLocker locker(&this->m_requestMutex);
 
@@ -101,6 +103,7 @@ namespace Xen
         request->queuedAt.start();
         request->id = this->m_nextRequestId.fetchAndAddRelaxed(1);
         request->payload = data;
+        request->timeoutMs = timeoutMs;
         request->processed = false;
         request->emitSignal = emitSignal; // Set signal emission flag
 
@@ -275,6 +278,7 @@ namespace Xen
             this->invalidateTransport();
             return false;
         }
+        TcpKeepAlive::Enable(this->m_socket);
         this->setTransportConnected(true);
         return true;
     }
@@ -390,7 +394,7 @@ namespace Xen
             // qDebug() << timestamp() << "ConnectionWorker: Processing request" << request->id;
 
             // Send request synchronously (safe on worker thread)
-            const int remaining = int(qMax<qint64>(0, requestTimeoutMs - request->queuedAt.elapsed()));
+            const int remaining = int(qMax<qint64>(0, request->timeoutMs - request->queuedAt.elapsed()));
             const QByteArray response = this->sendRequestSync(request->payload, remaining, request->abandoned);
 
             // Store response and mark as processed
@@ -453,7 +457,7 @@ namespace Xen
                 throw std::runtime_error("Failed to queue the complete HTTP request");
             while (this->m_socket->bytesToWrite() > 0 || this->m_socket->encryptedBytesToWrite() > 0)
             {
-                const int remaining = qMax(0, timeoutMs - int(timer.elapsed()));
+                const int remaining = qMax(0, qMin(timeoutMs, sendTimeoutMs) - int(timer.elapsed()));
                 if (this->m_stopped.loadRelaxed() || remaining == 0 || !this->m_socket->waitForBytesWritten(remaining))
                     throw std::runtime_error("Failed while writing HTTP request");
             }
@@ -485,8 +489,19 @@ namespace Xen
     QByteArray ConnectionWorker::readHttpResponse(QMap<QString, QString>& headers, QElapsedTimer& timer, int timeoutMs)
     {
         const auto waitForData = [this, &timer, timeoutMs]() {
-            const int remaining = qMax(0, timeoutMs - int(timer.elapsed()));
-            return !this->m_stopped.loadRelaxed() && remaining > 0 && this->m_socket->waitForReadyRead(remaining);
+            // In short steps: the answer may take hours, but nobody should wait for that to stop this thread
+            const qint64 before = this->m_socket->bytesAvailable();
+            while (!this->m_stopped.loadRelaxed())
+            {
+                const int remaining = qMax(0, timeoutMs - int(timer.elapsed()));
+                if (remaining == 0)
+                    return false;
+                if (this->m_socket->waitForReadyRead(qMin(remaining, 500)) || this->m_socket->bytesAvailable() > before)
+                    return true;
+                if (this->m_socket->state() != QAbstractSocket::ConnectedState)
+                    return false;
+            }
+            return false;
         };
         const auto readLine = [this, &waitForData]() {
             while (!this->m_socket->canReadLine())

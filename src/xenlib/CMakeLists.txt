@@ -23,6 +23,7 @@ set(XENLIB_SOURCES
     ovf/ovfwriter.cpp
     utils/decompressgzaction.cpp
     utils/downloadfileaction.cpp
+    utils/tcpkeepalive.cpp
     utils/encryption.cpp
     utils/vncdes.cpp
     utils/filelogger.cpp
@@ -321,6 +322,11 @@ if(NOT XENADMIN_NO_ZLIB)
     target_link_libraries(xenlib PUBLIC ZLIB::ZLIB)
 else()
     target_compile_definitions(xenlib PUBLIC XENADMIN_NO_ZLIB)
+endif()
+
+# Sockets: keep-alive settings (utils/tcpkeepalive.cpp)
+if(WIN32)
+    target_link_libraries(xenlib PUBLIC ws2_32)
 endif()
 
 option(XENADMIN_NO_CRYPTO "Disable crypto/OpenSSL support" OFF)

@@ -178,6 +178,7 @@ void EventPoller::Initialize(Session* originalSession)
         return;
     } else
     {
+        this->d->session->SetRequestTimeout(Session::SHORT_TIMEOUT_MS); // Twice as long as event.from waits for events
         qDebug() << "EventPoller: Using duplicated session"
                  << this->d->session->GetSessionID().left(20) + "...";
     }

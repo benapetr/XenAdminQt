@@ -1186,6 +1186,8 @@ bool XenConnection::connectWorkerThread(const QSharedPointer<ConnectTask>& task,
         return false;
     }
 
+    // Nothing in the synchronization takes long, unless the server is gone
+    session->SetRequestTimeout(Session::SHORT_TIMEOUT_MS);
     task->Session = session;
     this->SetSession(session);
     this->d->expectPasswordIsCorrect = true;
@@ -1318,6 +1320,7 @@ bool XenConnection::connectWorkerThread(const QSharedPointer<ConnectTask>& task,
 
     // Match the C# connection flow: the connection is not considered connected
     // until the initial cache contains the pool and coordinator objects.
+    session->SetRequestTimeout(Session::STANDARD_TIMEOUT_MS);
     task->Connected = true;
     this->d->cacheIsPopulated = true;
     qDebug() << "XenConnection: Cache populated, emitting cachePopulated";
@@ -1446,7 +1449,7 @@ void XenConnection::SetFromDialog(bool fromDialog)
     this->d->fromDialog = fromDialog;
 }
 
-QByteArray XenConnection::SendRequest(const QByteArray& data)
+QByteArray XenConnection::SendRequest(const QByteArray& data, int timeoutMs)
 {
     if (!this->d->worker || !this->d->worker->isRunning())
     {
@@ -1456,13 +1459,12 @@ QByteArray XenConnection::SendRequest(const QByteArray& data)
 
     // Queue request to worker thread (emitSignal=false for blocking calls)
     // This prevents spurious "Unknown request ID" warnings for sync calls like EventPoller
-    int requestId = this->d->worker->QueueRequest(data, false);
+    int requestId = this->d->worker->QueueRequest(data, false, timeoutMs);
 
     //qDebug() << "Created sync request with ID: " << requestId;
 
     // Wait for response (blocking)
-    // Use a 60s wait to accommodate long-poll calls like event.from (server timeout is 30s)
-    QByteArray response = this->d->worker->WaitForResponse(requestId, 60000);
+    QByteArray response = this->d->worker->WaitForResponse(requestId, timeoutMs);
 
     return response;
 }

@@ -197,6 +197,8 @@ are omitted.
 - A server whose event connection can't be opened is reconnected instead of staying
   connected without any updates, and disconnecting right after connecting no longer
   crashes
+- Operations that keep the server busy for more than a minute, like creating a large SR,
+  are no longer reported as failed while the server still works on them
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

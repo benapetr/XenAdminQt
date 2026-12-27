@@ -80,6 +80,15 @@ namespace XenAPI
             // API communication - this is always synchronous, despite it's also using the worker thread, it waits for it to finish
             QByteArray SendApiRequest(const QString& jsonRequest);
 
+            //! C# Session.STANDARD_TIMEOUT: some calls take long, and giving up doesn't stop the server
+            static constexpr int STANDARD_TIMEOUT_MS = 24 * 60 * 60 * 1000;
+            static constexpr int SHORT_TIMEOUT_MS = 60 * 1000;
+            /**
+             * How long SendApiRequest waits for the answer, STANDARD_TIMEOUT_MS by default. On the
+             * GUI thread never longer than SHORT_TIMEOUT_MS. A lost connection is noticed earlier.
+             */
+            void SetRequestTimeout(int timeoutMs);
+
             bool GetOwnsSessionToken() const;
             void SetOwnsSessionToken(bool ownsToken);
             void DetachConnection();

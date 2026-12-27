@@ -46,6 +46,7 @@ namespace Xen
     struct ApiRequest
     {
         QElapsedTimer queuedAt; // One deadline includes queueing and transport I/O.
+        int timeoutMs = 60000;
         QAtomicInt abandoned = 0;
         int id;                 // Unique request ID
         QByteArray payload;     // request body
@@ -115,7 +116,7 @@ namespace Xen
              *                   Set to false for sync/blocking calls to avoid spurious signals
              * @return Request ID for tracking the response
              */
-            int QueueRequest(const QByteArray& data, bool emitSignal = true);
+            int QueueRequest(const QByteArray& data, bool emitSignal = true, int timeoutMs = 60000);
 
             /**
              * @brief Wait for a specific request to complete (blocking)

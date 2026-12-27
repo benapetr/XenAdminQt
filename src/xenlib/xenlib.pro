@@ -22,6 +22,9 @@ contains(CONFIG, no_crypto) {
     }
 }
 
+# Sockets: keep-alive settings (utils/tcpkeepalive.cpp)
+win32:LIBS += -lws2_32
+
 # This allows us to use absolute include path instead of hard-to-read relative paths
 INCLUDEPATH += ..
 
@@ -67,6 +70,7 @@ HEADERS += \
     xen/resourcereport.h \
     utils/decompressgzaction.h \
     utils/downloadfileaction.h \
+    utils/tcpkeepalive.h \
     xen/actions/vm/vmstartaction.h \
     xen/xenapi/xenapi_Blob.h \
     xen/xenapi/xenapi_Bond.h \
@@ -369,6 +373,7 @@ SOURCES += \
     xen/resourcereport.cpp \
     utils/decompressgzaction.cpp \
     utils/downloadfileaction.cpp \
+    utils/tcpkeepalive.cpp \
     vmhelpers.cpp \
     xen/actions/vm/vmstartaction.cpp \
     xen/actions/wlb/wlbretrievevmrecommendationsaction.cpp \
