@@ -175,6 +175,8 @@ are omitted.
 - The network of a physical NIC can no longer be removed on the Networking tab,
   which made every server forget that NIC. Networks that are part of a bond or
   still being created can't be edited or removed there either
+- The Storage tab of a VM no longer deletes disks that other VMs use too, nor the
+  system disk of a running VM
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

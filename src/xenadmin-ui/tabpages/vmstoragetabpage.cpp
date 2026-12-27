@@ -39,7 +39,6 @@
 #include "xen/xenapi/xenapi_VDI.h"
 #include "xen/actions/vm/changevmisoaction.h"
 #include "xen/actions/vdi/detachvirtualdiskaction.h"
-#include "xen/actions/vdi/destroydiskaction.h"
 #include "xen/actions/vbd/vbdcreateandplugaction.h"
 #include "xen/actions/delegatedasyncoperation.h"
 #include "dialogs/movevirtualdiskdialog.h"
@@ -48,6 +47,7 @@
 #include "commands/command.h"
 #include "commands/storage/addvirtualdiskcommand.h"
 #include "commands/storage/attachvirtualdiskcommand.h"
+#include "commands/storage/deletevirtualdiskcommand.h"
 #include "settingsmanager.h"
 #include "mainwindow.h"
 #include "../widgets/isodropdownbox.h"
@@ -735,7 +735,6 @@ void VMStorageTabPage::updateStorageButtons()
         bool anyActivateEligible = false;
         bool anyDeactivateEligible = false;
         bool anyDetachEligible = false;
-        bool anyDeleteEligible = false;
 
         if (hasSelection && this->m_connection && this->m_connection->GetCache() && this->m_vm)
         {
@@ -768,10 +767,7 @@ void VMStorageTabPage::updateStorageButtons()
                 }
 
                 if (vdi && vdi->IsValid() && !isLocked)
-                {
                     anyDetachEligible = true;
-                    anyDeleteEligible = true;
-                }
             }
         }
 
@@ -796,9 +792,12 @@ void VMStorageTabPage::updateStorageButtons()
         // Deactivate: when at least one selected VBD can be deactivated
         this->ui->deactivateButton->setEnabled(hasSelection && anyDeactivateEligible && vmRunning);
 
-        // Detach/Delete/Move: enable if at least one selected VDI is eligible
+        // Detach: enable if at least one selected VDI is eligible
         this->ui->detachButton->setEnabled(hasSelection && hasVDI && anyDetachEligible);
-        this->ui->deleteButton->setEnabled(hasSelection && hasVDI && anyDeleteEligible);
+
+        // Delete/Move: only if possible for all selected VDIs
+        DeleteVirtualDiskCommand deleteCommand(MainWindow::instance());
+        this->ui->deleteButton->setEnabled(this->prepareDeleteCommand(deleteCommand));
 
         this->ui->moveButton->setEnabled(hasSelection && hasVDI && this->canRunMoveForSelectedVDIs(vdiRefs));
 
@@ -1134,91 +1133,28 @@ void VMStorageTabPage::runDetachOperations(const QStringList& vdiRefs)
     delete multi;
 }
 
-void VMStorageTabPage::runDeleteOperations(const QStringList& vdiRefs)
+bool VMStorageTabPage::prepareDeleteCommand(DeleteVirtualDiskCommand& command) const
 {
-    if (vdiRefs.isEmpty() || !this->m_vm || !this->m_vm->GetConnection())
-        return;
+    if (!this->m_vm || !this->m_vm->GetCache())
+        return false;
 
-    QString confirmText;
-    if (vdiRefs.size() == 1)
-    {
-        QSharedPointer<VDI> vdi = this->m_vm->GetCache()->ResolveObject<VDI>(vdiRefs.first());
-        QString vdiName = vdi ? vdi->GetName() : tr("this virtual disk");
-        confirmText = tr("Are you sure you want to permanently delete '%1'?\n\nThis operation cannot be undone.").arg(vdiName);
-    } else
-    {
-        confirmText = tr("Are you sure you want to permanently delete the selected virtual disks?\n\nThis operation cannot be undone.");
-    }
-
-    if (QMessageBox::question(this, tr("Delete Virtual Disk"), confirmText, QMessageBox::Yes | QMessageBox::No) != QMessageBox::Yes)
-        return;
-
-    bool allowRunningVMDelete = false;
+    QList<QSharedPointer<XenObject>> disks;
+    const QStringList vdiRefs = this->getSelectedVDIRefs();
     for (const QString& vdiRef : vdiRefs)
     {
-        QSharedPointer<VDI> vdi = this->m_vm->GetCache()->ResolveObject<VDI>(vdiRef);
+        const QSharedPointer<VDI> vdi = this->m_vm->GetCache()->ResolveObject<VDI>(vdiRef);
         if (!vdi || !vdi->IsValid())
-            continue;
-
-        const QList<QSharedPointer<VBD>> vbds = vdi->GetVBDs();
-        for (const QSharedPointer<VBD>& vbd : vbds)
-        {
-            if (vbd && vbd->CurrentlyAttached())
-            {
-                allowRunningVMDelete = true;
-                break;
-            }
-        }
-        if (allowRunningVMDelete)
-        {
-            break;
-        }
+            return false;
+        disks.append(vdi);
     }
+    if (disks.isEmpty())
+        return false;
 
-    if (allowRunningVMDelete)
-    {
-        QString attachedText = tr("One or more disks are currently attached to a running VM.\n\n"
-                                  "Do you want to detach and delete them anyway?");
-        if (QMessageBox::question(this, tr("Disk Currently Attached"), attachedText, QMessageBox::Yes | QMessageBox::No) != QMessageBox::Yes)
-        {
-            return;
-        }
-    }
-
-    QList<AsyncOperation*> operations;
-    for (const QString& vdiRef : vdiRefs)
-    {
-        if (vdiRef.isEmpty())
-        {
-            continue;
-        }
-
-        operations.append(new DestroyDiskAction(vdiRef, this->m_vm->GetConnection(), allowRunningVMDelete, this));
-    }
-
-    if (operations.isEmpty())
-    {
-        return;
-    }
-
-    MultipleAction* multi = new MultipleAction(
-        this->m_vm->GetConnection(),
-        tr("Deleting Virtual Disks"),
-        tr("Deleting disks..."),
-        tr("Completed"),
-        operations,
-        operations.size() == 1, // C# runs a single action without a group around it
-        true,
-        false,
-        this);
-
-    ActionProgressDialog* dialog = new ActionProgressDialog(multi, this);
-    dialog->exec();
-    delete dialog;
-
-    this->refreshContent();
-
-    delete multi;
+    // The user can see that this VM uses the disk, so it is unplugged and deleted in one step.
+    // That isn't visible for other VMs, so a disk they use too can't be deleted here.
+    command.SetAllowRunningVMDelete(true);
+    command.SetSelectionOverride(disks);
+    return command.CanRun();
 }
 
 void VMStorageTabPage::onStorageTableSelectionChanged()
@@ -1449,8 +1385,11 @@ void VMStorageTabPage::onDetachButtonClicked()
 
 void VMStorageTabPage::onDeleteButtonClicked()
 {
-    QStringList vdiRefs = getSelectedVDIRefs();
-    this->runDeleteOperations(vdiRefs);
+    DeleteVirtualDiskCommand command(MainWindow::instance(), this);
+    if (this->prepareDeleteCommand(command))
+        command.Run();
+    else
+        this->updateStorageButtons();
 }
 
 void VMStorageTabPage::onEditButtonClicked()

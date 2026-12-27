@@ -31,6 +31,7 @@
 #include "basetabpage.h"
 #include <QSet>
 
+class DeleteVirtualDiskCommand;
 class VM;
 class VBD;
 class VDI;
@@ -120,7 +121,8 @@ class VMStorageTabPage : public BaseTabPage
         bool canDeactivateVBD(const QSharedPointer<VBD>& vbd, const QSharedPointer<VDI>& vdi, const QSharedPointer<VM>& vm) const;
         void runVbdPlugOperations(const QStringList& vbdRefs, bool plug);
         void runDetachOperations(const QStringList& vdiRefs);
-        void runDeleteOperations(const QStringList& vdiRefs);
+        //! Sets the command up for the selected disks; false if they can't be deleted from here
+        bool prepareDeleteCommand(DeleteVirtualDiskCommand& command) const;
 
         QSet<QString> m_storageVbdRefs;
         QSet<QString> m_storageVdiRefs;
