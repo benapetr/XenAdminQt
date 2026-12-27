@@ -73,6 +73,7 @@
 #include "xenlib/xen/actions/delegatedasyncoperation.h"
 #include "xenlib/xen/actions/folders/folderaction.h"
 #include "xenlib/xen/actions/general/globaltagaction.h"
+#include "xenlib/xen/actions/general/perfmondefinitionaction.h"
 #include "xenlib/folders/foldersmanager.h"
 #include "xenlib/operations/multipleaction.h"
 #include "xenlib/operations/operationmanager.h"
@@ -2447,7 +2448,7 @@ private slots:
     }
 
     // The cache may be behind: writing its whole other_config would undo what was just saved
-    void poolSettingsChangeOnlyTheirOwnKey()
+    void settingsChangeOnlyTheirOwnKey()
     {
         if (!QSslSocket::supportsSsl())
             QSKIP("TLS backend unavailable");
@@ -2465,11 +2466,11 @@ private slots:
             answer = "";
             if (method.contains("other_config") && refuse)
                 answer = QJsonObject{{"api_error", QJsonArray{"RBAC_PERMISSION_DENIED"}}};
-            else if (method == "pool.remove_from_other_config")
+            else if (method.endsWith(".remove_from_other_config"))
                 otherConfig.remove(params.at(2).toString());
-            else if (method == "pool.add_to_other_config")
+            else if (method.endsWith(".add_to_other_config"))
                 otherConfig.insert(params.at(2).toString(), params.at(3));
-            else if (method == "pool.set_other_config")
+            else if (method.endsWith(".set_other_config"))
                 otherConfig = params.at(2).toObject();
             return true;
         });
@@ -2507,6 +2508,19 @@ private slots:
         clear.RunSync(&session);
         QVERIFY(!clear.HasError());
         QCOMPARE(current(), (QJsonObject{{"folder", "/new"}, {"auto_poweron", "true"}}));
+
+        cache->Update(XenObjectType::VM, "OpaqueRef:vm", QVariantMap{{"name_label", "vm"}, {"other_config", QVariantMap{{"folder", "/old"}}}});
+        PerfmonDefinitionAction alerts(&connection, "OpaqueRef:vm", "vm", {{"cpu_usage", 0.5, 60, 60}}, true);
+        alerts.RunSync(&session);
+        QVERIFY(!alerts.HasError());
+        QCOMPARE(current().keys(), (QStringList{"auto_poweron", "folder", "perfmon"}));
+        QCOMPARE(current().value("folder").toString(), QString("/new"));
+        PerfmonDefinitionAction noAlerts(&connection, "OpaqueRef:vm", "vm", {}, true);
+        noAlerts.RunSync(&session);
+        QVERIFY(!noAlerts.HasError());
+        QCOMPARE(current(), (QJsonObject{{"folder", "/new"}, {"auto_poweron", "true"}}));
+        for (const QJsonObject& request : server.recordedRequests())
+            QVERIFY(!request.value("method").toString().startsWith("vm.")); // the server's names are case sensitive
 
         {
             const QMutexLocker locker(&mutex);

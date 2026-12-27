@@ -170,6 +170,8 @@ are omitted.
 - Changing the boot options of a VM, the VM auto-start of a server or the
   migration network of a pool no longer undoes other changes made at the same
   time, e.g. to custom fields or folders
+- Saving performance alerts no longer undoes other changes made at the same time,
+  e.g. to custom fields or folders
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

@@ -70,17 +70,6 @@ class XENLIB_EXPORT PerfmonDefinitionAction : public AsyncOperation
         void applyDefinitionsToObject(const QString& objectType,
                                       const QString& objectRef,
                                       const QList<Definition>& definitions);
-        void setOtherConfigKey(const QString& objectType,
-                               const QString& objectRef,
-                               const QString& key,
-                               const QString& value);
-        void removeFromOtherConfig(const QString& objectType,
-                                   const QString& objectRef,
-                                   const QString& key);
-        QVariantMap getCurrentOtherConfig(const QString& objectType, const QString& objectRef) const;
-        void setOtherConfig(const QString& objectType, const QString& objectRef, const QVariantMap& otherConfig);
-
-        void callApiVoid(const QString& method, const QVariantList& params);
         QList<Definition> parseDefinitions(const QString& perfmonXml) const;
         QString buildDefinitionsXml(const QList<Definition>& definitions) const;
 

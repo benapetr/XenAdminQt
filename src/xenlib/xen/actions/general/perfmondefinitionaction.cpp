@@ -33,11 +33,8 @@
 #include "../../pbd.h"
 #include "../../network/connection.h"
 #include "../../session.h"
-#include "../../api.h"
-#include "../../jsonrpcclient.h"
 #include "../../xenapi/xenapi_Host.h"
-#include "../../xenapi/xenapi_VM.h"
-#include "../../xenapi/xenapi_SR.h"
+#include "../../xenapi/xenapi_Object.h"
 #include "../../../xencache.h"
 #include <QDomDocument>
 #include <QSet>
@@ -61,7 +58,10 @@ PerfmonDefinitionAction::PerfmonDefinitionAction(XenConnection* connection,
       m_definitions(definitions)
 {
     if (!this->m_objectType.isEmpty())
-        this->AddApiMethodToRoleCheck(QString("%1.set_other_config").arg(this->m_objectType));
+    {
+        this->AddApiMethodToRoleCheck(QString("%1.remove_from_other_config").arg(this->m_objectType));
+        this->AddApiMethodToRoleCheck(QString("%1.add_to_other_config").arg(this->m_objectType));
+    }
 }
 
 void PerfmonDefinitionAction::run()
@@ -141,75 +141,14 @@ void PerfmonDefinitionAction::applyDefinitionsToObject(const QString& objectType
                                                        const QString& objectRef,
                                                        const QList<Definition>& definitions)
 {
+    // The server's method names are case sensitive
+    const QString apiType = objectType == QLatin1String("host") ? objectType : objectType.toUpper();
+
+    // Only the one key: the cache may not have the latest changes to the others yet
     if (definitions.isEmpty())
-    {
-        this->removeFromOtherConfig(objectType, objectRef, QLatin1String(PERFMON_KEY));
-        return;
-    }
-
-    const QString perfmonXml = this->buildDefinitionsXml(definitions);
-    this->setOtherConfigKey(objectType, objectRef, QLatin1String(PERFMON_KEY), perfmonXml);
-}
-
-void PerfmonDefinitionAction::setOtherConfigKey(const QString& objectType,
-                                                const QString& objectRef,
-                                                const QString& key,
-                                                const QString& value)
-{
-    QVariantMap otherConfig = this->getCurrentOtherConfig(objectType, objectRef);
-    otherConfig.insert(key, value);
-    this->setOtherConfig(objectType, objectRef, otherConfig);
-}
-
-void PerfmonDefinitionAction::removeFromOtherConfig(const QString& objectType,
-                                                    const QString& objectRef,
-                                                    const QString& key)
-{
-    QVariantMap otherConfig = this->getCurrentOtherConfig(objectType, objectRef);
-    otherConfig.remove(key);
-    this->setOtherConfig(objectType, objectRef, otherConfig);
-}
-
-void PerfmonDefinitionAction::callApiVoid(const QString& method, const QVariantList& params)
-{
-    XenRpcAPI api(this->GetSession());
-    const QByteArray request = api.BuildJsonRpcCall(method, params);
-    const QByteArray response = this->GetSession()->SendApiRequest(request);
-    api.ParseJsonRpcResponse(response);
-
-    const QString rpcError = Xen::JsonRpcClient::lastError();
-    if (!rpcError.isEmpty())
-        throw std::runtime_error(rpcError.toStdString());
-}
-
-QVariantMap PerfmonDefinitionAction::getCurrentOtherConfig(const QString& objectType, const QString& objectRef) const
-{
-    if (this->m_connection && this->m_connection->GetCache())
-        return this->m_connection->GetCache()->ResolveObjectData(objectType, objectRef).value("other_config").toMap();
-    return QVariantMap();
-}
-
-void PerfmonDefinitionAction::setOtherConfig(const QString& objectType, const QString& objectRef, const QVariantMap& otherConfig)
-{
-    if (objectType == QStringLiteral("vm"))
-    {
-        XenAPI::VM::set_other_config(this->GetSession(), objectRef, otherConfig);
-        return;
-    }
-    if (objectType == QStringLiteral("host"))
-    {
-        XenAPI::Host::set_other_config(this->GetSession(), objectRef, otherConfig);
-        return;
-    }
-    if (objectType == QStringLiteral("sr"))
-    {
-        XenAPI::SR::set_other_config(this->GetSession(), objectRef, otherConfig);
-        return;
-    }
-
-    QVariantList params;
-    params << this->GetSession()->GetSessionID() << objectRef << otherConfig;
-    this->callApiVoid(QString("%1.set_other_config").arg(objectType), params);
+        XenAPI::Object::remove_from_other_config(this->GetSession(), apiType, objectRef, QLatin1String(PERFMON_KEY));
+    else
+        XenAPI::Object::set_in_other_config(this->GetSession(), apiType, objectRef, QLatin1String(PERFMON_KEY), this->buildDefinitionsXml(definitions));
 }
 
 QList<PerfmonDefinitionAction::Definition> PerfmonDefinitionAction::parseDefinitions(const QString& perfmonXml) const
