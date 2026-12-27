@@ -693,6 +693,13 @@ bool ImportWizard::isValidMac(const QString& mac)
     return re.match(mac).hasMatch();
 }
 
+QString ImportWizard::enteredMac(const QLineEdit* edit)
+{
+    // The input mask leaves the colons in an empty field
+    const QString mac = edit ? edit->text().trimmed() : QString();
+    return QString(mac).remove(':').isEmpty() ? QString() : mac;
+}
+
 QString ImportWizard::generateMac()
 {
     // Locally-administered, unicast prefix: 02:xx:xx:xx:xx:xx
@@ -919,7 +926,7 @@ void ImportWizard::populateNetworkCombo()
                 // MAC address field
                 QLineEdit* macEdit = new QLineEdit;
                 macEdit->setObjectName("ovfMacEdit_" + QString::number(i));
-                macEdit->setPlaceholderText(tr("Leave empty to auto-generate"));
+                macEdit->setToolTip(tr("Leave empty to auto-generate")); // A placeholder isn't shown together with an input mask
                 macEdit->setMaximumWidth(145);
                 macEdit->setInputMask("HH:HH:HH:HH:HH:HH;_");
 
@@ -1658,6 +1665,21 @@ bool ImportWizard::validateCurrentPage()
         }
 
     }
+    else if (currentId == Page_Network && this->m_importType == ImportType_OVF)
+    {
+        for (int i = 0; i < this->m_ovfNetworkNames.size(); i++)
+        {
+            QLineEdit* macEdit = this->ui->ovfMappingContainer->findChild<QLineEdit*>("ovfMacEdit_" + QString::number(i));
+            if (isValidMac(enteredMac(macEdit)))
+                continue;
+
+            QMessageBox::warning(this, tr("Invalid Input"),
+                                 tr("The MAC address for the network '%1' is not complete. "
+                                    "Enter all of it, or leave the field empty to have one generated.").arg(this->m_ovfNetworkNames.at(i)));
+            macEdit->setFocus();
+            return false;
+        }
+    }
 
     return QWizard::validateCurrentPage();
 }
@@ -1720,8 +1742,9 @@ void ImportWizard::accept()
             this->m_ovfNetworkMappings[this->m_ovfNetworkNames.at(i)] = combo->currentData().toString();
 
         QLineEdit* macEdit = this->ui->ovfMappingContainer->findChild<QLineEdit*>("ovfMacEdit_" + QString::number(i));
-        if (macEdit && !macEdit->text().isEmpty())
-            this->m_ovfMacMappings[this->m_ovfNetworkNames.at(i)] = macEdit->text();
+        const QString mac = enteredMac(macEdit);
+        if (!mac.isEmpty())
+            this->m_ovfMacMappings[this->m_ovfNetworkNames.at(i)] = mac;
     }
 
     // Collect per-disk SR overrides from diskSrTable (OVF only)

@@ -40,6 +40,7 @@ namespace Ui { class ImportWizard; }
 
 class QWizardPage;
 class RbacWarningPage;
+class QLineEdit;
 class XenConnection;
 class OvfPackage;
 class Host;
@@ -151,6 +152,7 @@ class ImportWizard : public QWizard
         // MAC address helpers
         static bool isValidMac(const QString& mac);
         static QString generateMac();
+        static QString enteredMac(const QLineEdit* edit); // Empty if nothing was entered
 
         void updateOvfMetadataDisplay();
         bool inspectXvaTar(const QString& filePath);

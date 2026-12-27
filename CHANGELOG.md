@@ -228,6 +228,8 @@ are omitted.
 - Appliances exported with compressed disks can be imported, by other programs too, and a
   damaged or incomplete .gz file or a full disk is reported when decompressing
 - VHD files can be imported again: they were taken for XVA files, as were VMDK files
+- Imported appliances keep their network interfaces when the MAC address is left empty,
+  and an incomplete MAC address is pointed out
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 
