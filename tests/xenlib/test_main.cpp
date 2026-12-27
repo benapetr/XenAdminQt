@@ -23,6 +23,7 @@
 #include "xenlib/xen/jsonrpcclient.h"
 #include "xenlib/xen/failure.h"
 #include "xenlib/xen/xenapi/xenapi_VM.h"
+#include "xenlib/xen/actions/host/changehostautostartaction.h"
 #include "xenlib/xen/actions/host/enablehostaction.h"
 #include "xenlib/xen/actions/host/evacuatehostaction.h"
 #include "xenlib/xen/actions/host/reboothostaction.h"
@@ -34,6 +35,7 @@
 #include "xenlib/xen/network/connectionsmanager.h"
 #include "xenlib/xen/network/heartbeat.h"
 #include "xenlib/xen/network/httpclient.h"
+#include "xenlib/xen/actions/pool/setpoolpropertyaction.h"
 #include "xenlib/xen/actions/sr/iscsipopulateactions.h"
 #include "xenlib/xen/actions/sr/srprobeaction.h"
 #include "xenlib/xen/actions/vdi/movevirtualdiskaction.h"
@@ -2442,6 +2444,77 @@ private slots:
         if (create && !full)
             QVERIFY(methods.indexOf("VM.get_allowed_VBD_devices") < methods.indexOf("VDI.create"));
         connection.SetSession(nullptr);
+    }
+
+    // The cache may be behind: writing its whole other_config would undo what was just saved
+    void poolSettingsChangeOnlyTheirOwnKey()
+    {
+        if (!QSslSocket::supportsSsl())
+            QSKIP("TLS backend unavailable");
+        TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"),
+                                   QFINDTESTDATA("transport-testdata/server-key.pem"), {TransportTestServer::Login});
+        server.setKeepAlive();
+        QMutex mutex;
+        QJsonObject otherConfig{{"folder", "/new"}, {"auto_poweron", "false"}};
+        bool refuse = false;
+        server.setHandler([&](const QString& method, const QJsonArray& params, QJsonValue& answer)
+        {
+            const QMutexLocker locker(&mutex);
+            if (method == "session.login_with_password")
+                return false;
+            answer = "";
+            if (method.contains("other_config") && refuse)
+                answer = QJsonObject{{"api_error", QJsonArray{"RBAC_PERMISSION_DENIED"}}};
+            else if (method == "pool.remove_from_other_config")
+                otherConfig.remove(params.at(2).toString());
+            else if (method == "pool.add_to_other_config")
+                otherConfig.insert(params.at(2).toString(), params.at(3));
+            else if (method == "pool.set_other_config")
+                otherConfig = params.at(2).toObject();
+            return true;
+        });
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected() && connection.IsConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+        const auto noSession = qScopeGuard([&connection]() { connection.SetSession(nullptr); });
+        XenCache* cache = connection.GetCache();
+        cache->Update(XenObjectType::Pool, "OpaqueRef:pool", QVariantMap{{"name_label", "pool"}, {"other_config", QVariantMap{{"folder", "/old"}}}});
+        cache->Update(XenObjectType::Host, "OpaqueRef:host", QVariantMap{{"name_label", "host"}});
+        const QSharedPointer<Pool> pool = cache->ResolveObject<Pool>("OpaqueRef:pool");
+        const auto current = [&]()
+        {
+            const QMutexLocker locker(&mutex);
+            return otherConfig;
+        };
+
+        ChangeHostAutostartAction autostart(cache->ResolveObject<Host>("OpaqueRef:host"), true);
+        autostart.RunSync(&session);
+        QVERIFY(!autostart.HasError());
+        QCOMPARE(current(), (QJsonObject{{"folder", "/new"}, {"auto_poweron", "true"}}));
+
+        SetPoolPropertyAction choose(pool, "xo_migration_network", "network-uuid", "");
+        choose.RunSync(&session);
+        QVERIFY(!choose.HasError());
+        QCOMPARE(current(), (QJsonObject{{"folder", "/new"}, {"auto_poweron", "true"}, {"xo:migrationNetwork", "network-uuid"}}));
+
+        SetPoolPropertyAction clear(pool, "xo_migration_network", QString(), "");
+        clear.RunSync(&session);
+        QVERIFY(!clear.HasError());
+        QCOMPARE(current(), (QJsonObject{{"folder", "/new"}, {"auto_poweron", "true"}}));
+
+        {
+            const QMutexLocker locker(&mutex);
+            refuse = true;
+        }
+        ChangeHostAutostartAction refused(cache->ResolveObject<Host>("OpaqueRef:host"), false);
+        refused.RunSync(&session);
+        QVERIFY(refused.HasError());
     }
 
     void newVmOwnsOnlyTheDisksMadeForIt_data()

@@ -26,6 +26,7 @@
  */
 
 #include "setpoolpropertyaction.h"
+#include "../../xenapi/xenapi_Object.h"
 #include "../../xenapi/xenapi_Pool.h"
 #include "../../session.h"
 #include "xen/network/connection.h"
@@ -56,7 +57,11 @@ SetPoolPropertyAction::SetPoolPropertyAction(QSharedPointer<Pool> pool,
     else if (this->m_propertyName == "igmp_snooping_enabled")
         this->AddApiMethodToRoleCheck("pool.set_igmp_snooping_enabled");
     else if (this->m_propertyName == "xo_migration_network")
-        this->AddApiMethodToRoleCheck("pool.set_other_config");
+    {
+        this->AddApiMethodToRoleCheck("pool.remove_from_other_config");
+        if (!this->m_value.toString().isEmpty())
+            this->AddApiMethodToRoleCheck("pool.add_to_other_config");
+    }
 }
 
 void SetPoolPropertyAction::run()
@@ -101,20 +106,12 @@ void SetPoolPropertyAction::run()
         }
         else if (this->m_propertyName == "xo_migration_network")
         {
-            QVariantMap otherConfig = this->m_pool->GetOtherConfig();
+            // Only the one key: the cache may not have the latest changes to the others yet
             const QString networkRef = this->m_value.toString();
-
             if (networkRef.isEmpty())
-                otherConfig.remove("xo:migrationNetwork");
+                XenAPI::Object::remove_from_other_config(session, "pool", poolRef, "xo:migrationNetwork");
             else
-                otherConfig["xo:migrationNetwork"] = networkRef;
-
-            XenAPI::Pool::set_other_config(session, poolRef, otherConfig);
-
-            QVariantMap poolData = this->m_pool->GetData();
-            poolData["other_config"] = otherConfig;
-            this->m_pool->SetLocalData(poolData);
-            this->m_pool->Refresh();
+                XenAPI::Object::set_in_other_config(session, "pool", poolRef, "xo:migrationNetwork", networkRef);
         }
         else
         {

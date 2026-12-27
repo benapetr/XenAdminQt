@@ -30,7 +30,7 @@
 #include "xenlib/xen/session.h"
 #include "xenlib/xen/host.h"
 #include "xenlib/xen/pool.h"
-#include "xenlib/xen/api.h"
+#include "xenlib/xen/xenapi/xenapi_Object.h"
 #include "xenlib/xencache.h"
 #include <QDebug>
 
@@ -49,7 +49,8 @@ ChangeHostAutostartAction::ChangeHostAutostartAction(QSharedPointer<Host> host, 
         this->m_connection = host->GetConnection();
     }
     this->AddApiMethodToRoleCheck("pool.get_all");
-    this->AddApiMethodToRoleCheck("pool.set_other_config");
+    this->AddApiMethodToRoleCheck("pool.remove_from_other_config");
+    this->AddApiMethodToRoleCheck("pool.add_to_other_config");
 }
 
 void ChangeHostAutostartAction::run()
@@ -75,21 +76,9 @@ void ChangeHostAutostartAction::run()
         }
 
         this->SetPercentComplete(30);
-        QVariantMap otherConfig = pool->GetOtherConfig();
-        otherConfig["auto_poweron"] = this->m_enableAutostart_ ? "true" : "false";
-
-        XenRpcAPI api(this->GetSession());
-        QVariantList setConfigParams;
-        setConfigParams << GetSession()->GetSessionID() << pool->OpaqueRef() << otherConfig;
-
-        QByteArray setConfigRequest = api.BuildJsonRpcCall("pool.set_other_config", setConfigParams);
-        QByteArray setConfigResponse = this->GetConnection()->SendRequest(setConfigRequest);
-        api.ParseJsonRpcResponse(setConfigResponse);
-
-        QVariantMap poolData = pool->GetData();
-        poolData["other_config"] = otherConfig;
-        pool->SetLocalData(poolData);
-        pool->Refresh();
+        // Only the one key: the cache may not have the latest changes to the others yet
+        XenAPI::Object::set_in_other_config(this->GetSession(), "pool", pool->OpaqueRef(), "auto_poweron",
+                                            this->m_enableAutostart_ ? "true" : "false");
 
         this->SetPercentComplete(100);
         this->SetDescription(this->tr("VM autostart setting updated successfully"));

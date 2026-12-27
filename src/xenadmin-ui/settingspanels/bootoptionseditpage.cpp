@@ -35,6 +35,7 @@
 #include "xenlib/xen/asyncoperation.h"
 #include "xenlib/xen/network/connection.h"
 #include "xenlib/xen/session.h"
+#include "xenlib/xen/xenapi/xenapi_Object.h"
 #include "xenlib/xen/xenapi/xenapi_VM.h"
 #include "xenlib/xen/xenapi/xenapi_VBD.h"
 #include <algorithm>
@@ -211,6 +212,7 @@ AsyncOperation* BootOptionsEditPage::SaveSettings()
     const bool saveAsHvm = this->m_currentIsHVM;
     const bool bootFromCd = this->m_currentPVBootFromCD;
     const bool modeChanged = (this->m_currentIsHVM != this->m_origIsHVM);
+    const bool autoBootChanged = (autoBoot != this->m_origAutoBoot);
 
     QVariantMap otherConfig = this->m_objectDataCopy.value("other_config").toMap();
     otherConfig["auto_poweron"] = autoBoot ? "true" : "false";
@@ -236,6 +238,7 @@ AsyncOperation* BootOptionsEditPage::SaveSettings()
         public:
             BootOptionsOperation(QSharedPointer<VM> vm,
                                  bool autoBoot,
+                                 bool autoBootChanged,
                                  const QString& hvmOrder,
                                  const QString& pvArgs,
                                  bool saveAsHvm,
@@ -249,13 +252,18 @@ AsyncOperation* BootOptionsEditPage::SaveSettings()
                                  parent),
                   m_vm(vm),
                   m_autoBoot(autoBoot),
+                  m_autoBootChanged(autoBootChanged),
                   m_hvmOrder(hvmOrder),
                   m_pvArgs(pvArgs),
                   m_saveAsHvm(saveAsHvm),
                   m_bootFromCd(bootFromCd),
                   m_modeChanged(modeChanged)
             {
-                AddApiMethodToRoleCheck("VM.set_other_config");
+                if (autoBootChanged)
+                {
+                    AddApiMethodToRoleCheck("VM.remove_from_other_config");
+                    AddApiMethodToRoleCheck("VM.add_to_other_config");
+                }
                 AddApiMethodToRoleCheck("VM.set_HVM_boot_policy");
                 AddApiMethodToRoleCheck("VM.set_HVM_boot_params");
                 AddApiMethodToRoleCheck("VM.set_PV_args");
@@ -281,9 +289,9 @@ AsyncOperation* BootOptionsEditPage::SaveSettings()
 
                 SetPercentComplete(10);
 
-                QVariantMap otherConfig = m_vm->GetOtherConfig();
-                otherConfig["auto_poweron"] = m_autoBoot ? "true" : "false";
-                XenAPI::VM::set_other_config(session, m_vm->OpaqueRef(), otherConfig);
+                // Only the one key: the cache may not have the latest changes to the others yet
+                if (m_autoBootChanged)
+                    XenAPI::Object::set_in_other_config(session, "VM", m_vm->OpaqueRef(), "auto_poweron", m_autoBoot ? "true" : "false");
 
                 SetPercentComplete(30);
 
@@ -339,6 +347,7 @@ AsyncOperation* BootOptionsEditPage::SaveSettings()
         private:
             QSharedPointer<VM> m_vm;
             bool m_autoBoot;
+            bool m_autoBootChanged;
             QString m_hvmOrder;
             QString m_pvArgs;
             bool m_saveAsHvm;
@@ -348,6 +357,7 @@ AsyncOperation* BootOptionsEditPage::SaveSettings()
 
     return new BootOptionsOperation(this->m_vm,
                                     autoBoot,
+                                    autoBootChanged,
                                     hvmOrder,
                                     pvArgs,
                                     saveAsHvm,
