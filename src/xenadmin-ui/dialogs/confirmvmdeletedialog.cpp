@@ -193,9 +193,8 @@ void ConfirmVMDeleteDialog::initialize(const QList<QSharedPointer<VM>> &vms)
                 item->setText(1, vmName);
                 item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsUserCheckable);
                 
-                // Check by default if this VBD is the owner
-                bool isOwner = !vbd->GetData().value("empty").toBool();
-                item->setCheckState(0, isOwner ? Qt::Checked : Qt::Unchecked);
+                // Only disks that belong to the VM are deleted by default
+                item->setCheckState(0, vbd->IsOwner() ? Qt::Checked : Qt::Unchecked);
                 
                 // Store VBD ref in item data
                 item->setData(0, Qt::UserRole, vbd->OpaqueRef());

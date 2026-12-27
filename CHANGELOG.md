@@ -165,6 +165,8 @@ are omitted.
 - Disks made with a new VM or added to one are marked as belonging to it, as in
   XenCenter, and so are unused disks that are attached. Moving a VM used to leave
   such disks behind and still report success
+- Deleting a VM only preselects the disks that belong to it. Every disk that no
+  other VM uses was preselected, also one that was only attached to the VM
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 
