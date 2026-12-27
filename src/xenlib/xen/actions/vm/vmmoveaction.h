@@ -29,6 +29,7 @@
 #define VMMOVEACTION_H
 
 #include "../../asyncoperation.h"
+#include "../../../xenlib_global.h"
 #include <QString>
 #include <QMap>
 
@@ -45,7 +46,7 @@ class Host;
  * Optionally sets a new suspend SR for the VM.
  * Matches C# XenModel/Actions/VM/VMMoveAction.cs
  */
-class VMMoveAction : public AsyncOperation
+class XENLIB_EXPORT VMMoveAction : public AsyncOperation
 {
     Q_OBJECT
 
@@ -79,6 +80,9 @@ class VMMoveAction : public AsyncOperation
 
     private:
         static QMap<QString, QSharedPointer<SR>> getStorageMapping(QSharedPointer<VM> vm, QSharedPointer<SR> sr);
+
+        //! Attach the copy of a disk instead of the original. If that fails, the original is attached again and the copy destroyed.
+        void replaceDisk(const QString& vbdRef, const QString& oldVdiRef, const QString& newVdiRef, const QString& vdiName);
 
         QSharedPointer<VM> m_vm;
         QSharedPointer<Host> m_host;

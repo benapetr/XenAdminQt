@@ -69,7 +69,10 @@ VMMoveAction::VMMoveAction(QSharedPointer<VM> vm,
     AddApiMethodToRoleCheck("VM.set_name_description");
     AddApiMethodToRoleCheck("VM.set_suspend_SR");
     AddApiMethodToRoleCheck("VM.destroy");
+    AddApiMethodToRoleCheck("VDI.copy");
     AddApiMethodToRoleCheck("VDI.destroy");
+    AddApiMethodToRoleCheck("VBD.create");
+    AddApiMethodToRoleCheck("VBD.destroy");
 }
 
 VMMoveAction::VMMoveAction(QSharedPointer<VM> vm,
@@ -206,34 +209,7 @@ void VMMoveAction::run()
             return;
         }
 
-        // Get the new VDI from cache (it should be updated after task completes)
-        QSharedPointer<VDI> newVDI = cache->ResolveObject<VDI>(newVDIRef);
-        if (!newVDI || !newVDI->IsValid())
-        {
-            this->setError("Failed to retrieve new VDI from cache");
-            return;
-        }
-
-        // Create a new VBD for the new VDI
-        QVariantMap newVBDRecord;
-        newVBDRecord["userdevice"] = oldVBD->GetUserdevice();
-        newVBDRecord["bootable"] = oldVBD->IsBootable();
-        newVBDRecord["mode"] = oldVBD->GetMode();
-        newVBDRecord["type"] = oldVBD->GetType();
-        newVBDRecord["unpluggable"] = oldVBD->IsUnpluggable();
-        newVBDRecord["other_config"] = oldVBD->GetOtherConfig();
-        newVBDRecord["VDI"] = newVDIRef;
-        newVBDRecord["VM"] = this->m_vm->OpaqueRef();
-
-        // Create the new VBD
-        QString newVBDRef = XenAPI::VBD::create(GetSession(), newVBDRecord);
-        if (newVBDRef.isEmpty())
-        {
-            setError("Failed to create new VBD");
-            return;
-        }
-
-        // New VBD created (cache will update automatically)
+        this->replaceDisk(vbdRef, vdiRef, newVDIRef, vdiName);
 
         // Try to destroy the old VDI
         try
@@ -253,16 +229,7 @@ void VMMoveAction::run()
 
     // Set suspend SR if specified
     if (this->m_sr)
-    {
-        try
-        {
-            XenAPI::VM::set_suspend_SR(GetSession(), this->m_vm->OpaqueRef(), this->m_sr->OpaqueRef());
-        }
-        catch (...)
-        {
-            qWarning() << "Failed to set suspend SR for VM" << this->m_vm->GetName();
-        }
-    }
+        XenAPI::VM::set_suspend_SR(GetSession(), this->m_vm->OpaqueRef(), this->m_sr->OpaqueRef());
 
     if (!failedVDIDestroys.isEmpty())
     {
@@ -272,4 +239,51 @@ void VMMoveAction::run()
 
     this->SetPercentComplete(100);
     this->SetDescription("Moved");
+}
+
+void VMMoveAction::replaceDisk(const QString& vbdRef, const QString& oldVdiRef, const QString& newVdiRef, const QString& vdiName)
+{
+    // C# deletes the old disk first. This way the VM keeps it if the copy can't be attached.
+    QVariantMap vbd;
+    bool detached = false;
+    try
+    {
+        const QVariantMap oldVbd = XenAPI::VBD::get_record(GetSession(), vbdRef);
+        for (const char* field : {"VM", "userdevice", "bootable", "mode", "type", "unpluggable", "other_config",
+                                  "empty", "qos_algorithm_type", "qos_algorithm_params"}) // The server needs all of them
+            vbd[field] = oldVbd.value(field);
+
+        XenAPI::VBD::destroy(GetSession(), vbdRef); // A VM can't have two disks with the same device number
+        detached = true;
+        vbd["VDI"] = newVdiRef;
+        XenAPI::VBD::create(GetSession(), vbd);
+    } catch (const std::exception& e)
+    {
+        const QString error = QString::fromUtf8(e.what());
+        qWarning() << "Failed to replace the disk" << oldVdiRef << "by its copy:" << error;
+        try
+        {
+            if (detached)
+            {
+                vbd["VDI"] = oldVdiRef;
+                XenAPI::VBD::create(GetSession(), vbd);
+            }
+        } catch (const std::exception& restoreError)
+        {
+            qWarning() << "Failed to attach the original disk again:" << restoreError.what();
+            // The copy is kept as well: if the answer was lost, it may be attached
+            throw std::runtime_error(tr("'%1' was copied, but the copy could not be attached, and the original disk could not be "
+                                        "attached again. Neither of them was deleted.\n%2").arg(vdiName, error).toStdString());
+        }
+
+        try
+        {
+            XenAPI::VDI::destroy(GetSession(), newVdiRef);
+        } catch (const std::exception& cleanupError)
+        {
+            qWarning() << "Failed to destroy the copy" << newVdiRef << ":" << cleanupError.what();
+        }
+        throw std::runtime_error(tr("The copy of '%1' could not be attached. The VM still uses the original disk.\n%2")
+                                     .arg(vdiName, error).toStdString());
+    }
 }

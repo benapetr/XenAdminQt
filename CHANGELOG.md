@@ -212,6 +212,8 @@ are omitted.
   cancelled upload no longer leaves its disk on the server
 - Importing an OVF/OVA package or a disk image no longer fails when the VM is created, and
   a disk image imported with UEFI becomes a VM that can boot
+- Moving a VM to another storage works, and if the copy of a disk can't be attached, the
+  VM keeps the original and the copy is removed
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 
