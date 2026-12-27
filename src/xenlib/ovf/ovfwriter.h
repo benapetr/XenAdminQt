@@ -44,8 +44,8 @@ class QFile;
  */
 struct OvfDiskEntry
 {
-    QString fileId;           ///< References/@File/@ovf:id (e.g. "file1")
-    QString diskId;           ///< DiskSection/@Disk/@ovf:diskId (e.g. "disk1")
+    QString fileId;           ///< References/@File/@ovf:id (one for each VDI)
+    QString diskId;           ///< DiskSection/@Disk/@ovf:diskId (one for each VDI)
     QString href;             ///< Relative file name (e.g. "vdi-uuid.vhd")
     qint64 physicalBytes = 0; ///< vdi.physical_utilisation — populatedSize
     qint64 virtualBytes  = 0; ///< vdi.virtual_size — capacity

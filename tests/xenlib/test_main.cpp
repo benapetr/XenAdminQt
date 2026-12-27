@@ -4385,6 +4385,83 @@ private slots:
         QCOMPARE(VhdFile::VirtualSize(dir.filePath("disk.vhd")), qint64(6 * 1024 * 1024));
     }
 
+    void exportedVmsKeepTheirDisks_data()
+    {
+        QTest::addColumn<bool>("compress");
+        QTest::newRow("plain") << false;
+        QTest::newRow("compressed") << true;
+    }
+
+    void exportedVmsKeepTheirDisks()
+    {
+        if (!QSslSocket::supportsSsl())
+            QSKIP("TLS backend unavailable");
+        QFETCH(bool, compress);
+        const QString cert = QFINDTESTDATA("transport-testdata/server-cert.pem");
+        const QString key = QFINDTESTDATA("transport-testdata/server-key.pem");
+        TransportTestServer api(cert, key, {TransportTestServer::Login});
+        api.setKeepAlive();
+        api.setHandler([](const QString& method, const QJsonArray&, QJsonValue& answer)
+        {
+            if (method == "task.create")
+                answer = "OpaqueRef:task";
+            else if (method == "task.get_record")
+                answer = QJsonObject{{"status", "success"}, {"progress", 1.0}, {"result", ""}, {"error_info", QJsonArray()}};
+            else
+                return false;
+            return true;
+        });
+        const int port = api.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected() && connection.IsConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+        const auto noSession = qScopeGuard([&connection]() { connection.SetSession(nullptr); });
+        XenCache* cache = connection.GetCache();
+        QList<QSharedPointer<VM>> vms;
+        for (const QString& name : {QString("web"), QString("db")}) // Each has a disk of its own, and both use another one
+        {
+            cache->Update(XenObjectType::VM, name, QVariantMap{{"name_label", name}, {"uuid", name + "-uuid"}, {"VBDs", QStringList{name + "0", name + "1"}}});
+            cache->Update(XenObjectType::VBD, name + "0", QVariantMap{{"VM", name}, {"VDI", name + "-disk"}, {"type", "Disk"}, {"userdevice", "0"}});
+            cache->Update(XenObjectType::VBD, name + "1", QVariantMap{{"VM", name}, {"VDI", "shared"}, {"type", "Disk"}, {"userdevice", "1"}});
+            cache->Update(XenObjectType::VDI, name + "-disk", QVariantMap{{"name_label", "Root"}, {"uuid", name + "-vdi"}, {"virtual_size", 4 * 1024 * 1024}});
+            vms.append(cache->ResolveObject<VM>(name));
+        }
+        cache->Update(XenObjectType::VDI, "shared", QVariantMap{{"name_label", "Shared"}, {"uuid", "shared-vdi"}, {"virtual_size", 4 * 1024 * 1024}});
+
+        UploadTestServer server(cert, key, {});
+        server.setDownload(makeVhd(1));
+        const int downloadPort = server.startListening();
+        QVERIFY(downloadPort > 0);
+        QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::HttpProxy, "127.0.0.1", quint16(downloadPort)));
+        const auto noProxy = qScopeGuard([]() { QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::NoProxy)); });
+
+        QTemporaryDir dir;
+        ExportApplianceAction action(vms, dir.path(), "backup", {}, false, true, QString(), QString(), true, compress, true);
+        action.RunSync(&session);
+        QVERIFY2(action.GetState() == AsyncOperation::Completed, qPrintable(action.GetErrorMessage()));
+        QCOMPARE(server.requests().size(), 3);
+
+        const QString suffix = compress ? ".vhd.gz" : ".vhd";
+        for (const QString& file : {QString("backup/backup.ovf"), QString("backup.ova")})
+        {
+            const OvfPackage package(dir.filePath(file));
+            QVERIFY2(package.IsValid(), qPrintable(package.ParseError()));
+            QCOMPARE(package.DiskFileRefs(), QStringList({"web-vdi" + suffix, "shared-vdi" + suffix, "db-vdi" + suffix}));
+            QCOMPARE(package.DiskFileRefsBySystem().value("web"), QStringList({"web-vdi" + suffix, "shared-vdi" + suffix}));
+            QCOMPARE(package.DiskFileRefsBySystem().value("db"), QStringList({"db-vdi" + suffix, "shared-vdi" + suffix}));
+        }
+        QTemporaryDir extracted;
+        QString error;
+        QVERIFY2(OvfPackage::ExtractAllToDir(dir.filePath("backup.ova"), extracted.path(), error), qPrintable(error));
+        QVERIFY2(OvfPackage::VerifyManifest(extracted.path(), "backup", error), qPrintable(error));
+        QCOMPARE(QDir(extracted.path()).entryList(QDir::Files).size(), 5); // Three disks, the descriptor and the manifest
+    }
+
     void ovaMayHaveBigFiles()
     {
         const qint64 big = 9LL * 1024 * 1024 * 1024; // More than fits in the usual size field

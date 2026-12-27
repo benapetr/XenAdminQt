@@ -224,6 +224,7 @@ are omitted.
   kilobytes, and disk sizes without a unit are bytes
 - OVA packages with disk files of 8 GiB and more are written and read correctly, and a
   damaged package or a full disk is reported
+- VMs that are exported together as an appliance keep their own disks when imported again
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

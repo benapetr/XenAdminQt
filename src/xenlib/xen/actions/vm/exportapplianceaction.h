@@ -31,6 +31,7 @@
 #include "../../asyncoperation.h"
 #include "../../vm.h"
 #include "../../../ovf/ovfwriter.h"
+#include <QSet>
 #include <QList>
 #include <QSharedPointer>
 #include <QString>
@@ -148,6 +149,7 @@ class ExportApplianceAction : public AsyncOperation
         bool m_compressFiles;
         bool m_shouldVerify;
         bool m_createdAppFolder = false; ///< true if run() created the appliance subfolder
+        QSet<QString> m_exportedVdis;
 };
 
 #endif // EXPORTAPPLIANCEACTION_H

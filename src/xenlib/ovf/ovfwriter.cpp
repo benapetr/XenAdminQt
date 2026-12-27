@@ -27,6 +27,7 @@
 
 #include "ovfwriter.h"
 #include "tarheader.h"
+#include <QSet>
 
 #include <QXmlStreamWriter>
 #include <QFile>
@@ -114,22 +115,35 @@ bool OvfWriter::saveToFile(const OvfEnvelopeData& envelope, const QString& ovfFi
     return true;
 }
 
+// The disks that are files, each of them once: several VMs may use the same disk
+static QList<OvfDiskEntry> filesOf(const OvfEnvelopeData& envelope)
+{
+    QList<OvfDiskEntry> files;
+    QSet<QString> seen;
+    for (const OvfVirtualSystemEntry& sys : envelope.systems)
+    {
+        for (const OvfDiskEntry& disk : sys.disks)
+        {
+            if (disk.isCdrom || seen.contains(disk.href))
+                continue;
+            seen.insert(disk.href);
+            files.append(disk);
+        }
+    }
+    return files;
+}
+
 // ── Private: XML section writers ────────────────────────────────────────────
 
 void OvfWriter::writeReferences(QXmlStreamWriter& xml, const OvfEnvelopeData& env) const
 {
     xml.writeStartElement(NS_OVF, QStringLiteral("References"));
-    for (const OvfVirtualSystemEntry& sys : env.systems)
+    for (const OvfDiskEntry& disk : filesOf(env))
     {
-        for (const OvfDiskEntry& disk : sys.disks)
-        {
-            if (disk.isCdrom)
-                continue;
-            xml.writeStartElement(NS_OVF, QStringLiteral("File"));
-            xml.writeAttribute(NS_OVF, QStringLiteral("id"),   disk.fileId);
-            xml.writeAttribute(NS_OVF, QStringLiteral("href"), disk.href);
-            xml.writeEndElement();
-        }
+        xml.writeStartElement(NS_OVF, QStringLiteral("File"));
+        xml.writeAttribute(NS_OVF, QStringLiteral("id"),   disk.fileId);
+        xml.writeAttribute(NS_OVF, QStringLiteral("href"), disk.href);
+        xml.writeEndElement();
     }
     xml.writeEndElement(); // References
 }
@@ -139,24 +153,19 @@ void OvfWriter::writeDiskSection(QXmlStreamWriter& xml, const OvfEnvelopeData& e
     xml.writeStartElement(NS_OVF, QStringLiteral("DiskSection"));
     xml.writeTextElement(NS_OVF, QStringLiteral("Info"),
                          QStringLiteral("Virtual disk information"));
-    for (const OvfVirtualSystemEntry& sys : env.systems)
+    for (const OvfDiskEntry& disk : filesOf(env))
     {
-        for (const OvfDiskEntry& disk : sys.disks)
-        {
-            if (disk.isCdrom)
-                continue;
-            xml.writeStartElement(NS_OVF, QStringLiteral("Disk"));
-            xml.writeAttribute(NS_OVF, QStringLiteral("capacity"),
-                               QString::number(disk.virtualBytes));
-            xml.writeAttribute(NS_OVF, QStringLiteral("capacityAllocationUnits"),
-                               QStringLiteral("byte"));
-            xml.writeAttribute(NS_OVF, QStringLiteral("diskId"),  disk.diskId);
-            xml.writeAttribute(NS_OVF, QStringLiteral("fileRef"), disk.fileId);
-            xml.writeAttribute(NS_OVF, QStringLiteral("format"),  VHD_FORMAT_URI);
-            xml.writeAttribute(NS_OVF, QStringLiteral("populatedSize"),
-                               QString::number(disk.physicalBytes));
-            xml.writeEndElement(); // Disk
-        }
+        xml.writeStartElement(NS_OVF, QStringLiteral("Disk"));
+        xml.writeAttribute(NS_OVF, QStringLiteral("capacity"),
+                           QString::number(disk.virtualBytes));
+        xml.writeAttribute(NS_OVF, QStringLiteral("capacityAllocationUnits"),
+                           QStringLiteral("byte"));
+        xml.writeAttribute(NS_OVF, QStringLiteral("diskId"),  disk.diskId);
+        xml.writeAttribute(NS_OVF, QStringLiteral("fileRef"), disk.fileId);
+        xml.writeAttribute(NS_OVF, QStringLiteral("format"),  VHD_FORMAT_URI);
+        xml.writeAttribute(NS_OVF, QStringLiteral("populatedSize"),
+                           QString::number(disk.physicalBytes));
+        xml.writeEndElement(); // Disk
     }
     xml.writeEndElement(); // DiskSection
 }
@@ -357,10 +366,8 @@ bool OvfWriter::createManifest(const OvfEnvelopeData& envelope,
     // Build list of files to hash: .ovf first, then each VHD
     QStringList fileNames;
     fileNames << ovfFileName;
-    for (const OvfVirtualSystemEntry& sys : envelope.systems)
-        for (const OvfDiskEntry& disk : sys.disks)
-            if (!disk.isCdrom)
-                fileNames << disk.href;
+    for (const OvfDiskEntry& disk : filesOf(envelope))
+        fileNames << disk.href;
 
     // Compute SHA256 for each existing file
     QStringList lines;
@@ -440,10 +447,8 @@ bool OvfWriter::createOva(const OvfEnvelopeData& envelope,
     // OVF spec mandates: .ovf first, then disk files, then .mf, then .cert
     QStringList memberNames;
     memberNames << ovfFileName;
-    for (const OvfVirtualSystemEntry& sys : envelope.systems)
-        for (const OvfDiskEntry& disk : sys.disks)
-            if (!disk.isCdrom)
-                memberNames << disk.href;
+    for (const OvfDiskEntry& disk : filesOf(envelope))
+        memberNames << disk.href;
 
     const QString baseName  = QFileInfo(ovfFileName).baseName();
     const QString mfFile    = baseName + QStringLiteral(".mf");
@@ -491,6 +496,7 @@ bool OvfWriter::compressVhds(OvfEnvelopeData& envelope, const QString& packageDi
     return false;
 #else
     static const int BUF_SIZE = 64 * 1024;
+    QSet<QString> compressed; // Several VMs may use the same disk
 
     for (OvfVirtualSystemEntry& sys : envelope.systems)
     {
@@ -501,6 +507,12 @@ bool OvfWriter::compressVhds(OvfEnvelopeData& envelope, const QString& packageDi
 
             const QString srcPath = packageDir + QDir::separator() + disk.href;
             const QString gzPath  = srcPath + QStringLiteral(".gz");
+
+            if (compressed.contains(disk.href))
+            {
+                disk.href += QStringLiteral(".gz");
+                continue;
+            }
 
             if (!QFile::exists(srcPath))
                 continue;
@@ -542,7 +554,8 @@ bool OvfWriter::compressVhds(OvfEnvelopeData& envelope, const QString& packageDi
             }
 
             QFile::remove(srcPath);
-            disk.href = disk.href + QStringLiteral(".gz");
+            compressed.insert(disk.href);
+            disk.href += QStringLiteral(".gz");
         }
     }
 

@@ -391,7 +391,6 @@ bool ExportApplianceAction::buildVirtualSystem(const QSharedPointer<VM>& vm,
     const QList<QSharedPointer<VBD>> vbds = vm->GetVBDs();
     const int vbdTotal = vbds.size();
     int diskIndex = 0;
-    int fileIndex = 1; // For file IDs: "file1", "file2", …
 
     for (int vi = 0; vi < vbdTotal; ++vi)
     {
@@ -431,23 +430,27 @@ bool ExportApplianceAction::buildVirtualSystem(const QSharedPointer<VM>& vm,
                                   ? QStringLiteral("Disk %1").arg(diskIndex)
                                   : vdi->GetName();
 
-        disk.fileId  = QStringLiteral("file%1").arg(fileIndex);
-        disk.diskId  = QStringLiteral("disk%1").arg(fileIndex);
+        // Unique in the whole package, not only for this VM
+        disk.fileId  = QStringLiteral("file-") + vdiUuid;
+        disk.diskId  = QStringLiteral("disk-") + vdiUuid;
         disk.href    = vdiUuid + QStringLiteral(".vhd");
         disk.physicalBytes = physBytes;
         disk.virtualBytes  = virtBytes;
         disk.name        = diskName;
         disk.description = vdi->GetDescription();
-        ++fileIndex;
         ++diskIndex;
 
         const QString vhdPath = appFolder + QDir::separator() + disk.href;
 
-        // Download VHD
-        if (!this->downloadVhd(vdiUuid, virtBytes, vhdPath, diskName,
-                               vmTotal, vmIndex, vi, vbdTotal))
+        // Download VHD, unless another VM uses the same disk
+        if (!this->m_exportedVdis.contains(vdiUuid))
         {
-            return false;
+            if (!this->downloadVhd(vdiUuid, virtBytes, vhdPath, diskName,
+                                   vmTotal, vmIndex, vi, vbdTotal))
+            {
+                return false;
+            }
+            this->m_exportedVdis.insert(vdiUuid);
         }
 
         sys.disks << disk;
