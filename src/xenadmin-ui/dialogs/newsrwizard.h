@@ -161,6 +161,7 @@ class NewSRWizard : public QWizard
         void onTestConnection();
         void onCreateNewSRToggled(bool checked);
         void onExistingSRSelected();
+        void resetNetworkScan();
         void onIscsiTargetChanged();
         void onScanISCSITarget();
         void onISCSIIqnSelected(int index);

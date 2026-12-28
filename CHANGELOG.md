@@ -437,6 +437,8 @@ are omitted.
 - Reattaching SMB and GFS2 storage opens the right page of the wizard, and storage that
   the wizard can't configure is refused
 - SMB storage can be created, scanned and reattached
+- "Reattach existing SR" needs a selected storage, and what was found is forgotten when
+  the server or path changes
 
 ## [v0.2.0-beta] - 2026-11-26
 

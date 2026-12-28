@@ -225,6 +225,8 @@ void NewSRWizard::initializeConfigurationPage()
 {
     this->connect(this->ui->serverLineEdit, &QLineEdit::textChanged, this, &NewSRWizard::onConfigurationChanged);
     this->connect(this->ui->serverPathLineEdit, &QLineEdit::textChanged, this, &NewSRWizard::onConfigurationChanged);
+    this->connect(this->ui->serverLineEdit, &QLineEdit::textChanged, this, &NewSRWizard::resetNetworkScan);
+    this->connect(this->ui->serverPathLineEdit, &QLineEdit::textChanged, this, &NewSRWizard::resetNetworkScan);
     this->connect(this->ui->usernameLineEdit, &QLineEdit::textChanged, this, &NewSRWizard::onConfigurationChanged);
     this->connect(this->ui->passwordLineEdit, &QLineEdit::textChanged, this, &NewSRWizard::onConfigurationChanged);
     this->connect(this->ui->portSpinBox, QOverload<int>::of(&QSpinBox::valueChanged), this, &NewSRWizard::onConfigurationChanged);
@@ -371,6 +373,7 @@ void NewSRWizard::onSRTypeChanged()
     }
 
     this->ui->typeDescriptionText->setPlainText(description);
+    this->resetNetworkScan();
     this->updateConfigurationSection();
 
     if (QWizardPage* typePage = this->page(Page_Type))
@@ -424,7 +427,15 @@ bool NewSRWizard::validateConfigurationPage() const
         case SRType::NFS_ISO:
         case SRType::CIFS:
         case SRType::CIFS_ISO:
-            return this->validateNetworkConfig();
+            if (!this->validateNetworkConfig())
+                return false;
+            // C# VHDoNFS.EnableNext. Without a selection a new SR would be created
+            if (!this->m_forceReattach && this->ui->reattachExistingSRRadio->isChecked() && this->ui->existingSRsList->selectedItems().isEmpty())
+            {
+                QMessageBox::warning(self, this->windowTitle(), tr("Select the storage repository to reattach."));
+                return false;
+            }
+            return true;
         case SRType::iSCSI:
             if (!this->validateISCSIConfig())
                 return false;
@@ -564,9 +575,9 @@ void NewSRWizard::collectConfiguration()
     } else if (this->m_selectedSRType == SRType::iSCSI)
     {
         // Keep the SR that evaluateIscsiProbeDecision() found and the user chose to reattach
-    } else if (this->ui->reattachExistingSRRadio->isChecked() && this->ui->existingSRsList->currentItem())
+    } else if (this->ui->reattachExistingSRRadio->isChecked() && !this->ui->existingSRsList->selectedItems().isEmpty())
     {
-        this->m_selectedSRUuid = this->ui->existingSRsList->currentItem()->data(Qt::UserRole).toString();
+        this->m_selectedSRUuid = this->ui->existingSRsList->selectedItems().first()->data(Qt::UserRole).toString();
     } else
     {
         this->m_selectedSRUuid.clear();
@@ -822,6 +833,16 @@ void NewSRWizard::updateNetworkReattachUI(bool enabled)
         this->ui->createNewSRRadio->setChecked(true);
         this->ui->existingSRsList->clear();
     }
+}
+
+// What was found at another location must not be attached from this one (C# NfsServerPathTextBox_TextChanged)
+void NewSRWizard::resetNetworkScan()
+{
+    if (this->m_forceReattach)
+        return;
+
+    this->updateNetworkReattachUI(false);
+    this->ui->connectionStatusLabel->clear();
 }
 
 void NewSRWizard::applyReattachDefaults(const QSharedPointer<SR>& srToReattach)
@@ -1116,7 +1137,7 @@ void NewSRWizard::onCreateNewSRToggled(bool checked)
 void NewSRWizard::onExistingSRSelected()
 {
     this->clearPlannedProbeSelections();
-    if (this->ui->existingSRsList->currentItem())
+    if (!this->ui->existingSRsList->selectedItems().isEmpty())
         this->ui->reattachExistingSRRadio->setChecked(true);
     this->onConfigurationChanged();
 }
