@@ -383,6 +383,8 @@ are omitted.
 - The HA wizard no longer lets you continue with more host failures to tolerate than the
   pool can handle. The number it suggests is calculated after checking which VMs can be
   restarted on other servers, and Next waits for that check.
+- Fixed crashes when a server is removed from the list after you viewed one of its VMs or
+  while its pool is selected.
 
 ## [v0.2.0-beta] - 2026-11-26
 

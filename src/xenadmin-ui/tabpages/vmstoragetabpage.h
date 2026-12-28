@@ -70,10 +70,11 @@ class VMStorageTabPage : public BaseTabPage
         }
         bool IsApplicableForObjectType(XenObjectType objectType) const override;
 
-        void SetObject(QSharedPointer<XenObject> object) override;
 
     protected:
         void refreshContent() override;
+        void removeObject() override;
+        void updateObject() override;
         bool eventFilter(QObject* watched, QEvent* event) override;
 
     private slots:

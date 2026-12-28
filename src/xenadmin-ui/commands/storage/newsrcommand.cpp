@@ -63,7 +63,7 @@ bool NewSRCommand::CanRun() const
 
     QSharedPointer<XenObject> ob = this->GetObject();
 
-    if (!mainWindow() || !ob || !ob->GetConnection()->IsConnected())
+    if (!mainWindow() || !ob || !ob->IsConnected())
         return false;
 
     XenObjectType objectType = getSelectedObjectType();

@@ -138,23 +138,19 @@ bool VMStorageTabPage::IsApplicableForObjectType(XenObjectType objectType) const
     return objectType == XenObjectType::VM;
 }
 
-void VMStorageTabPage::SetObject(QSharedPointer<XenObject> object)
+void VMStorageTabPage::removeObject()
 {
-    // Disconnect previous object updates
     if (this->m_connection && this->m_connection->GetCache())
-    {
         disconnect(this->m_connection->GetCache(), &XenCache::objectChanged, this, &VMStorageTabPage::onCacheObjectChanged);
-    }
+    this->m_vm.clear();
+}
 
+void VMStorageTabPage::updateObject()
+{
     // Connect to object updates for real-time CD/DVD changes
-    if (object->GetObjectType() == XenObjectType::VM)
-    {
-        this->m_vm = qSharedPointerDynamicCast<VM>(object);
-        connect(object->GetCache(), &XenCache::objectChanged, this, &VMStorageTabPage::onCacheObjectChanged, Qt::UniqueConnection);
-    }
-
-    // Call base implementation
-    BaseTabPage::SetObject(object);
+    this->m_vm = qSharedPointerDynamicCast<VM>(this->m_object);
+    if (this->m_vm)
+        connect(this->m_vm->GetCache(), &XenCache::objectChanged, this, &VMStorageTabPage::onCacheObjectChanged, Qt::UniqueConnection);
 }
 
 void VMStorageTabPage::onObjectDataReceived(QString type, QString ref, QVariantMap data)
