@@ -244,8 +244,7 @@ void FolderAction::run()
     int done = 0;
     for (const ObjectMove& move : std::as_const(this->m_moves))
     {
-        if (this->IsCancelled())
-            return;
+        this->checkCancelled();
         if (move.newPath.isEmpty())
             XenAPI::Object::remove_from_other_config(this->GetSession(), move.typeName, move.ref, FoldersManager::FOLDER_KEY);
         else
@@ -256,8 +255,9 @@ void FolderAction::run()
     }
 
     // Last, so that a failure leaves too many folders rather than too few
-    if (this->m_emptyFoldersChanged && !this->IsCancelled())
+    if (this->m_emptyFoldersChanged)
     {
+        this->checkCancelled();
         const QSharedPointer<Pool> pool = connection && connection->GetCache() ? connection->GetCache()->GetPoolOfOne() : QSharedPointer<Pool>();
         if (!pool)
             throw std::runtime_error(tr("The pool was not found").toStdString());

@@ -280,7 +280,7 @@ void PerfmonDefinitionAction::refreshPerfmonOnHosts(const QList<QSharedPointer<H
 {
     for (const QSharedPointer<Host>& host : hosts)
     {
-        if (this->IsCancelled())
+        if (this->IsCancelRequested())
             return;
 
         try

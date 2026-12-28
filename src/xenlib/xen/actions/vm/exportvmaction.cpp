@@ -174,7 +174,7 @@ void ExportVmAction::run()
                                  .arg(mb, 0, 'f', 1));
         },
         [this]() -> bool {
-            return this->IsCancelled();
+            return this->IsCancelRequested();
         }
     );
 
@@ -202,6 +202,7 @@ void ExportVmAction::run()
     if (!success)
     {
         QFile::remove(tmpFile);
+        this->checkCancelled();
 
         // Diagnose failure type in priority order, matching C# ExportVmAction failure descriptions.
         // 1. VDI_IN_USE comes from the XenServer task that progressPoll() waits for.
@@ -230,11 +231,10 @@ void ExportVmAction::run()
         return;
     }
 
-    if (this->IsCancelled())
+    if (this->IsCancelRequested())
     {
         QFile::remove(tmpFile);
-        this->setState(OperationState::Cancelled);
-        return;
+        this->cancelRun();
     }
 
     // The download can end normally although the export failed, with an incomplete file
@@ -264,7 +264,7 @@ void ExportVmAction::run()
 
         const XvaVerifyResult result = XvaVerifier::Verify(
             tmpFile,
-            [this]() -> bool { return this->IsCancelled(); },
+            [this]() -> bool { return this->IsCancelRequested(); },
             [this, &tmpInfo](qint64 bytesVerified) {
                 // Estimate progress from 50% to 95% proportional to bytes
                 const qint64 total = tmpInfo.size();

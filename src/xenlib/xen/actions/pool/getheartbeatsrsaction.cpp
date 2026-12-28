@@ -105,8 +105,7 @@ void GetHeartbeatSRsAction::run()
 
     for (const QSharedPointer<SR>& sr : srs)
     {
-        if (this->IsCancelled())
-            return;
+        this->checkCancelled();
 
         if (!sr || !sr->IsValid() || !sr->IsShared() || sr->IsToolsSR())
         {
@@ -135,7 +134,7 @@ void GetHeartbeatSRsAction::run()
                 QVariantMap taskRecord;
                 QString status;
 
-                while (!this->IsCancelled())
+                while (!this->IsCancelRequested())
                 {
                     taskRecord = api.GetTaskRecord(taskRef).toMap();
                     if (taskRecord.isEmpty())
@@ -168,9 +167,11 @@ void GetHeartbeatSRsAction::run()
                 }
 
                 this->destroyTask();
-                if (this->IsCancelled())
-                    return;
+                this->checkCancelled();
             }
+        } catch (const CancelledException&)
+        {
+            throw;
         } catch (const std::exception& ex)
         {
             wrapper.enabled = false;

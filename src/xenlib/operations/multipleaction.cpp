@@ -27,6 +27,7 @@
 
 #include "multipleaction.h"
 #include <QDebug>
+#include <algorithm>
 
 MultipleAction::MultipleAction(XenConnection* connection,
                                      const QString& title,
@@ -118,6 +119,11 @@ void MultipleAction::run()
 
     this->runSubOperations(exceptions);
 
+    // If all members ended before they could be cancelled, there was nothing left to cancel
+    if (!this->HasError() && std::any_of(this->m_subOperations.cbegin(), this->m_subOperations.cend(),
+                                         [](const AsyncOperation* subOp) { return !subOp->IsCompleted(); }))
+        this->checkCancelled();
+
     this->SetPercentComplete(100);
     this->SetDescription(this->m_endDescription);
 
@@ -133,18 +139,13 @@ void MultipleAction::run()
     {
         // Single exception - already set in runSubOperations
     }
-
-    if (this->IsCancelled())
-    {
-        this->setError(tr("Operation cancelled"));
-    }
 }
 
 void MultipleAction::runSubOperations(QStringList& exceptions)
 {
     for (AsyncOperation* subOp : m_subOperations)
     {
-        if (IsCancelled())
+        if (IsCancelRequested())
         {
             break; // Don't start any more operations
         }

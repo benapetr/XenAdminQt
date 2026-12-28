@@ -129,6 +129,8 @@ void DetachVirtualDiskAction::run()
         }
     }
 
+    this->checkCancelled();
+
     // Step 2: Destroy VBD
     this->SetPercentComplete(50);
     this->SetDescription(tr("Destroying VBD..."));

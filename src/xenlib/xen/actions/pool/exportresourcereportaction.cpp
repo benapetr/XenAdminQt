@@ -82,7 +82,7 @@ void ExportResourceReportAction::fetchMetrics()
     QObject::connect(&timer, &QTimer::timeout, &loop, &QEventLoop::quit);
     timer.start(200); // Notices when the user cancels
     auto pending = [&replies]() { return std::any_of(replies.begin(), replies.end(), [](QNetworkReply* reply) { return !reply->isFinished(); }); };
-    while (pending() && !this->IsCancelled() && elapsed.elapsed() < kMetricsTimeoutMs)
+    while (pending() && !this->IsCancelRequested() && elapsed.elapsed() < kMetricsTimeoutMs)
         loop.exec();
 
     for (QNetworkReply* reply : replies)
@@ -100,8 +100,7 @@ void ExportResourceReportAction::run()
 {
     this->SetDescription(tr("Exporting..."));
     this->fetchMetrics();
-    if (this->IsCancelled())
-        throw CancelledException();
+    this->checkCancelled();
     this->SetPercentComplete(kMetricsProgress);
 
     ResourceReport report(this->GetConnection(), [this](const QString& type, const QString& uuid, const QString& metric)
@@ -111,9 +110,9 @@ void ExportResourceReportAction::run()
     if (!report.Collect([this](int percent)
         {
             this->SetPercentComplete(kMetricsProgress + (95 - kMetricsProgress) * percent / 100);
-            return !this->IsCancelled();
+            return !this->IsCancelRequested();
         }))
-        throw CancelledException();
+        this->cancelRun();
 
     // A file that is there already is only replaced once all is written
     const QByteArray content = this->m_format == Format::Csv ? report.ToCsv() : report.ToXlsx();

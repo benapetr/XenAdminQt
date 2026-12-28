@@ -116,7 +116,7 @@ void VMDestroyAction::run()
                 vdiRefs.append(vdiRef);
         }
 
-        destroyVM(this->GetSession(), this->m_vm->OpaqueRef(), vdiRefs, this->m_snapshotsToDelete);
+        destroyVM(this->GetSession(), this->m_vm->OpaqueRef(), vdiRefs, this->m_snapshotsToDelete, [this]() { this->checkCancelled(); });
         this->SetDescription(tr("VM destroyed"));
     } catch (const std::exception& e)
     {
@@ -149,12 +149,15 @@ QStringList VMDestroyAction::ownerVdiRefs(XenAPI::Session* session, const QStrin
 void VMDestroyAction::destroyVM(XenAPI::Session* session,
                                 const QString& vmRef,
                                 const QStringList& vdiRefsToDelete,
-                                const QStringList& snapshotRefsToDelete)
+                                const QStringList& snapshotRefsToDelete,
+                                const std::function<void()>& checkpoint)
 {
     QStringList errors;
 
     for (const QString& snapshotRef : snapshotRefsToDelete)
     {
+        if (checkpoint)
+            checkpoint();
         try
         {
             const QVariantMap snapshotRecord = XenAPI::VM::get_record(session, snapshotRef);
@@ -177,6 +180,8 @@ void VMDestroyAction::destroyVM(XenAPI::Session* session,
     if (!suspendVdiRef.isEmpty() && suspendVdiRef != XENOBJECT_NULL && !vdiRefs.contains(suspendVdiRef))
         vdiRefs.append(suspendVdiRef);
 
+    if (checkpoint)
+        checkpoint();
     XenAPI::VM::destroy(session, vmRef);
 
     for (const QString& vdiRef : vdiRefs)

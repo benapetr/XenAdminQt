@@ -72,7 +72,7 @@ void CreateVMFastAction::run()
             throw std::runtime_error("Clone returned empty VM ref");
 
         // C# Connection.WaitForCache: the VM must be known before it is renamed and shown
-        GetConnection()->WaitForCacheObject<VM>("vm", newVmRef, 60000, [this]() { return this->IsCancelled(); });
+        GetConnection()->WaitForCacheObject<VM>("vm", newVmRef, 60000, [this]() { return this->IsCancelRequested(); });
 
         // Keep it out of the tree until it is provisioned and named (C# HideObject)
         HiddenObjects::Hide(newVmRef);

@@ -105,8 +105,7 @@ void VMStartAbstractAction::startOrResumeVmWithHa(int start, int end)
                     throw std::runtime_error("Clearing HA restart priority requires user confirmation");
 
                 this->m_warningDialogHAInvalidConfig(vmObj, this->IsStart());
-                if (this->IsCancelled())
-                    return;
+                this->checkCancelled();
                 this->SetDescription(tr("Clearing VM HA restart priority..."));
                 HAUnprotectVMAction unprotect(vmObj);
                 unprotect.RunSync(sess);
@@ -114,8 +113,7 @@ void VMStartAbstractAction::startOrResumeVmWithHa(int start, int end)
                     throw std::runtime_error(unprotect.GetErrorMessage().toStdString());
             }
         }
-        if (this->IsCancelled())
-            return;
+        this->checkCancelled();
 
         auto invokeDiagnosis = [this]() {
             if (!this->m_startDiagnosisForm)
@@ -145,6 +143,9 @@ void VMStartAbstractAction::startOrResumeVmWithHa(int start, int end)
         this->SetDescription(tr("Cancelled"));
         this->setState(Cancelled);
         this->auditLogCancelled();
+    } catch (const CancelledException&)
+    {
+        throw;
     } catch (const Failure& failure)
     {
         if (this->m_startDiagnosisForm)

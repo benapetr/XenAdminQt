@@ -101,11 +101,7 @@ void SavePowerOnSettingsAction::run()
     
     for (const QPair<QString, PowerOnMode>& pair : this->m_hostModes)
     {
-        if (this->IsCancelled())
-        {
-            this->setError(tr("Cancelled"));
-            return;
-        }
+        this->checkCancelled();
         
         QString hostRef = pair.first;
         PowerOnMode mode = pair.second;

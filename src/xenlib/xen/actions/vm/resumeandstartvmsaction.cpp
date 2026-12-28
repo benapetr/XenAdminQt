@@ -77,6 +77,7 @@ void ResumeAndStartVMsAction::run()
         // Resume suspended VMs
         for (int i = 0; i < this->m_vmsToResume.count(); ++i)
         {
+            this->checkCancelled();
             QSharedPointer<VM> vm = this->m_vmsToResume[i];
             SetDescription(tr("Resuming VM %1/%2...").arg(this->m_actionCountCompleted).arg(this->m_vmsToResume.count()));
 
@@ -93,7 +94,7 @@ void ResumeAndStartVMsAction::run()
             connect(action, &AsyncOperation::progressChanged, this, &ResumeAndStartVMsAction::onActionProgress);
 
             // Run action synchronously
-            action->RunSync(GetSession());
+            this->runAction(action);
 
             if (action->HasError())
             {
@@ -102,13 +103,17 @@ void ResumeAndStartVMsAction::run()
                 return;
             }
 
+            const bool cancelled = action->IsCancelled();
             delete action;
+            if (cancelled)
+                this->cancelRun();
             this->m_actionCountCompleted++;
         }
 
         // Start halted VMs
         for (int i = 0; i < this->m_vmsToStart.count(); ++i)
         {
+            this->checkCancelled();
             QSharedPointer<VM> vm = this->m_vmsToStart[i];
             SetDescription(tr("Starting VM %1/%2...")
                                .arg(this->m_actionCountCompleted - this->m_vmsToResume.count())
@@ -127,7 +132,7 @@ void ResumeAndStartVMsAction::run()
             connect(action, &AsyncOperation::progressChanged, this, &ResumeAndStartVMsAction::onActionProgress);
 
             // Run action synchronously
-            action->RunSync(GetSession());
+            this->runAction(action);
 
             if (action->HasError())
             {
@@ -136,7 +141,10 @@ void ResumeAndStartVMsAction::run()
                 return;
             }
 
+            const bool cancelled = action->IsCancelled();
             delete action;
+            if (cancelled)
+                this->cancelRun();
             this->m_actionCountCompleted++;
         }
 
@@ -146,6 +154,24 @@ void ResumeAndStartVMsAction::run()
     {
         setError(QString("Failed to resume/start VMs: %1").arg(e.what()));
     }
+}
+
+void ResumeAndStartVMsAction::runAction(AsyncOperation* action)
+{
+    {
+        QMutexLocker locker(&this->m_currentMutex);
+        this->m_current = action;
+    }
+    action->RunSync(this->GetSession());
+    QMutexLocker locker(&this->m_currentMutex);
+    this->m_current = nullptr;
+}
+
+void ResumeAndStartVMsAction::onCancel()
+{
+    QMutexLocker locker(&this->m_currentMutex);
+    if (this->m_current)
+        this->m_current->Cancel();
 }
 
 bool ResumeAndStartVMsAction::canVMBootOnHost(QSharedPointer<VM> vm, QSharedPointer<Host> host)

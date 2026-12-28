@@ -132,7 +132,11 @@ class XENLIB_EXPORT AsyncOperation : public QObject
         bool HasError() const;
 
         // Cancellation
+        //! False once it has been cancelled, too
         bool CanCancel() const;
+        //! Someone wants the operation to end, or it was cancelled already. That it was cancelled, IsCancelled(), is
+        //! only known once run() has stopped because of this; until then it may still complete or fail.
+        bool IsCancelRequested() const;
         void SetCanCancel(bool canCancel);
 
         // Result
@@ -203,6 +207,8 @@ class XENLIB_EXPORT AsyncOperation : public QObject
         virtual void RunAsync();
         virtual void RunAsync(bool autoDelete);
         virtual void RunSync(XenAPI::Session* session = nullptr);
+        //! Asks the operation to stop: cancels the task that it waits for, and run() stops at the next step that
+        //! checks for it
         virtual void Cancel();
 
         //! Marks an operation that is never going to be started as cancelled, so that whoever waits for it hears about it
@@ -262,6 +268,9 @@ class XENLIB_EXPORT AsyncOperation : public QObject
 
         //! Marks the operation as cancelled and leaves run()
         [[noreturn]] void cancelRun();
+        //! Leaves run() if someone wants the operation to be cancelled. To be called between steps, where it is all
+        //! right to stop.
+        void checkCancelled();
 
         // Task cancellation (matches C# CancellingAction.CancelRelatedTask)
         virtual void cancelRelatedTask();
@@ -318,6 +327,11 @@ class XENLIB_EXPORT AsyncOperation : public QObject
         void beginRun();
         void endRun();
 
+        //! Sets the state of an operation that ends because it was cancelled, if that hasn't been done
+        void markCancelled();
+        //! The user disconnected, or the connection was lost: errors that follow are not worth reporting
+        bool wasCancelledWithConnection() const;
+
         // Private data
         QString m_title;
         QString m_description;
@@ -330,6 +344,7 @@ class XENLIB_EXPORT AsyncOperation : public QObject
         QStringList m_taskFailure;
         QString m_taskFailureMessage;
         bool m_canCancel = true;
+        bool m_cancelRequested = false;
         QString m_result;
         QDateTime m_startTime;
         QDateTime m_endTime;

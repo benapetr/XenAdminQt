@@ -144,12 +144,11 @@ void ImportApplianceAction::run()
                 this->m_sourcePath,
                 workingDir.path(),
                 extractErr,
-                [this]() { return this->IsCancelled(); });
+                [this]() { return this->IsCancelRequested(); });
 
             if (!ok)
             {
-                if (this->IsCancelled())
-                    throw CancelledException();
+                this->checkCancelled();
                 this->setError(QString("OVA extraction failed: %1").arg(extractErr));
                 this->setState(Failed);
                 return;
@@ -211,10 +210,9 @@ void ImportApplianceAction::run()
             QString verifyErr;
             const bool ok = OvfPackage::VerifyManifest(
                 workingDir, baseName, verifyErr,
-                [this]() { return this->IsCancelled(); });
+                [this]() { return this->IsCancelRequested(); });
 
-            if (this->IsCancelled())
-                throw CancelledException();
+            this->checkCancelled();
 
             if (!ok)
             {
@@ -413,7 +411,7 @@ void ImportApplianceAction::run()
                             throw std::runtime_error(unpacked->errorString().toStdString());
                         uploadPath = unpacked->filePath("disk.vhd");
                         QString unpackError;
-                        const bool ok = GzFile::Decompress(diskPath, uploadPath, [this](int) { return !this->IsCancelled(); }, unpackError);
+                        const bool ok = GzFile::Decompress(diskPath, uploadPath, [this](int) { return !this->IsCancelRequested(); }, unpackError);
                         this->checkCancelled();
                         if (!ok)
                             throw std::runtime_error(tr("Failed to decompress disk '%1': %2").arg(dm.diskHref, unpackError).toStdString());

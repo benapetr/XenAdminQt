@@ -145,11 +145,7 @@ void VMMoveAction::run()
 
     for (const QString& vbdRef : vbdRefs)
     {
-        if (this->IsCancelled())
-        {
-            this->setError("Operation cancelled");
-            return;
-        }
+        this->checkCancelled();
 
         QSharedPointer<VBD> oldVBD = cache->ResolveObject<VBD>(vbdRef);
         if (!oldVBD || !oldVBD->IsValid())

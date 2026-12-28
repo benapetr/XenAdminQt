@@ -95,7 +95,7 @@ void HostBackupRestoreAction::backup()
         HttpClient client;
         const bool received = client.getFile(address, "/host_backup", {{"task_id", task}, {"session_id", this->GetSession()->GetSessionID()}}, partial,
             [this, name](qint64 bytes) { this->SetDescription(tr("Backing up server '%1' (%2 received)...").arg(name, Misc::FormatSize(bytes))); },
-            [this]() { return this->IsCancelled(); });
+            [this]() { return this->IsCancelRequested(); });
         if (!received)
             this->transferFailed(client, task);
 
@@ -122,7 +122,7 @@ void HostBackupRestoreAction::restore()
     HttpClient client;
     const bool sent = client.putFile(this->m_fileName, address, "/host_restore", {{"task_id", task}, {"session_id", this->GetSession()->GetSessionID()}},
                                      [this](int percent) { this->SetPercentComplete(percent * kUploadShare / 100); },
-                                     [this]() { return this->IsCancelled(); });
+                                     [this]() { return this->IsCancelRequested(); });
     if (!sent)
         this->transferFailed(client, task);
 
@@ -135,25 +135,25 @@ void HostBackupRestoreAction::transferFailed(const HttpClient& client, const QSt
     // C# waits until the task ends, but it never does if the server didn't get the request
     try
     {
-        bool ended = this->IsCancelled();
+        bool ended = this->IsCancelRequested();
         for (int i = 0; i < kFailedTaskChecks && !ended; ++i)
         {
             if (i > 0)
                 QThread::msleep(kFailedTaskIntervalMs);
-            ended = this->pollTask(taskRef, 0, 100) || this->IsCancelled();
+            ended = this->pollTask(taskRef, 0, 100) || this->IsCancelRequested();
         }
         if (!ended)
             this->cancelRelatedTask();
     } catch (const std::exception&)
     {
         this->destroyTask();
+        this->checkCancelled();
         if (!client.IsDiskFull() && !client.lastError().startsWith("HTTP error 403"))
             throw;
     }
     this->destroyTask();
 
-    if (this->IsCancelled())
-        throw CancelledException();
+    this->checkCancelled();
     if (client.lastError().startsWith("HTTP error 403"))
         throw std::runtime_error(tr("A %1 user cannot perform this action.").arg(Role::SessionHighestRole(this->GetConnection())).toStdString());
     throw std::runtime_error(client.lastError().toStdString());

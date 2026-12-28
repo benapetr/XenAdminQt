@@ -61,12 +61,6 @@ class XENLIB_EXPORT VmImportActionBase : public AsyncOperation
 
     protected:
         /**
-         * @brief Throw AsyncOperation::CancelledException if cancellation has been requested.
-         * Subclasses should call this at safe points during run().
-         */
-        void checkCancelled() const;
-
-        /**
          * @brief Do one step of the import. Its error is thrown on with @p failure in front of it.
          * An error must never be ignored: the import would be reported as successful.
          */

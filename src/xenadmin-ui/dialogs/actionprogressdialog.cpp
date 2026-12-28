@@ -158,6 +158,7 @@ void ActionProgressDialog::onCancelClicked()
     if (this->m_operation)
     {
         this->m_operation->Cancel();
+        this->updateStatusLabel();
     }
 }
 
@@ -176,6 +177,10 @@ void ActionProgressDialog::updateStatusLabel()
     {
         text = this->m_operation->GetTitle();
     }
+
+    // It goes on until the current step has ended
+    if (this->m_operation->IsRunning() && this->m_operation->IsCancelRequested())
+        text = tr("Cancelling...");
 
     this->ui->statusLabel->setText(text);
     this->updateSubOperationStatusLabel();

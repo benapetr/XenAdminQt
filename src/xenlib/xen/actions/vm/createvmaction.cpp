@@ -205,7 +205,8 @@ void CreateVMAction::run()
             "vm",
             newVmRef,
             60000,
-            [this]() { return this->IsCancelled(); });
+            [this]() { return this->IsCancelRequested(); });
+        this->checkCancelled();
         if (!cachedVm)
             throw std::runtime_error("VM did not appear in cache after clone");
 
@@ -228,6 +229,7 @@ void CreateVMAction::run()
         QString provisionTask = XenAPI::VM::async_provision(session, newVmRef);
         this->pollToCompletion(provisionTask, 10, 60);
 
+        this->checkCancelled();
         this->SetDescription(QString("Saving VM properties"));
         XenAPI::VM::set_name_label(session, newVmRef, this->m_nameLabel);
         XenAPI::VM::set_name_description(session, newVmRef, this->m_nameDescription);
@@ -283,6 +285,7 @@ void CreateVMAction::run()
         if (bootParams != vmRecord.value("HVM_boot_params").toMap())
             XenAPI::VM::set_HVM_boot_params(session, newVmRef, bootParams);
 
+        this->checkCancelled();
         this->SetDescription(QString("Configuring CD/DVD drive"));
         vmRecord = XenAPI::VM::get_record(session, newVmRef);
         QVariantList vbdRefs = vmRecord.value("VBDs").toList();
@@ -343,6 +346,7 @@ void CreateVMAction::run()
 
         this->addDisks(session, newVmRef);
 
+        this->checkCancelled();
         this->SetDescription(QString("Configuring networks"));
         vmRecord = XenAPI::VM::get_record(session, newVmRef);
         QVariantList vifRefs = vmRecord.value("VIFs").toList();
@@ -371,6 +375,8 @@ void CreateVMAction::run()
             XenAPI::VIF::create(session, vifRecord);
         }
 
+        this->checkCancelled();
+
         // C#: ShowObject after AddNetworks, the point of no return
         HiddenObjects::Show(hiddenVmRef);
         hiddenVmRef.clear();
@@ -385,7 +391,8 @@ void CreateVMAction::run()
 
         this->assignVgpu(session, newVmRef);
 
-        if (this->m_startAfter)
+        // The VM stays, but whoever cancelled doesn't want it to run
+        if (this->m_startAfter && !this->IsCancelRequested())
         {
             // C#: a separate VMStartAction, so the HA warning and the boot diagnosis work as
             // for VM > Start. It is created on the GUI thread and owns itself, because this
@@ -507,6 +514,7 @@ void CreateVMAction::addDisks(XenAPI::Session* session, const QString& vmRef)
 
     for (const DiskConfig& disk : this->m_disks)
     {
+        this->checkCancelled();
         QString vbdRef = getDiskVbd(session, disk, vbdRefs);
         QString vdiRef;
         if (!vbdRef.isEmpty())

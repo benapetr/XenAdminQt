@@ -237,7 +237,13 @@ bool AsyncOperation::HasError() const
 bool AsyncOperation::CanCancel() const
 {
     QMutexLocker locker(&this->m_mutex);
-    return this->m_canCancel && this->IsRunning();
+    return this->m_canCancel && !this->m_cancelRequested && this->IsRunning();
+}
+
+bool AsyncOperation::IsCancelRequested() const
+{
+    QMutexLocker locker(&this->m_mutex);
+    return this->m_cancelRequested || this->m_state == Cancelled;
 }
 
 void AsyncOperation::SetCanCancel(bool canCancel)
@@ -622,6 +628,7 @@ void AsyncOperation::runOnWorkerThread()
         this->m_endTime = QDateTime::currentDateTime();
     } catch (const CancelledException&)
     {
+        this->markCancelled();
         QMutexLocker locker(&this->m_mutex);
         this->m_endTime = QDateTime::currentDateTime();
     } catch (const Failure& failure)
@@ -748,6 +755,7 @@ void AsyncOperation::RunSync(XenAPI::Session* session)
         }
     } catch (const CancelledException&)
     {
+        this->markCancelled();
     } catch (const Failure& failure)
     {
         this->setError(failure.message(), failure.errorDescription());
@@ -781,11 +789,11 @@ void AsyncOperation::Cancel()
 {
     QMutexLocker locker(&this->m_mutex);
 
-    if (!this->m_canCancel || this->m_state != Running)
-    {
+    if (!this->CanCancel())
         return;
-    }
 
+    // The state changes when run() ends (C# CancellingAction). It may be too late, or the server may refuse.
+    this->m_cancelRequested = true;
     locker.unlock();
 
     // Cancel related XenAPI task first (matches C# CancellingAction.Cancel)
@@ -793,8 +801,6 @@ void AsyncOperation::Cancel()
 
     // Call subclass-specific cancellation logic
     this->onCancel();
-    this->setState(Cancelled);
-    this->auditLogCancelled();
 }
 
 void AsyncOperation::Skip()
@@ -847,6 +853,12 @@ void AsyncOperation::setError(const QString& message, const QStringList& details
         QMutexLocker locker(&this->m_mutex);
         if (this->m_state == Cancelled)
             return;
+        if (this->m_state == Running && this->wasCancelledWithConnection())
+        {
+            locker.unlock();
+            this->markCancelled();
+            return;
+        }
         // A failed task that run() reports in its own words: keep the server's error for those that look for its code
         if (details.isEmpty() && !this->m_taskFailureMessage.isEmpty() && message.contains(this->m_taskFailureMessage))
         {
@@ -913,8 +925,7 @@ bool AsyncOperation::acquireSession()
             if (handler && !handler(allowedRoles, this->m_connection, this->GetTitle(), login))
             {
                 this->onRefused();
-                this->setState(Cancelled);
-                this->auditLogCancelled();
+                this->markCancelled();
                 return false;
             }
         }
@@ -956,12 +967,14 @@ bool AsyncOperation::acquireSession()
             this->auditLogFailure(this->m_errorMessage);
             return false;
         }
-        if (!login.sessionId.isEmpty() && this->GetState() != Running)
-        {
-            // Cancelled while the user was asked
-            this->destroySession();
-            return false;
-        }
+    }
+
+    if (this->IsCancelRequested())
+    {
+        // While the user was asked, for example
+        this->destroySession();
+        this->markCancelled();
+        return false;
     }
 
     if (this->m_session)
@@ -1026,11 +1039,16 @@ void AsyncOperation::pollToCompletion(const QString& taskRef, double start, doub
 
     this->SetRelatedTaskRef(taskRef);
     SetResult(QString());
+    bool cancelNow = false;
     {
         QMutexLocker locker(&this->m_mutex);
         this->m_taskFailure.clear();
         this->m_taskFailureMessage.clear();
+        cancelNow = this->m_cancelRequested && this->m_state == Running; // Not what cleans up afterwards
     }
+    // Cancel() had no task to cancel if it was called just before this one started
+    if (cancelNow)
+        this->cancelRelatedTask();
 
     // Tag task with our UUID for rehydration after reconnect
     tagTaskWithUuid(taskRef);
@@ -1059,6 +1077,12 @@ void AsyncOperation::pollToCompletion(const QString& taskRef, double start, doub
                 {
                     break; // Task completed
                 }
+            } catch (const CancelledException&)
+            {
+                QMutexLocker locker(&this->m_mutex);
+                if (suppressFailures && !this->m_cancelRequested)
+                    break;
+                throw;
             } catch (...)
             {
                 if (suppressFailures)
@@ -1108,6 +1132,8 @@ bool AsyncOperation::pollTask(const QString& taskRef, double start, double finis
         taskRecord = recordVariant.toMap();
     } catch (...)
     {
+        if (this->wasCancelledWithConnection())
+            this->cancelRun();
         // Check if this is a HANDLE_INVALID error (task finished and destroyed)
         // This matches C# catching Failure.HANDLE_INVALID
         qWarning() << "Invalid task handle" << taskRef << "- task is finished";
@@ -1117,6 +1143,8 @@ bool AsyncOperation::pollTask(const QString& taskRef, double start, double finis
 
     if (taskRecord.isEmpty())
     {
+        if (this->wasCancelledWithConnection())
+            this->cancelRun();
         // Task not found - might have been destroyed already
         qDebug() << "AsyncOperation::pollTask: Task" << taskRef << "not found (might be complete)";
         SetPercentComplete(static_cast<int>(finish));
@@ -1297,12 +1325,28 @@ QStringList AsyncOperation::lastTaskFailure() const
 
 void AsyncOperation::cancelRun()
 {
-    if (!this->IsCancelled())
-    {
-        this->setState(Cancelled);
-        this->auditLogCancelled();
-    }
+    this->markCancelled();
     throw CancelledException();
+}
+
+void AsyncOperation::checkCancelled()
+{
+    if (this->IsCancelRequested())
+        this->cancelRun();
+}
+
+void AsyncOperation::markCancelled()
+{
+    if (this->GetState() != Running)
+        return;
+    this->setState(Cancelled);
+    this->auditLogCancelled();
+}
+
+bool AsyncOperation::wasCancelledWithConnection() const
+{
+    QMutexLocker locker(&this->m_mutex);
+    return this->m_cancelRequested && this->m_connection && !this->m_connection->IsConnected();
 }
 
 void AsyncOperation::cancelRelatedTask()
@@ -1423,6 +1467,8 @@ void AsyncOperation::auditLogCancelled()
 
 void AsyncOperation::auditLogFailure(const QString& error)
 {
+    if (this->IsCancelled())
+        return;
     qWarning() << "Operation failed:" << this->m_title << "Error:" << error;
 }
 

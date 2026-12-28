@@ -239,8 +239,7 @@ void AddRemoveSubjectsAction::run()
     QStringList sidsToAdd;
     for (const QString& name : this->m_namesToAdd)
     {
-        if (this->IsCancelled())
-            return;
+        this->checkCancelled();
         QString sid, resolvedName, error;
         try
         {
@@ -262,8 +261,7 @@ void AddRemoveSubjectsAction::run()
     // Add
     for (const QString& sid : sidsToAdd)
     {
-        if (this->IsCancelled())
-            return;
+        this->checkCancelled();
         QString name, error;
         try
         {
@@ -290,8 +288,7 @@ void AddRemoveSubjectsAction::run()
     bool logoutSelf = false;
     for (const Removal& removal : this->m_toRemove)
     {
-        if (this->IsCancelled())
-            return;
+        this->checkCancelled();
         QString error;
         try
         {

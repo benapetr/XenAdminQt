@@ -79,7 +79,7 @@ void DownloadFileAction::run()
     connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
     connect(&cancelTimer, &QTimer::timeout, &loop, [this, reply]()
     {
-        if (this->IsCancelled())
+        if (this->IsCancelRequested())
             reply->abort();
     });
 
@@ -95,7 +95,7 @@ void DownloadFileAction::run()
         writeError = out.errorString();
     out.close();
 
-    if (this->IsCancelled())
+    if (this->IsCancelRequested())
     {
         QFile::remove(this->m_destPath);
         this->setState(Cancelled);

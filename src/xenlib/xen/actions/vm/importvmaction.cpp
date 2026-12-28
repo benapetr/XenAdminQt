@@ -195,7 +195,7 @@ QString ImportVmAction::uploadFile()
             this->SetPercentComplete(percent);
         },
         [this]() -> bool {
-            return this->IsCancelled();
+            return this->IsCancelRequested();
         }
     );
 
@@ -216,19 +216,17 @@ QString ImportVmAction::uploadFile()
         }
         catch (const std::exception& e)
         {
+            this->checkCancelled(); // The upload ended because of it
             this->setError(QString("%1: %2").arg(httpError, e.what()));
             return QString();
         }
 
         if (!accepted)
         {
-            if (!this->IsCancelled())
-                this->setError(httpError);
+            this->checkCancelled();
+            this->setError(httpError);
             return QString();
         }
-
-        if (this->IsFailed() || this->IsCancelled())
-            return QString();
 
         const QString result = this->GetResult();
         qWarning() << "ImportVmAction: HTTP upload response was unavailable, but the import task succeeded:"
@@ -258,13 +256,12 @@ void ImportVmAction::run()
 
     // Upload file; the returned string is the task result (VM OpaqueRef or empty)
     QString vmRef = this->uploadFile();
-    if (this->IsCancelled())
+    if (vmRef.isEmpty())
     {
-        this->setState(OperationState::Cancelled);
-        return;
+        if (this->IsFailed())
+            return; // uploadFile already called setState(Failed)
+        this->checkCancelled(); // With a VM it is too late
     }
-    if (vmRef.isEmpty() && this->IsFailed())
-        return; // uploadFile already called setState(Failed)
 
     // ── Discover VM from cache ────────────────────────────────────────────
     // Primary: task result is the OpaqueRef — wait for it to land in cache.
@@ -294,7 +291,7 @@ void ImportVmAction::run()
     };
 
     // Poll up to 10 seconds for VM to materialise in cache
-    for (int attempts = 0; attempts < 100 && !this->IsCancelled(); ++attempts)
+    for (int attempts = 0; attempts < 100; ++attempts)
     {
         // Try the direct ref first
         if (!vmRef.isEmpty() && this->GetConnection() && this->GetConnection()->GetCache())
@@ -317,12 +314,6 @@ void ImportVmAction::run()
         }
 
         QThread::msleep(100);
-    }
-
-    if (this->IsCancelled())
-    {
-        this->setState(OperationState::Cancelled);
-        return;
     }
 
     if (this->vmRef_.isEmpty())

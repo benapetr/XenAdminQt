@@ -85,6 +85,13 @@ void MeddlingAction::onCancel()
         return;
     }
 
+    // Otherwise the state follows what the server says about the task
+    if (!this->GetConnection() || !this->GetConnection()->IsConnected())
+    {
+        this->setState(Cancelled);
+        return;
+    }
+
     // Cancel the XenAPI task
     XenAPI::Session* sess = this->GetSession();
     if (!sess || !sess->IsLoggedIn())

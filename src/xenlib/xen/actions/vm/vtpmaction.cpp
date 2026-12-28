@@ -50,7 +50,7 @@ void NewVtpmAction::run()
         const QString vtpmRef = XenAPI::VTPM::create(this->GetSession(), this->m_vmRef, false);
         // C# Connection.TryResolveWithTimeout: wait until the new vTPM is in the cache
         if (!vtpmRef.isEmpty() && this->GetConnection())
-            this->GetConnection()->WaitForCacheObject<VTPM>("vtpm", vtpmRef, 60000, [this]() { return this->IsCancelled(); });
+            this->GetConnection()->WaitForCacheObject<VTPM>("vtpm", vtpmRef, 60000, [this]() { return this->IsCancelRequested(); });
         this->SetResult(vtpmRef);
         this->SetDescription(tr("Completed"));
     } catch (const std::exception& e)

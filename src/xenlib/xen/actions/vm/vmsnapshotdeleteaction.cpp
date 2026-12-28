@@ -97,6 +97,8 @@ void VMSnapshotDeleteAction::run()
 
         SetPercentComplete(20);
 
+        this->checkCancelled(); // Without its disks the snapshot is of no use
+
         // Destroy owned VBDs
         if (!this->m_vbdsToDestroy_.isEmpty())
         {

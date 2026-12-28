@@ -124,7 +124,7 @@ void ExportApplianceAction::run()
     const int vmTotal = m_vms.size();
     for (int i = 0; i < vmTotal; ++i)
     {
-        if (this->IsCancelled())
+        if (this->IsCancelRequested())
             break;
 
         const QSharedPointer<VM>& vm = m_vms[i];
@@ -135,6 +135,8 @@ void ExportApplianceAction::run()
         {
             // Error already set inside buildVirtualSystem
             this->cleanupOnError(appFolder);
+            if (!this->IsFailed())
+                this->checkCancelled();
             this->setState(OperationState::Failed);
             return;
         }
@@ -142,7 +144,7 @@ void ExportApplianceAction::run()
         this->SetPercentComplete((i + 1) * 80 / vmTotal);
     }
 
-    if (this->IsCancelled())
+    if (this->IsCancelRequested())
     {
         this->cleanupOnError(appFolder);
         this->setState(OperationState::Cancelled);
@@ -194,7 +196,7 @@ void ExportApplianceAction::run()
     }
     this->SetPercentComplete(85);
 
-    if (this->IsCancelled())
+    if (this->IsCancelRequested())
     {
         this->cleanupOnError(appFolder);
         this->setState(OperationState::Cancelled);
@@ -229,7 +231,7 @@ void ExportApplianceAction::run()
         this->SetPercentComplete(92);
     }
 
-    if (this->IsCancelled())
+    if (this->IsCancelRequested())
     {
         this->cleanupOnError(appFolder);
         this->setState(OperationState::Cancelled);
@@ -398,7 +400,7 @@ bool ExportApplianceAction::buildVirtualSystem(const QSharedPointer<VM>& vm,
         if (!vbd || !vbd->IsValid())
             continue;
 
-        if (this->IsCancelled())
+        if (this->IsCancelRequested())
             return false;
 
         OvfDiskEntry disk;
@@ -558,13 +560,13 @@ bool ExportApplianceAction::downloadVhd(const QString& vdiUuid,
             const double mb = bytes / (1024.0 * 1024.0);
             this->SetDescription(tr("Exporting disk %1 (%2 MB)…").arg(diskLabel).arg(mb, 0, 'f', 1));
         },
-        [this]() -> bool { return this->IsCancelled(); }
+        [this]() -> bool { return this->IsCancelRequested(); }
     );
 
     if (!ok)
     {
         this->destroyTask(); // Nobody else ends it if the server didn't get the request
-        if (this->IsCancelled())
+        if (this->IsCancelRequested())
             return false;
         this->setError(tr("Failed to download VHD for disk %1: %2")
                        .arg(diskLabel, http.lastError()));
@@ -589,7 +591,7 @@ bool ExportApplianceAction::downloadVhd(const QString& vdiUuid,
         return true;
 
     QFile::remove(partialPath);
-    if (!this->IsCancelled())
+    if (!this->IsCancelRequested())
         this->setError(tr("Failed to download VHD for disk %1: %2").arg(diskLabel, failure));
     return false;
 }

@@ -293,6 +293,10 @@ are omitted.
 - The "Assign vTPM" option for a new VM did nothing
 - Power-on settings of a server were not saved: Wake-on-LAN and "Disabled" were reported
   as successful without being sent, all others failed
+- Cancelling an operation showed "Cancelled" at once, while the operation carried on: a VM
+  was still deleted, a new VM was still created and started, and the remaining VMs were
+  still started. An operation now stops at its next step, and is only shown as cancelled
+  once it has stopped
 
 ## [v0.2.0-beta] - 2026-11-26
 

@@ -31,6 +31,7 @@
 #include "../../asyncoperation.h"
 #include "../../vm.h"
 #include <QStringList>
+#include <functional>
 
 namespace XenAPI
 {
@@ -90,11 +91,13 @@ class VMDestroyAction : public AsyncOperation
     private:
         /**
          * @brief Destroy snapshots (with their own disks), then the VM, its suspend VDI and the given VDIs
+         * @param checkpoint Called while it is still possible to stop, which is what it throws for
          */
         static void destroyVM(XenAPI::Session* session,
                               const QString& vmRef,
                               const QStringList& vdiRefsToDelete,
-                              const QStringList& snapshotRefsToDelete);
+                              const QStringList& snapshotRefsToDelete,
+                              const std::function<void()>& checkpoint = {});
 
         static QStringList ownerVdiRefs(XenAPI::Session* session, const QString& vmRef);
 

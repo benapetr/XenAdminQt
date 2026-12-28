@@ -6,6 +6,9 @@
 #include "xenlib/xen/vm.h"
 #include "xenlib/xen/vdi.h"
 #include "xenlib/xen/actions/host/savepoweronsettingsaction.h"
+#include "xenlib/xen/actions/vm/vmcloneaction.h"
+#include "xenlib/xen/actions/vm/resumeandstartvmsaction.h"
+#include "xenlib/xen/actions/vm/vmdestroyaction.h"
 #include "xenlib/xen/actions/vm/createcddriveaction.h"
 #include "xenlib/xen/sr.h"
 #include "xenlib/xen/resourcereport.h"
@@ -220,6 +223,7 @@ protected:
         state->started.release();
         state->mayFinish.tryAcquire(1, 10000);
         state->finished.storeRelease(1);
+        this->checkCancelled();
     }
 private:
     std::shared_ptr<State> m_state;
@@ -1359,16 +1363,19 @@ private slots:
             self->SetCanCancel(true);
             started.release();
             mayFinish.tryAcquire(1, 10000);
+            throw AsyncOperation::CancelledException();
         });
         const std::unique_ptr<AsyncOperation> taskOwner(task);
         task->AddApiMethodToRoleCheck("SR.create");
         task->RunAsync();
         QVERIFY(QTest::qWaitFor([&started]() { return started.tryAcquire(); }, 10000));
         task->Cancel();
+        QCOMPARE(task->GetState(), AsyncOperation::Running); // It is still at it
+        QVERIFY(!task->CanCancel());
         mayFinish.release();
-        QCOMPARE(task->GetState(), AsyncOperation::Cancelled);
         QCOMPARE(elevatedCalls("task.cancel"), 1);
         QVERIFY(QThreadPool::globalInstance()->waitForDone(5000));
+        QCOMPARE(task->GetState(), AsyncOperation::Cancelled);
         QTRY_COMPARE_WITH_TIMEOUT(elevatedCalls("session.logout"), 4, 5000);
 
         // Without anyone to ask, the server decides
@@ -3152,6 +3159,114 @@ private slots:
         QCOMPARE(made, calls);
     }
 
+    void cancellingStopsAtTheNextStep_data()
+    {
+        QTest::addColumn<QString>("what");
+        QTest::addColumn<QString>("during"); // The call that is being made when the user cancels
+        QTest::addColumn<QString>("task"); // How the server ends a task that was cancelled
+        QTest::addColumn<int>("state");
+        QTest::addColumn<QStringList>("made"); // Of the calls that matter
+        const int completed = AsyncOperation::Completed, cancelled = AsyncOperation::Cancelled, failed = AsyncOperation::Failed;
+        QTest::newRow("delete VM") << "delete" << "VM.destroy OpaqueRef:snapshot" << "success" << cancelled << QStringList{"VM.destroy OpaqueRef:snapshot"};
+        QTest::newRow("delete VM, too late") << "delete" << "VM.destroy OpaqueRef:vm" << "success" << completed
+            << QStringList{"VM.destroy OpaqueRef:snapshot", "VM.destroy OpaqueRef:vm", "VDI.destroy OpaqueRef:suspended"};
+        QTest::newRow("new VM") << "new" << "Async.VM.provision OpaqueRef:new" << "cancelled" << cancelled
+            << QStringList{"Async.VM.clone OpaqueRef:vm", "Async.VM.provision OpaqueRef:new", "task.cancel", "VM.destroy OpaqueRef:new"};
+        QTest::newRow("new VM, server goes on") << "new" << "Async.VM.provision OpaqueRef:new" << "success" << cancelled
+            << QStringList{"Async.VM.clone OpaqueRef:vm", "Async.VM.provision OpaqueRef:new", "task.cancel", "VM.destroy OpaqueRef:new"};
+        QTest::newRow("new VM, too late") << "new" << "VTPM.create OpaqueRef:new" << "success" << completed
+            << QStringList{"Async.VM.clone OpaqueRef:vm", "Async.VM.provision OpaqueRef:new", "VTPM.create OpaqueRef:new"};
+        QTest::newRow("start VMs") << "start" << "Async.VM.start OpaqueRef:vm" << "success" << cancelled << QStringList{"Async.VM.start OpaqueRef:vm", "task.cancel"};
+        QTest::newRow("clone") << "clone" << "Async.VM.clone OpaqueRef:vm" << "cancelled" << cancelled << QStringList{"Async.VM.clone OpaqueRef:vm", "task.cancel"};
+        QTest::newRow("clone, server goes on") << "clone" << "Async.VM.clone OpaqueRef:vm" << "success" << completed << QStringList{"Async.VM.clone OpaqueRef:vm", "task.cancel"};
+        QTest::newRow("clone fails") << "clone" << "Async.VM.clone OpaqueRef:vm" << "failure" << failed << QStringList{"Async.VM.clone OpaqueRef:vm", "task.cancel"};
+    }
+
+    void cancellingStopsAtTheNextStep()
+    {
+        if (!QSslSocket::supportsSsl())
+            QSKIP("TLS backend unavailable");
+        QFETCH(QString, what);
+        QFETCH(QString, during);
+        QFETCH(QString, task);
+        QFETCH(int, state);
+        QFETCH(QStringList, made);
+        TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"),
+                                   QFINDTESTDATA("transport-testdata/server-key.pem"), {TransportTestServer::Login});
+        server.setKeepAlive();
+        QMutex mutex;
+        QStringList calls;
+        QSemaphore reached, mayGoOn;
+        server.setHandler([&](const QString& method, const QJsonArray& params, QJsonValue& answer)
+        {
+            answer = "";
+            if (method == "session.login_with_password")
+                return false;
+            const QString ref = params.at(1).toString();
+            const QString call = method == "task.cancel" ? method : method + " " + ref;
+            bool wasCancelled = false;
+            {
+                const QMutexLocker locker(&mutex);
+                if (method == "task.cancel" || method == "VTPM.create" || method == "VM.destroy" || method == "VDI.destroy" || method.startsWith("Async."))
+                    calls.append(call);
+                wasCancelled = calls.contains("task.cancel");
+            }
+            if (method == "Async.VM.clone")
+                answer = "task:OpaqueRef:new";
+            else if (method.startsWith("Async."))
+                answer = "task:";
+            else if (method == "task.get_record")
+                answer = QJsonObject{{"status", wasCancelled ? task : "success"}, {"progress", 1.0}, {"result", ref.mid(5)}, {"error_info", QJsonArray{"SR_FULL", "1", "2"}}};
+            else if (method == "VM.get_record")
+                answer = QJsonObject{{"HVM_boot_policy", "BIOS order"}, {"suspend_VDI", ref == "OpaqueRef:vm" ? "OpaqueRef:suspended" : ""}};
+            if (call == during)
+            {
+                reached.release();
+                mayGoOn.tryAcquire(1, 10000);
+            }
+            return true;
+        });
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected() && connection.IsConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+        const auto noSession = qScopeGuard([&connection]() { connection.SetSession(nullptr); });
+        XenCache* cache = connection.GetCache();
+        for (const QString& name : {"vm", "other", "new", "snapshot"})
+            cache->Update(XenObjectType::VM, "OpaqueRef:" + name, QVariantMap{{"name_label", name}, {"power_state", "Halted"}});
+        const auto vm = cache->ResolveObject<VM>("OpaqueRef:vm");
+
+        std::unique_ptr<AsyncOperation> action;
+        if (what == "delete")
+            action.reset(new VMDestroyAction(vm, QStringList(), QStringList{"OpaqueRef:snapshot"}));
+        else if (what == "new")
+            action.reset(new CreateVMAction(&connection, "OpaqueRef:vm", "new", "", CreateVMAction::InstallMethod::Network, "", "", "",
+                                            CreateVMAction::BootMode::Auto, "", 0, 0, 0, 0, 0, 0, {}, {}, true, true, {}, false));
+        else if (what == "start")
+            action.reset(new ResumeAndStartVMsAction(&connection, QSharedPointer<Host>(), {}, {vm, cache->ResolveObject<VM>("OpaqueRef:other")}, {}, {}));
+        else
+            action.reset(new VMCloneAction(vm, "new", ""));
+        action->RunAsync();
+        const bool wasReached = QTest::qWaitFor([&reached]() { return reached.tryAcquire(); }, 10000);
+        action->Cancel();
+        const AsyncOperation::OperationState whileRunning = action->GetState();
+        mayGoOn.release();
+        QTRY_VERIFY_WITH_TIMEOUT(action->GetState() > AsyncOperation::Running, 10000);
+        QVERIFY(QThreadPool::globalInstance()->waitForDone(5000));
+        QTest::qWait(50); // A new VM is started from this thread
+        QVERIFY(wasReached);
+        QCOMPARE(whileRunning, AsyncOperation::Running);
+        QCOMPARE(int(action->GetState()), state);
+        QCOMPARE(action->HasError(), state == AsyncOperation::Failed);
+        const QMutexLocker locker(&mutex);
+        QCOMPARE(calls, made);
+    }
+
     void protectedVmStart_data()
     {
         QTest::addColumn<bool>("haEnabled");
@@ -3507,7 +3622,7 @@ private slots:
         };
         const auto succeed = [&ran](DelegatedAsyncOperation*) { ++ran; };
         const auto fail = [&ran](DelegatedAsyncOperation* self) { ++ran; throw std::runtime_error(self->GetTitle().toStdString()); };
-        const auto cancel = [&ran](DelegatedAsyncOperation* self) { ++ran; self->SetCanCancel(true); self->Cancel(); };
+        const auto cancel = [&ran](DelegatedAsyncOperation*) { ++ran; throw AsyncOperation::CancelledException(); };
         const auto run = [](MultipleAction& group)
         {
             group.RunAsync();
@@ -3633,7 +3748,7 @@ private slots:
         QCOMPARE(manager->GetRecords().last()->state, AsyncOperation::Failed);
         QVERIFY(finished());
 
-        DelegatedAsyncOperation cancelled(nullptr, "Cancelled", "", [](DelegatedAsyncOperation* self) { self->SetCanCancel(true); self->Cancel(); });
+        DelegatedAsyncOperation cancelled(nullptr, "Cancelled", "", [](DelegatedAsyncOperation*) { throw AsyncOperation::CancelledException(); });
         cancelled.RunSync(&session);
         QCOMPARE(manager->GetRecords().last()->state, AsyncOperation::Cancelled);
         QVERIFY(finished());

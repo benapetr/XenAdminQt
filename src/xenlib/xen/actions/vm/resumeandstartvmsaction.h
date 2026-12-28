@@ -31,6 +31,7 @@
 #include "../../asyncoperation.h"
 #include "vmstartabstractaction.h"
 #include <QList>
+#include <QMutex>
 
 class VM;
 class Host;
@@ -72,10 +73,16 @@ class XENLIB_EXPORT ResumeAndStartVMsAction : public AsyncOperation
 
     protected:
         void run() override;
+        void onCancel() override;
 
     private:
         bool canVMBootOnHost(QSharedPointer<VM> vm, QSharedPointer<Host> host);
         void onActionProgress(int percent);
+        //! Runs it so that it can be cancelled together with this one
+        void runAction(AsyncOperation* action);
+
+        QMutex m_currentMutex;
+        AsyncOperation* m_current = nullptr;
 
         QSharedPointer<Host> m_host;
         QList<QSharedPointer<VM>> m_vmsToResume;

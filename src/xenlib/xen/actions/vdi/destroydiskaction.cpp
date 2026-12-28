@@ -91,6 +91,8 @@ void DestroyDiskAction::run()
 
         for (const QString& vbdRef : vbdRefs)
         {
+            this->checkCancelled();
+
             // Get VBD record
             QVariantMap vbdRecord = XenAPI::VBD::get_record(session, vbdRef);
             QString vmRef = vbdRecord.value("VM").toString();
@@ -153,6 +155,8 @@ void DestroyDiskAction::run()
             vbdIndex++;
         }
     }
+
+    this->checkCancelled();
 
     // Destroy the VDI
     this->SetPercentComplete(80);

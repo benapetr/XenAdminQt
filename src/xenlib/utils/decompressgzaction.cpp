@@ -50,7 +50,7 @@ void DecompressGzAction::run()
     const bool ok = GzFile::Decompress(this->m_sourceGzPath, this->m_destPath, [this](int percent)
     {
         this->setPercentCompleteSafe(percent);
-        return !this->IsCancelled();
+        return !this->IsCancelRequested();
     }, error);
     if (ok)
     {

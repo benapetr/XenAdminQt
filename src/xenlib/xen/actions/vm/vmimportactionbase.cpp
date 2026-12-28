@@ -52,14 +52,6 @@ VmImportActionBase::VmImportActionBase(XenConnection* connection,
 {
 }
 
-// ─── checkCancelled ──────────────────────────────────────────────────────────
-
-void VmImportActionBase::checkCancelled() const
-{
-    if (this->IsCancelled())
-        throw CancelledException();
-}
-
 // ─── step ────────────────────────────────────────────────────────────────────
 
 void VmImportActionBase::step(const QString& failure, const std::function<void()>& work) const
@@ -178,7 +170,7 @@ QString VmImportActionBase::uploadDisk(const QString& srRef,
                     this->setPercentCompleteSafe(mapped);
                 }
             },
-            [this]() -> bool { return this->IsCancelled(); }
+            [this]() -> bool { return this->IsCancelRequested(); }
         );
 
         if (!http.WasAccepted())
@@ -198,6 +190,7 @@ QString VmImportActionBase::uploadDisk(const QString& srRef,
     } catch (...)
     {
         this->destroyDisk(vdiRef);
+        this->checkCancelled(); // Whatever the server says about an upload that ended because of it
         throw;
     }
 

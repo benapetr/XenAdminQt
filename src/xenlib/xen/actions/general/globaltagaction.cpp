@@ -92,8 +92,7 @@ void GlobalTagAction::run()
     int done = 0;
     for (const TaggedObject& object : std::as_const(this->m_objects))
     {
-        if (this->IsCancelled())
-            return;
+        this->checkCancelled();
         // The new one first, so that a failure doesn't leave the object without either
         if (!this->m_newTag.isEmpty() && !object.hasNewTag)
             XenAPI::Object::add_tags(this->GetSession(), object.typeName, object.ref, this->m_newTag);

@@ -69,7 +69,7 @@ void VMCloneAction::run()
         qDebug() << "VMCloneAction: Cloned VM ref:" << createdVmRef;
 
         // C#: Connection.WaitForCache, so whoever uses the result finds the new VM
-        this->GetConnection()->WaitForCacheObject<VM>("vm", createdVmRef, 60000, [this]() { return this->IsCancelled(); });
+        this->GetConnection()->WaitForCacheObject<VM>("vm", createdVmRef, 60000, [this]() { return this->IsCancelRequested(); });
 
         // Set the description
         XenAPI::VM::set_name_description(GetSession(), createdVmRef, m_cloneDescription);

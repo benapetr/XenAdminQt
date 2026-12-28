@@ -110,11 +110,7 @@ void SetHaPrioritiesAction::run()
             processedVMs++;
             SetPercentComplete(static_cast<int>(processedVMs * 60.0 / qMax(totalVMs, 1)));
 
-            if (IsCancelled())
-            {
-                SetDescription("Cancelled");
-                return;
-            }
+            this->checkCancelled();
         }
 
         SetDescription("Setting failure tolerance...");
@@ -158,11 +154,7 @@ void SetHaPrioritiesAction::run()
             processedVMs++;
             SetPercentComplete(static_cast<int>(processedVMs * 60.0 / qMax(totalVMs, 1)));
 
-            if (IsCancelled())
-            {
-                SetDescription("Cancelled");
-                return;
-            }
+            this->checkCancelled();
         }
 
         SetDescription("Synchronizing pool database...");

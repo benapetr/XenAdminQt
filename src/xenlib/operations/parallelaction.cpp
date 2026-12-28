@@ -151,7 +151,7 @@ void ParallelAction::enqueueOperation(AsyncOperation* operation,
     queue->EnqueueTask([this, operation, &exceptions]()
     {
         QString error;
-        if (!IsCancelled()) // Don't start any more operations
+        if (!IsCancelRequested()) // Don't start any more operations
         {
             // The user has been asked for another login for the whole group, so don't ask for each member. The
             // members run at the same time, so each one gets a connection of its own.

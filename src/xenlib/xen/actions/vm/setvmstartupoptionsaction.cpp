@@ -71,8 +71,7 @@ void SetVMStartupOptionsAction::run()
             processed++;
             SetPercentComplete(static_cast<int>(processed * (60.0 / qMax(totalVMs, 1))));
 
-            if (IsCancelled())
-                return;
+            this->checkCancelled();
         }
 
         if (!m_poolRef.isEmpty())
