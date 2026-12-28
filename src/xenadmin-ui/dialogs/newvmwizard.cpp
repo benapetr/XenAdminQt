@@ -50,6 +50,7 @@
 #include "xenlib/xen/actions/vm/createvmaction.h"
 #include "xenlib/xen/actions/gpu/gpuhelpers.h"
 #include "xenlib/xen/host.h"
+#include "xenlib/xen/network.h"
 #include "xenlib/xen/role.h"
 #include "xenlib/xen/vm.h"
 #include "xenlib/xen/sr.h"
@@ -58,6 +59,8 @@
 
 namespace
 {
+    constexpr int MAX_NETWORKS_FOR_DEFAULT_TEMPLATES = 4;
+
     struct TemplatePresentation
     {
         const char* label;
@@ -650,29 +653,24 @@ void NewVMWizard::loadTemplateDevices()
     if (isDefaultTemplate)
     {
         const bool showHidden = SettingsManager::instance().GetShowHiddenObjects();
-        QStringList networkRefs = cache->GetAllRefs(XenObjectType::Network);
-        int deviceIndex = 0;
-
-        for (const QString& networkRef : networkRefs)
+        QList<QSharedPointer<Network>> networks = cache->GetAll<Network>();
+        std::sort(networks.begin(), networks.end(), [](const QSharedPointer<Network>& a, const QSharedPointer<Network>& b)
         {
-            QVariantMap networkData = cache->ResolveObjectData(XenObjectType::Network, networkRef);
-            QVariantMap otherConfig = networkData.value("other_config", QVariantMap()).toMap();
-            const QString nameLabel = networkData.value("name_label").toString();
+            return Misc::NaturalCompare(a->GetName(), b->GetName()) < 0;
+        });
 
-            if (otherConfig.value("is_guest_installer_network", "false").toString() == "true")
-                continue;
-            if (!showHidden && otherConfig.value("HideFromXenCenter", "false").toString() == "true")
-                continue;
-            if (nameLabel.isEmpty())
-                continue;
+        for (const QSharedPointer<Network>& item : networks)
+        {
+            if (this->m_networks.size() >= MAX_NETWORKS_FOR_DEFAULT_TEMPLATES)
+                break;
 
-            const QString autoplug = otherConfig.value("automatic", "false").toString();
-            if (autoplug == "false")
+            // SR-IOV needs a template that supports it; the default ones are not checked for that
+            if (item->IsGuestInstallerNetwork() || !item->IsAutomatic() || !item->Show(showHidden) || item->IsMember() || item->IsSriov())
                 continue;
 
             NetworkConfig network;
-            network.networkRef = networkRef;
-            network.device = QString::number(deviceIndex++);
+            network.networkRef = item->OpaqueRef();
+            network.device = QString::number(this->m_networks.size());
             network.mac = QString();
             this->m_networks.append(network);
         }

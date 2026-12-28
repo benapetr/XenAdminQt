@@ -2939,6 +2939,20 @@ private slots:
     }
 
     // Removing the network of a physical NIC would make the servers forget the NIC
+    void networksAreAutomaticUnlessTurnedOff()
+    {
+        XenConnection connection;
+        XenCache* cache = connection.GetCache();
+        const auto automatic = [cache](const QVariantMap& otherConfig)
+        {
+            cache->Update(XenObjectType::Network, "network", QVariantMap{{"name_label", "network"}, {"other_config", otherConfig}});
+            return cache->ResolveObject<Network>("network")->IsAutomatic();
+        };
+        QVERIFY(automatic({})); // For example made with xe
+        QVERIFY(automatic({{"automatic", "true"}}));
+        QVERIFY(!automatic({{"automatic", "false"}}));
+    }
+
     void networkOfPhysicalNicIsRecognised()
     {
         XenConnection connection;

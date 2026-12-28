@@ -49,7 +49,8 @@ bool Network::IsManaged() const
 
 bool Network::IsAutomatic() const
 {
-    return this->GetData().value("other_config", QVariantMap()).toMap().value("automatic", "false").toString() == "true" ? true : false;
+    // Without the key it is automatic (C# GetAutoPlug)
+    return this->GetOtherConfig().value("automatic").toString() != "false";
 }
 
 bool Network::IsBond() const

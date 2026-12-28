@@ -152,7 +152,7 @@ void NetworkGeneralEditPage::SetXenObject(QSharedPointer<XenObject> object,
 
     // Auto-add to VMs checkbox
     QVariantMap otherConfig = this->m_objectDataCopy_.value("other_config").toMap();
-    QString automaticValue = otherConfig.value("automatic", "false").toString();
+    QString automaticValue = otherConfig.value("automatic", "true").toString();
     bool autoAdd = (automaticValue != "false");
     this->ui->autoAddCheckBox->setChecked(autoAdd);
 
@@ -699,7 +699,7 @@ bool NetworkGeneralEditPage::HasChanged() const
 
     // Check auto-add change
     QVariantMap origOtherConfig = this->m_objectDataBefore_.value("other_config").toMap();
-    QString origAutomatic = origOtherConfig.value("automatic", "false").toString();
+    QString origAutomatic = origOtherConfig.value("automatic", "true").toString();
     bool origAutoAdd = (origAutomatic != "false");
     bool newAutoAdd = this->ui->autoAddCheckBox->isChecked();
     if (origAutoAdd != newAutoAdd)

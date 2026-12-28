@@ -399,6 +399,8 @@ are omitted.
   overwrite another export without a question
 - VMs made from a custom template with the New VM wizard all got the MAC addresses of the
   template
+- VMs made from a default template got no network interface for networks that don't say
+  whether they are added to new VMs, such as those made with xe
 
 ## [v0.2.0-beta] - 2026-11-26
 
