@@ -274,6 +274,8 @@ are omitted.
 - A detached Hardware HBA or FCoE storage could not be attached again, and the wizard
   offered to format the selected disks instead. It now accepts only the disk that contains
   that storage and never offers to format one
+- Attaching an existing disk to a VM and creating a DVD drive sent an incomplete request,
+  which the server refuses
 
 ## [v0.2.0-beta] - 2026-11-26
 

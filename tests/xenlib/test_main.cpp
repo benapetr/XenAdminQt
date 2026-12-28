@@ -2654,6 +2654,9 @@ private slots:
                 QCOMPARE(record.value("userdevice").toString(), devices == TransportTestServer::BootDevice ? QString("0") : QString("1"));
                 QCOMPARE(record.value("bootable").toBool(), devices == TransportTestServer::BootDevice && (!create || !existingBootable));
                 QCOMPARE(record.value("other_config").toObject().contains("owner"), create);
+                // Without any one of these the server refuses the whole record
+                for (const char* field : {"VM", "VDI", "userdevice", "bootable", "mode", "type", "empty", "other_config", "qos_algorithm_type", "qos_algorithm_params"})
+                    QVERIFY2(record.contains(field), field);
             }
         }
         QCOMPARE(methods.count("VM.get_allowed_VBD_devices"), 1);

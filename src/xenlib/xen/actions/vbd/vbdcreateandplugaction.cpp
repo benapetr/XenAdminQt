@@ -84,6 +84,15 @@ void VbdCreateAndPlugAction::run()
             this->m_vbdRecord["bootable"] = devices.first() == "0";
         }
 
+        // The server refuses a record that lacks any of these
+        for (const char* map : {"other_config", "qos_algorithm_params"})
+        {
+            if (!this->m_vbdRecord.contains(map))
+                this->m_vbdRecord[map] = QVariantMap();
+        }
+        if (!this->m_vbdRecord.contains("qos_algorithm_type"))
+            this->m_vbdRecord["qos_algorithm_type"] = QString();
+
         // Step 1: Create the VBD record
         this->SetDescription(QString("Creating VBD for '%1'...").arg(this->m_vdiName));
         this->SetPercentComplete(10);
