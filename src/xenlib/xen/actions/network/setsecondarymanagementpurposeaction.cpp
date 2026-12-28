@@ -26,25 +26,25 @@
  */
 
 #include "setsecondarymanagementpurposeaction.h"
+#include "networkingactionhelpers.h"
 #include "../../network/connection.h"
 #include "../../session.h"
 #include "../../pif.h"
 #include "../../host.h"
 #include "../../pool.h"
 #include "../../network.h"
-#include "../../xenapi/xenapi_PIF.h"
 #include <QDebug>
 
 SetSecondaryManagementPurposeAction::SetSecondaryManagementPurposeAction(XenConnection* connection,
                                                                          const QSharedPointer<Pool>& pool,
-                                                                         const QList<QSharedPointer<PIF>>& pifs,
+                                                                         const QList<QPair<QSharedPointer<PIF>, QString>>& purposes,
                                                                          QObject* parent)
     : AsyncOperation(connection,
                      "Set Secondary Management Purpose",
                      "Updating secondary management interface purpose",
                      parent),
       m_pool(pool),
-      m_pifs(pifs)
+      m_purposes(purposes)
 {
     // RBAC dependencies (matches C# SetSecondaryManagementPurposeAction)
     this->AddApiMethodToRoleCheck("pif.set_other_config");
@@ -58,8 +58,9 @@ void SetSecondaryManagementPurposeAction::run()
         if (!session || !session->IsLoggedIn())
             throw std::runtime_error("No active session");
 
-        for (const QSharedPointer<PIF>& pif : this->m_pifs)
+        for (const QPair<QSharedPointer<PIF>, QString>& entry : this->m_purposes)
         {
+            const QSharedPointer<PIF>& pif = entry.first;
             if (!pif || !pif->IsValid())
                 continue;
 
@@ -92,17 +93,11 @@ void SetSecondaryManagementPurposeAction::run()
             if (targets.isEmpty())
                 return;
 
-            const QVariantMap otherConfig = pif->GetOtherConfig();
-            const QString purpose = otherConfig.value("management_purpose").toString();
-
             for (const QSharedPointer<PIF>& target : targets)
             {
                 if (!target || !target->IsValid())
                     continue;
-                if (purpose.isEmpty())
-                    XenAPI::PIF::remove_from_other_config(session, target->OpaqueRef(), "management_purpose");
-                else
-                    XenAPI::PIF::add_to_other_config(session, target->OpaqueRef(), "management_purpose", purpose);
+                NetworkingActionHelpers::setManagementPurpose(session, target->OpaqueRef(), entry.second);
             }
         }
 

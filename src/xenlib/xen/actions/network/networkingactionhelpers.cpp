@@ -64,6 +64,14 @@ static QString getManagementPurpose(const QSharedPointer<PIF>& pif)
     return pif->GetOtherConfig().value("management_purpose").toString();
 }
 
+void NetworkingActionHelpers::setManagementPurpose(XenAPI::Session* session, const QString& pifRef, const QString& purpose)
+{
+    // The server refuses to add a key that is already there, even with the same value. Removing one that isn't is fine.
+    XenAPI::PIF::remove_from_other_config(session, pifRef, "management_purpose");
+    if (!purpose.isEmpty())
+        XenAPI::PIF::add_to_other_config(session, pifRef, "management_purpose", purpose);
+}
+
 void NetworkingActionHelpers::moveManagementInterfaceName(AsyncOperation* action, const QString& fromPifRef, const QString& toPifRef)
 {
     QSharedPointer<PIF> fromPif = resolvePif(action, fromPifRef);
@@ -77,8 +85,7 @@ void NetworkingActionHelpers::moveManagementInterfaceName(AsyncOperation* action
     qDebug() << "Moving management interface name from" << fromPifRef << "to" << toPifRef;
 
     // Set management_purpose on destination PIF
-    XenAPI::PIF::add_to_other_config(action->GetSession(), toPifRef,
-                                     "management_purpose", managementPurpose);
+    setManagementPurpose(action->GetSession(), toPifRef, managementPurpose);
 
     // Remove management_purpose from source PIF
     XenAPI::PIF::remove_from_other_config(action->GetSession(), fromPifRef,
@@ -369,14 +376,10 @@ void NetworkingActionHelpers::bringUp(AsyncOperation* action, const QString& new
              << newPif->Gateway() << newPif->DNS();
     action->SetDescription(QString("Bringing up interface %1...").arg(pifName));
 
-    // Set disallow_unplug and management_purpose
+    // Set management_purpose and disallow_unplug
+    if (!isPrimary)
+        setManagementPurpose(action->GetSession(), existingPifRef, managementPurpose);
     XenAPI::PIF::set_disallow_unplug(action->GetSession(), existingPifRef, !isPrimary);
-
-    if (!managementPurpose.isEmpty())
-    {
-        XenAPI::PIF::add_to_other_config(action->GetSession(), existingPifRef,
-                                         "management_purpose", managementPurpose);
-    }
 
     action->SetPercentComplete(lo + inc);
 

@@ -455,12 +455,11 @@ bool NetworkingPropertiesDialog::managementInterfaceIpChanged(const QSharedPoint
 void NetworkingPropertiesDialog::collateChanges(NetworkingPropertiesPage* page,
                                                 const QSharedPointer<PIF>& oldPif,
                                                 QList<QPair<QSharedPointer<PIF>, bool>>& newPifs,
-                                                QList<QPair<QSharedPointer<PIF>, bool>>& newNamePifs,
+                                                QList<QPair<QSharedPointer<PIF>, QString>>& newNames,
                                                 QMap<QString, QVariantMap>& updatedPifs)
 {
     QSharedPointer<PIF> pif = oldPif;
     bool changed = false;
-    bool changedName = false;
 
     if (!pif)
     {
@@ -502,7 +501,6 @@ void NetworkingPropertiesDialog::collateChanges(NetworkingPropertiesPage* page,
     }
 
     QVariantMap newData = pif->GetData();
-    QVariantMap newNameData = pif->GetData();
 
     if (page->IsDhcp())
     {
@@ -546,19 +544,15 @@ void NetworkingPropertiesDialog::collateChanges(NetworkingPropertiesPage* page,
 
     if (page->Type() == NetworkingPropertiesPage::PageType::Secondary)
     {
-        QVariantMap otherConfig = pif->GetOtherConfig();
         const QString newPurpose = page->Purpose();
-        if (otherConfig.value("management_purpose").toString() != newPurpose)
+        if (changed)
         {
+            QVariantMap otherConfig = pif->GetOtherConfig();
             otherConfig["management_purpose"] = newPurpose;
-            if (changed)
-                newData["other_config"] = otherConfig;
-            else
-                newNameData["other_config"] = otherConfig;
-            if (changed)
-                changed = true;
-            else
-                changedName = true;
+            newData["other_config"] = otherConfig;
+        } else if (newPurpose != this->purposeForPif(pif))
+        {
+            newNames.append({pif, newPurpose});
         }
     }
 
@@ -571,25 +565,14 @@ void NetworkingPropertiesDialog::collateChanges(NetworkingPropertiesPage* page,
     {
         newPifs.append({pif, false});
     }
-
-    if (changedName)
-    {
-        updatedPifs.insert(pif->OpaqueRef(), newNameData);
-        newNamePifs.append({pif, true});
-    }
-    else
-    {
-        newNamePifs.append({pif, false});
-    }
 }
 
 void NetworkingPropertiesDialog::accept()
 {
     QList<QPair<QSharedPointer<PIF>, bool>> newPifs;
-    QList<QPair<QSharedPointer<PIF>, bool>> newNamePifs;
+    QList<QPair<QSharedPointer<PIF>, QString>> newNames;
     QList<QSharedPointer<PIF>> downPifs;
     QMap<QString, QVariantMap> updatedPifs;
-    QList<QSharedPointer<PIF>> updatedPurposePifs;
 
     for (const QSharedPointer<PIF>& pif : this->m_allPifs)
     {
@@ -602,7 +585,7 @@ void NetworkingPropertiesDialog::accept()
         for (NetworkingPropertiesPage* page : this->m_pages)
         {
             QSharedPointer<PIF> oldPif = page->Pif();
-            this->collateChanges(page, oldPif, newPifs, newNamePifs, updatedPifs);
+            this->collateChanges(page, oldPif, newPifs, newNames, updatedPifs);
         }
     } catch (const std::exception&)
     {
@@ -697,24 +680,11 @@ void NetworkingPropertiesDialog::accept()
         return !p.second;
     }), newPifs.end());
 
-    newNamePifs.erase(std::remove_if(newNamePifs.begin(), newNamePifs.end(), [](const QPair<QSharedPointer<PIF>, bool>& p) {
-        return !p.second;
-    }), newNamePifs.end());
-
-    if (!newNamePifs.isEmpty())
-    {
-        for (const auto& pair : newNamePifs)
-        {
-            if (pair.first)
-                updatedPurposePifs.append(pair.first);
-        }
-    }
-
-    if (!updatedPurposePifs.isEmpty())
+    if (!newNames.isEmpty())
     {
         if (XenConnection* connection = this->m_host ? this->m_host->GetConnection() : nullptr)
         {
-            auto* purposeAction = new SetSecondaryManagementPurposeAction(connection, this->m_pool, updatedPurposePifs, nullptr);
+            auto* purposeAction = new SetSecondaryManagementPurposeAction(connection, this->m_pool, newNames, nullptr);
             purposeAction->RunAsync(true);
         }
     }

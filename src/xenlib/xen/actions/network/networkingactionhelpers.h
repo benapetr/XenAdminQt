@@ -36,6 +36,11 @@
 class AsyncOperation;
 class XenConnection;
 
+namespace XenAPI
+{
+    class Session;
+}
+
 /**
  * @brief Helper functions for networking actions
  *
@@ -64,6 +69,11 @@ class NetworkingActionHelpers
          * Signature: void callback(AsyncOperation* action, QString pifRef, int progressHi)
          */
         typedef std::function<void(AsyncOperation*, const QString&, int)> PIFMethod;
+
+        /**
+         * @brief Set or replace the management_purpose of a PIF; an empty purpose removes it
+         */
+        static void setManagementPurpose(XenAPI::Session* session, const QString& pifRef, const QString& purpose);
 
         /**
          * @brief Move management interface name from one PIF to another

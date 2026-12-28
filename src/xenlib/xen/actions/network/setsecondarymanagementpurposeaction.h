@@ -31,6 +31,7 @@
 #include "../../asyncoperation.h"
 #include <QSharedPointer>
 #include <QList>
+#include <QPair>
 
 class Pool;
 class PIF;
@@ -46,9 +47,10 @@ class SetSecondaryManagementPurposeAction : public AsyncOperation
     Q_OBJECT
 
     public:
+        //! @param purposes The new purpose of each PIF. In a pool, the other servers' PIFs on the same network get it too.
         SetSecondaryManagementPurposeAction(XenConnection* connection,
                                             const QSharedPointer<Pool>& pool,
-                                            const QList<QSharedPointer<PIF>>& pifs,
+                                            const QList<QPair<QSharedPointer<PIF>, QString>>& purposes,
                                             QObject* parent = nullptr);
 
     protected:
@@ -56,7 +58,7 @@ class SetSecondaryManagementPurposeAction : public AsyncOperation
 
     private:
         QSharedPointer<Pool> m_pool;
-        QList<QSharedPointer<PIF>> m_pifs;
+        QList<QPair<QSharedPointer<PIF>, QString>> m_purposes;
 };
 
 #endif // SETSECONDARYMANAGEMENTPURPOSEACTION_H

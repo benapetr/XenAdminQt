@@ -41,6 +41,8 @@
 #include "xenlib/xen/network/connectionsmanager.h"
 #include "xenlib/xen/network/heartbeat.h"
 #include "xenlib/xen/network/httpclient.h"
+#include "xenlib/xen/actions/network/changenetworkingaction.h"
+#include "xenlib/xen/actions/network/setsecondarymanagementpurposeaction.h"
 #include "xenlib/xen/actions/pool/setpoolpropertyaction.h"
 #include "xenlib/xen/actions/sr/iscsipopulateactions.h"
 #include "xenlib/xen/actions/sr/srprobeaction.h"
@@ -74,6 +76,7 @@
 #include "xenlib/xensearch/queryscope.h"
 #include "xenlib/xen/network/certificatemanager.h"
 #include "xenlib/xen/network.h"
+#include "xenlib/xen/pif.h"
 #include "xenlib/xen/friendlynames.h"
 #include "xenlib/xen/message.h"
 #include "xenlib/alerts/messagealert.h"
@@ -5141,6 +5144,95 @@ private slots:
             QVERIFY2(action->GetErrorMessage().contains("TEST_REFUSED"), qPrintable(action->GetErrorMessage()));
         else
             QVERIFY(methods.contains("VBD.create") && methods.contains("VIF.create") && methods.contains("Async.VM.start"));
+    }
+
+    void secondaryInterfacesCanBeRenamedAndChanged_data()
+    {
+        QTest::addColumn<bool>("isPool");
+        QTest::addColumn<QString>("newName"); // Empty: change the address instead
+        QTest::newRow("rename, server") << false << "backup";
+        QTest::newRow("rename, pool") << true << "backup";
+        QTest::newRow("new address") << false << "";
+    }
+
+    void secondaryInterfacesCanBeRenamedAndChanged()
+    {
+        if (!QSslSocket::supportsSsl())
+            QSKIP("TLS backend unavailable");
+        QFETCH(bool, isPool);
+        QFETCH(QString, newName);
+
+        // Like a real server, this one doesn't add a key that is already there
+        QMutex mutex;
+        QMap<QString, QString> purposes{{"OpaqueRef:pif1", "storage"}};
+        TransportTestServer api(QFINDTESTDATA("transport-testdata/server-cert.pem"), QFINDTESTDATA("transport-testdata/server-key.pem"),
+                                {TransportTestServer::Login});
+        api.setKeepAlive();
+        api.setHandler([&mutex, &purposes](const QString& method, const QJsonArray& params, QJsonValue& answer)
+        {
+            QMutexLocker locker(&mutex);
+            const QString ref = params.at(1).toString();
+            answer = "";
+            if (method == "PIF.remove_from_other_config")
+                purposes.remove(ref);
+            else if (method == "PIF.add_to_other_config" && purposes.contains(ref))
+                answer = QJsonObject{{"api_error", QJsonArray{"MAP_DUPLICATE_KEY", "PIF", "other_config", ref, params.at(2)}}};
+            else if (method == "PIF.add_to_other_config")
+                purposes.insert(ref, params.at(3).toString());
+            else if (method == "Async.PIF.reconfigure_ip")
+                answer = "OpaqueRef:task";
+            else if (method == "task.get_record")
+                answer = QJsonObject{{"status", "success"}, {"progress", 1.0}, {"result", ""}, {"error_info", QJsonArray()}};
+            else if (method != "PIF.set_disallow_unplug" && method != "task.destroy")
+                return false;
+            return true;
+        });
+        const int port = api.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected() && connection.IsConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+        const auto noSession = qScopeGuard([&connection]() { connection.SetSession(nullptr); });
+
+        XenCache* cache = connection.GetCache();
+        cache->Update(XenObjectType::Pool, "OpaqueRef:pool", {{"uuid", "pool"}, {"name_label", "pool"}, {"master", "OpaqueRef:host1"}});
+        cache->Update(XenObjectType::Network, "OpaqueRef:net", {{"uuid", "net"}, {"PIFs", QVariantList{"OpaqueRef:pif1", "OpaqueRef:pif2"}}});
+        for (const QString& n : {QString("1"), QString("2")})
+        {
+            cache->Update(XenObjectType::Host, "OpaqueRef:host" + n, {{"uuid", "host" + n}, {"name_label", "host" + n}});
+            cache->Update(XenObjectType::PIF, "OpaqueRef:pif" + n, {{"uuid", "pif" + n}, {"device", "eth1"}, {"host", "OpaqueRef:host" + n},
+                {"network", "OpaqueRef:net"}, {"ip_configuration_mode", "Static"}, {"IP", "10.0.0.9"}, {"netmask", "255.255.255.0"},
+                {"currently_attached", true}, {"other_config", QVariantMap{{"management_purpose", "storage"}}}});
+        }
+        const QSharedPointer<PIF> pif = cache->ResolveObject<PIF>("OpaqueRef:pif1");
+        const QSharedPointer<Pool> pool = isPool ? cache->ResolveObject<Pool>("OpaqueRef:pool") : QSharedPointer<Pool>();
+
+        std::unique_ptr<AsyncOperation> action;
+        if (newName.isEmpty())
+            action.reset(new ChangeNetworkingAction(&connection, pool, cache->ResolveObject<Host>("OpaqueRef:host1"), {"OpaqueRef:pif1"}, {}, "", "", false));
+        else
+            action.reset(new SetSecondaryManagementPurposeAction(&connection, pool, {{pif, newName}}));
+        action->RunAsync();
+        QTRY_VERIFY_WITH_TIMEOUT(action->GetState() > AsyncOperation::Running, 15000);
+        QThreadPool::globalInstance()->waitForDone(5000);
+        QCOMPARE(action->GetErrorMessage(), QString());
+        QCOMPARE(action->GetState(), AsyncOperation::Completed);
+
+        QMap<QString, QString> expected{{"OpaqueRef:pif1", newName.isEmpty() ? QString("storage") : newName}};
+        if (isPool)
+            expected.insert("OpaqueRef:pif2", newName);
+        QCOMPARE(purposes, expected);
+        QStringList addresses;
+        for (const QJsonObject& request : api.recordedRequests())
+        {
+            if (request.value("method").toString() == "Async.PIF.reconfigure_ip")
+                addresses.append(request.value("params").toArray().at(3).toString());
+        }
+        QCOMPARE(addresses, newName.isEmpty() ? QStringList{"10.0.0.9"} : QStringList());
     }
 
     void userMayLookAtACertificateForLong()

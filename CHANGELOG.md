@@ -236,6 +236,8 @@ are omitted.
   MAC addresses, instead of a card for every network in the package
 - The import wizard selects a network by default: the one with the same name as in the
   package, or else the first
+- Secondary network interfaces of a server can be renamed, and changing their IP settings
+  no longer fails because they already have a name
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

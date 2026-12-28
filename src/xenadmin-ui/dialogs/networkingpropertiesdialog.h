@@ -73,7 +73,7 @@ class NetworkingPropertiesDialog : public QDialog
         QString managementNetworkRef() const;
         QString purposeForPif(const QSharedPointer<PIF>& pif) const;
         QString makeAuxTabName() const;
-        void collateChanges(NetworkingPropertiesPage* page, const QSharedPointer<PIF>& oldPif, QList<QPair<QSharedPointer<PIF>, bool>>& newPifs, QList<QPair<QSharedPointer<PIF>, bool>>& newNamePifs, QMap<QString, QVariantMap>& updatedPifs);
+        void collateChanges(NetworkingPropertiesPage* page, const QSharedPointer<PIF>& oldPif, QList<QPair<QSharedPointer<PIF>, bool>>& newPifs, QList<QPair<QSharedPointer<PIF>, QString>>& newNames, QMap<QString, QVariantMap>& updatedPifs);
         bool ipAddressSettingsChanged(const QSharedPointer<PIF>& pif1, const QSharedPointer<PIF>& pif2) const;
         bool managementInterfaceIpChanged(const QSharedPointer<PIF>& oldManagement, const QSharedPointer<PIF>& newManagement) const;
 
