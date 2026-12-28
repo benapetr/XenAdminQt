@@ -234,6 +234,8 @@ are omitted.
 - VMs with the same name in one OVF/OVA package are no longer mixed up when imported
 - Each VM of an imported OVF/OVA package gets its own network cards and disks, with their
   MAC addresses, instead of a card for every network in the package
+- The import wizard selects a network by default: the one with the same name as in the
+  package, or else the first
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

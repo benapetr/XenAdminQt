@@ -155,7 +155,8 @@ class ImportWizard : public QWizard
         void updateXvaMetadataDisplay();
         bool inspectDiskImage(const QString& filePath);
         void updateDiskImageDisplay();
-        void populateNetworkComboBox(QComboBox* combo);
+        //! Selects the network with this UUID or name, or if there is none the first network
+        void populateNetworkComboBox(QComboBox* combo, const QString& name = QString(), const QString& uuid = QString());
         void populateDiskSrTable();
         void fillSrCombo(QComboBox* combo);
 

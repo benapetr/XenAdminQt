@@ -31,6 +31,7 @@
 #include "../settingsmanager.h"
 #include "ovfvalidationdialog.h"
 #include "xenlib/utils/vhdfile.h"
+#include "xenlib/utils/misc.h"
 #include "xenlib/xen/network/connection.h"
 #include "xenlib/ovf/ovfpackage.h"
 #include "xenlib/xencache.h"
@@ -606,7 +607,7 @@ void ImportWizard::populateDiskSrTable()
     }
 }
 
-void ImportWizard::populateNetworkComboBox(QComboBox* combo)
+void ImportWizard::populateNetworkComboBox(QComboBox* combo, const QString& name, const QString& uuid)
 {
     if (!combo)
         return;
@@ -645,6 +646,11 @@ void ImportWizard::populateNetworkComboBox(QComboBox* combo)
     }
 
     QList<QSharedPointer<Network>> networks = cache->GetAll<Network>();
+    std::sort(networks.begin(), networks.end(), [](const QSharedPointer<Network>& a, const QSharedPointer<Network>& b)
+    {
+        return a && b ? Misc::NaturalCompare(a->GetName(), b->GetName()) < 0 : a && !b;
+    });
+    int selected = 0, rank = 0;
     for (const QSharedPointer<Network>& net : networks)
     {
         if (!net || !net->IsValid())
@@ -693,7 +699,16 @@ void ImportWizard::populateNetworkComboBox(QComboBox* combo)
         }
 
         combo->addItem(net->GetName(), net->OpaqueRef());
+
+        // Select the network that is meant, else the first one (C# SelectMultipleVMNetworkPage)
+        const int match = !uuid.isEmpty() && net->GetUUID() == uuid ? 3 : !name.isEmpty() && net->GetName() == name ? 2 : 1;
+        if (match > rank)
+        {
+            rank = match;
+            selected = combo->count() - 1;
+        }
     }
+    combo->setCurrentIndex(selected);
 }
 
 // ─── MAC helpers ─────────────────────────────────────────────────────────────
@@ -936,7 +951,7 @@ void ImportWizard::populateNetworkCombo()
                 // Network combo
                 QComboBox* combo = new NetworkComboBox;
                 combo->setObjectName("ovfNetCombo_" + QString::number(i));
-                this->populateNetworkComboBox(combo);
+                this->populateNetworkComboBox(combo, nic.adapter.name, nic.adapter.connection);
 
                 // MAC address field
                 QLineEdit* macEdit = new QLineEdit;
@@ -1128,6 +1143,8 @@ void ImportWizard::populateNetworkCombo()
 
         QComboBox* networkCombo = this->ui->networkCombo;
         this->populateNetworkComboBox(networkCombo);
+        if (this->m_importType == ImportType_OVF)
+            networkCombo->setCurrentIndex(0); // The VMs of this package have no network adapters
 
         if (xvaNetGroup)
             xvaNetGroup->setVisible(true);
