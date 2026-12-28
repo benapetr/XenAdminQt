@@ -45,7 +45,7 @@
 ChangeNetworkingAction::ChangeNetworkingAction(XenConnection* connection,
                                                const QSharedPointer<Pool>& pool,
                                                const QSharedPointer<Host>& host,
-                                               const QStringList& pifRefsToReconfigure,
+                                               const QList<PifConfiguration>& configurations,
                                                const QStringList& pifRefsToDisable,
                                                const QString& newManagementPifRef,
                                                const QString& oldManagementPifRef,
@@ -57,7 +57,7 @@ ChangeNetworkingAction::ChangeNetworkingAction(XenConnection* connection,
                      parent),
       m_pool(pool),
       m_host(host),
-      m_pifRefsToReconfigure(pifRefsToReconfigure),
+      m_configurations(configurations),
       m_pifRefsToDisable(pifRefsToDisable),
       m_newManagementPifRef(newManagementPifRef),
       m_oldManagementPifRef(oldManagementPifRef),
@@ -99,7 +99,7 @@ void ChangeNetworkingAction::run()
     {
         this->GetConnection()->SetExpectDisruption(!this->m_managementIpChanged);
 
-        int totalOps = this->m_pifRefsToReconfigure.count() + this->m_pifRefsToDisable.count();
+        int totalOps = this->m_configurations.count() + this->m_pifRefsToDisable.count();
         if (!this->m_newManagementPifRef.isEmpty())
         {
             totalOps += 1; // Management reconfiguration
@@ -131,17 +131,17 @@ void ChangeNetworkingAction::run()
         // Phase 1: Bring up/reconfigure new PIFs on supporters first, then coordinator
         if (isPool)
         {
-            for (const QString& pifRef : this->m_pifRefsToReconfigure)
+            for (const PifConfiguration& configuration : this->m_configurations)
             {
                 progress += inc;
-                this->reconfigure(pifRef, true, false, progress); // Supporters
+                this->bringUpOnHosts(configuration, false, progress); // Supporters
             }
         }
 
-        for (const QString& pifRef : this->m_pifRefsToReconfigure)
+        for (const PifConfiguration& configuration : this->m_configurations)
         {
             progress += inc;
-            this->reconfigure(pifRef, true, true, progress); // Coordinator (or single host)
+            this->bringUpOnHosts(configuration, true, progress); // Coordinator (or single host)
         }
 
         // Phase 2: Reconfigure management interface if requested
@@ -152,9 +152,9 @@ void ChangeNetworkingAction::run()
 
             // Check if we should clear the old management IP
             bool clearDownManagementIP = true;
-            for (const QString& pifRef : this->m_pifRefsToReconfigure)
+            for (const PifConfiguration& configuration : this->m_configurations)
             {
-                QSharedPointer<PIF> pif = this->GetConnection()->GetCache()->ResolveObject<PIF>(pifRef);
+                QSharedPointer<PIF> pif = this->GetConnection()->GetCache()->ResolveObject<PIF>(configuration.pifRef);
                 if (!pif || !pif->IsValid() || !oldPif || !oldPif->IsValid())
                     continue;
                 if (pif->GetUUID() == oldPif->GetUUID())
@@ -212,14 +212,14 @@ void ChangeNetworkingAction::run()
             for (const QString& pifRef : this->m_pifRefsToDisable)
             {
                 progress += inc;
-                this->reconfigure(pifRef, false, false, progress); // Supporters
+                this->bringDownOnHosts(pifRef, false, progress); // Supporters
             }
         }
 
         for (const QString& pifRef : this->m_pifRefsToDisable)
         {
             progress += inc;
-            this->reconfigure(pifRef, false, true, progress); // Coordinator (or single host)
+            this->bringDownOnHosts(pifRef, true, progress); // Coordinator (or single host)
         }
 
         this->SetDescription("Network configuration complete");
@@ -232,48 +232,36 @@ void ChangeNetworkingAction::run()
     }
 }
 
-void ChangeNetworkingAction::reconfigure(const QString& pifRef, bool up, bool thisHost, int hi)
+void ChangeNetworkingAction::bringUpOnHosts(const PifConfiguration& configuration, bool thisHost, int hi)
 {
-    // Use NetworkingActionHelpers::forSomeHosts to execute on appropriate hosts
-    // This handles coordinator vs supporter logic automatically
-
-    if (up)
-    {
-        // Bring up: configure IP and plug the PIF
-        NetworkingActionHelpers::forSomeHosts(this, pifRef, thisHost, true, hi,
-                                              [this, pifRef](AsyncOperation* action, const QString& existingPifRef, int h) {
-                                                  QList<QSharedPointer<PBD>> gfs2Pbds;
-                                                  this->disableClustering(existingPifRef, gfs2Pbds);
-                                                  this->bringUp(pifRef, existingPifRef, h);
-                                                  this->enableClustering(existingPifRef, gfs2Pbds);
-                                              });
-    } else
-    {
-        // Bring down: depurpose and clear IP
-        NetworkingActionHelpers::forSomeHosts(this, pifRef, thisHost, true, hi,
-                                              [this](AsyncOperation* action, const QString& existingPifRef, int h) {
-                                                  QList<QSharedPointer<PBD>> gfs2Pbds;
-                                                  this->disableClustering(existingPifRef, gfs2Pbds);
-                                                  NetworkingActionHelpers::bringDown(action, existingPifRef, h);
-                                                  this->enableClustering(existingPifRef, gfs2Pbds);
-                                              });
-    }
+    NetworkingActionHelpers::forSomeHosts(this, configuration.pifRef, thisHost, true, hi,
+                                          [this, configuration](AsyncOperation*, const QString& existingPifRef, int h) {
+                                              QList<QSharedPointer<PBD>> gfs2Pbds;
+                                              this->disableClustering(existingPifRef, gfs2Pbds);
+                                              this->bringUp(configuration, existingPifRef, h);
+                                              this->enableClustering(existingPifRef, gfs2Pbds);
+                                          });
 }
 
-void ChangeNetworkingAction::bringUp(const QString& newPifRef, const QString& existingPifRef, int hi)
+void ChangeNetworkingAction::bringDownOnHosts(const QString& pifRef, bool thisHost, int hi)
 {
-    QSharedPointer<PIF> newPif = this->GetConnection()->GetCache()->ResolveObject<PIF>(newPifRef);
-    if (!newPif || !newPif->IsValid())
-        return;
+    // Depurpose and clear IP
+    NetworkingActionHelpers::forSomeHosts(this, pifRef, thisHost, true, hi,
+                                          [this](AsyncOperation* action, const QString& existingPifRef, int h) {
+                                              QList<QSharedPointer<PBD>> gfs2Pbds;
+                                              this->disableClustering(existingPifRef, gfs2Pbds);
+                                              NetworkingActionHelpers::bringDown(action, existingPifRef, h);
+                                              this->enableClustering(existingPifRef, gfs2Pbds);
+                                          });
+}
 
-    QString ipMode = newPif->IpConfigurationMode();
-    QString ip = newPif->IP();
-
+void ChangeNetworkingAction::bringUp(PifConfiguration configuration, const QString& existingPifRef, int hi)
+{
     // For static IP in pool environments, calculate IP from range
-    if (this->m_pool && ipMode.compare("Static", Qt::CaseInsensitive) == 0)
-        ip = this->getIPInRange(ip, existingPifRef);
+    if (this->m_pool && configuration.mode.compare("Static", Qt::CaseInsensitive) == 0)
+        configuration.ip = this->getIPInRange(configuration.ip, existingPifRef);
 
-    NetworkingActionHelpers::bringUp(this, newPifRef, ip, existingPifRef, hi);
+    NetworkingActionHelpers::bringUp(this, configuration, existingPifRef, hi);
 }
 
 QString ChangeNetworkingAction::getIPInRange(const QString& rangeStart, const QString& existingPifRef) const

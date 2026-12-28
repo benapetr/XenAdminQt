@@ -64,6 +64,19 @@ static QString getManagementPurpose(const QSharedPointer<PIF>& pif)
     return pif->GetOtherConfig().value("management_purpose").toString();
 }
 
+PifConfiguration PifConfiguration::FromRecord(const QString& pifRef, const QVariantMap& record)
+{
+    PifConfiguration result;
+    result.pifRef = pifRef;
+    result.mode = record.value("ip_configuration_mode").toString();
+    result.ip = record.value("IP").toString();
+    result.netmask = record.value("netmask").toString();
+    result.gateway = record.value("gateway").toString();
+    result.dns = record.value("DNS").toString();
+    result.managementPurpose = record.value("other_config").toMap().value("management_purpose").toString();
+    return result;
+}
+
 void NetworkingActionHelpers::setManagementPurpose(XenAPI::Session* session, const QString& pifRef, const QString& purpose)
 {
     // The server refuses to add a key that is already there, even with the same value. Removing one that isn't is fine.
@@ -354,37 +367,35 @@ void NetworkingActionHelpers::poolReconfigureManagement(AsyncOperation* action, 
     forSomeHosts(action, downPifRef, true, true, hi, clearIP);
 }
 
-void NetworkingActionHelpers::bringUp(AsyncOperation* action, const QString& newPifRef, const QString& newIp, const QString& existingPifRef, int hi)
+void NetworkingActionHelpers::bringUp(AsyncOperation* action, const PifConfiguration& configuration, const QString& existingPifRef, int hi)
 {
-    QSharedPointer<PIF> newPif = resolvePif(action, newPifRef);
     QSharedPointer<PIF> existingPif = resolvePif(action, existingPifRef);
-    if (!newPif || !existingPif)
+    if (!existingPif)
     {
         action->SetPercentComplete(hi);
         return;
     }
 
     QString pifName = existingPif->GetDevice();
-    QString managementPurpose = getManagementPurpose(newPif);
-    bool isPrimary = managementPurpose.isEmpty();
+    bool isPrimary = configuration.managementPurpose.isEmpty();
 
     int lo = action->GetPercentComplete();
     int inc = (hi - lo) / (isPrimary ? 2 : 3);
 
     qDebug() << "Bringing PIF" << pifName << existingPifRef << "up as"
-             << newIp << "/" << newPif->Netmask()
-             << newPif->Gateway() << newPif->DNS();
+             << configuration.ip << "/" << configuration.netmask
+             << configuration.gateway << configuration.dns;
     action->SetDescription(QString("Bringing up interface %1...").arg(pifName));
 
     // Set management_purpose and disallow_unplug
     if (!isPrimary)
-        setManagementPurpose(action->GetSession(), existingPifRef, managementPurpose);
+        setManagementPurpose(action->GetSession(), existingPifRef, configuration.managementPurpose);
     XenAPI::PIF::set_disallow_unplug(action->GetSession(), existingPifRef, !isPrimary);
 
     action->SetPercentComplete(lo + inc);
 
     // Reconfigure IP
-    reconfigureIP(action, newPifRef, existingPifRef, newIp, lo + 2 * inc);
+    reconfigureIP(action, configuration, existingPifRef, lo + 2 * inc);
 
     // Plug if secondary management
     if (!isPrimary)
@@ -399,23 +410,13 @@ void NetworkingActionHelpers::bringUp(AsyncOperation* action, const QString& new
     action->SetDescription(QString("Brought up interface %1").arg(pifName));
 }
 
-void NetworkingActionHelpers::bringUp(AsyncOperation* action, const QString& newPifRef, const QString& existingPifRef, int hi)
-{
-    QSharedPointer<PIF> newPif = resolvePif(action, newPifRef);
-    if (!newPif)
-    {
-        action->SetPercentComplete(hi);
-        return;
-    }
-    QString newIp = newPif->IP();
-    bringUp(action, newPifRef, newIp, existingPifRef, hi);
-}
-
 void NetworkingActionHelpers::bringUp(AsyncOperation* action, const QString& newPifRef, bool thisHost, int hi)
 {
     forSomeHosts(action, newPifRef, thisHost, false, hi,
                  [](AsyncOperation* a, const QString& pifRef, int h) {
-                     bringUp(a, pifRef, pifRef, h);
+                     QSharedPointer<PIF> pif = resolvePif(a, pifRef);
+                     if (pif)
+                         bringUp(a, PifConfiguration::FromRecord(pifRef, pif->GetData()), pifRef, h);
                  });
 }
 
@@ -507,8 +508,7 @@ void NetworkingActionHelpers::reconfigureSinglePrimaryManagement(AsyncOperation*
     int mid = (lo + hi) / 2;
 
     // Bring up destination with source's IP config
-    QString srcIp = srcPif->IP();
-    bringUp(action, srcPifRef, srcIp, destPifRef, mid);
+    bringUp(action, PifConfiguration::FromRecord(srcPifRef, srcPif->GetData()), destPifRef, mid);
 
     // Reconfigure management
     reconfigureManagement(action, srcPifRef, destPifRef, true, false, hi, true);
@@ -532,11 +532,10 @@ void NetworkingActionHelpers::reconfigurePrimaryManagement(AsyncOperation* actio
     reconfigureManagement(action, srcPifRef, destPifRef, true, false, hi, true);
 }
 
-void NetworkingActionHelpers::reconfigureIP(AsyncOperation* action, const QString& newPifRef, const QString& existingPifRef, const QString& ip, int hi)
+void NetworkingActionHelpers::reconfigureIP(AsyncOperation* action, const PifConfiguration& configuration, const QString& existingPifRef, int hi)
 {
-    QSharedPointer<PIF> newPif = resolvePif(action, newPifRef);
     QSharedPointer<PIF> existingPif = resolvePif(action, existingPifRef);
-    if (!newPif || !existingPif)
+    if (!existingPif)
     {
         action->SetPercentComplete(hi);
         return;
@@ -545,12 +544,8 @@ void NetworkingActionHelpers::reconfigureIP(AsyncOperation* action, const QStrin
     QString pifName = existingPif->GetDevice();
     qDebug() << "Reconfiguring IP on" << pifName << existingPifRef;
 
-    QString mode = newPif->IpConfigurationMode();
-    QString netmask = newPif->Netmask();
-    QString gateway = newPif->Gateway();
-    QString dns = newPif->DNS();
-
-    QString taskRef = XenAPI::PIF::async_reconfigure_ip(action->GetSession(), existingPifRef, mode, ip, netmask, gateway, dns);
+    QString taskRef = XenAPI::PIF::async_reconfigure_ip(action->GetSession(), existingPifRef, configuration.mode, configuration.ip,
+                                                        configuration.netmask, configuration.gateway, configuration.dns);
     action->pollToCompletion(taskRef, action->GetPercentComplete(), hi);
 
     qDebug() << "Reconfigured IP on" << pifName << existingPifRef;

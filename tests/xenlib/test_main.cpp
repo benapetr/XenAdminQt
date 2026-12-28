@@ -5152,7 +5152,8 @@ private slots:
         QTest::addColumn<QString>("newName"); // Empty: change the address instead
         QTest::newRow("rename, server") << false << "backup";
         QTest::newRow("rename, pool") << true << "backup";
-        QTest::newRow("new address") << false << "";
+        QTest::newRow("new address, server") << false << "";
+        QTest::newRow("new address, pool") << true << "";
     }
 
     void secondaryInterfacesCanBeRenamedAndChanged()
@@ -5205,15 +5206,18 @@ private slots:
         {
             cache->Update(XenObjectType::Host, "OpaqueRef:host" + n, {{"uuid", "host" + n}, {"name_label", "host" + n}});
             cache->Update(XenObjectType::PIF, "OpaqueRef:pif" + n, {{"uuid", "pif" + n}, {"device", "eth1"}, {"host", "OpaqueRef:host" + n},
-                {"network", "OpaqueRef:net"}, {"ip_configuration_mode", "Static"}, {"IP", "10.0.0.9"}, {"netmask", "255.255.255.0"},
+                {"network", "OpaqueRef:net"}, {"ip_configuration_mode", "None"}, {"IP", ""}, {"netmask", ""},
                 {"currently_attached", true}, {"other_config", QVariantMap{{"management_purpose", "storage"}}}});
         }
         const QSharedPointer<PIF> pif = cache->ResolveObject<PIF>("OpaqueRef:pif1");
         const QSharedPointer<Pool> pool = isPool ? cache->ResolveObject<Pool>("OpaqueRef:pool") : QSharedPointer<Pool>();
 
+        // The cache only has the old settings, and they must not get into the call
+        const PifConfiguration configuration = PifConfiguration::FromRecord("OpaqueRef:pif1", {{"ip_configuration_mode", "Static"}, {"IP", "10.0.0.9"},
+            {"netmask", "255.255.255.0"}, {"gateway", "10.0.0.1"}, {"DNS", "10.0.0.2"}, {"other_config", QVariantMap{{"management_purpose", "data"}}}});
         std::unique_ptr<AsyncOperation> action;
         if (newName.isEmpty())
-            action.reset(new ChangeNetworkingAction(&connection, pool, cache->ResolveObject<Host>("OpaqueRef:host1"), {"OpaqueRef:pif1"}, {}, "", "", false));
+            action.reset(new ChangeNetworkingAction(&connection, pool, cache->ResolveObject<Host>("OpaqueRef:host1"), {configuration}, {}, "", "", false));
         else
             action.reset(new SetSecondaryManagementPurposeAction(&connection, pool, {{pif, newName}}));
         action->RunAsync();
@@ -5222,17 +5226,27 @@ private slots:
         QCOMPARE(action->GetErrorMessage(), QString());
         QCOMPARE(action->GetState(), AsyncOperation::Completed);
 
-        QMap<QString, QString> expected{{"OpaqueRef:pif1", newName.isEmpty() ? QString("storage") : newName}};
+        QMap<QString, QString> expected{{"OpaqueRef:pif1", newName.isEmpty() ? QString("data") : newName}};
         if (isPool)
-            expected.insert("OpaqueRef:pif2", newName);
+            expected.insert("OpaqueRef:pif2", expected.first());
         QCOMPARE(purposes, expected);
-        QStringList addresses;
+        QStringList settings;
         for (const QJsonObject& request : api.recordedRequests())
         {
             if (request.value("method").toString() == "Async.PIF.reconfigure_ip")
-                addresses.append(request.value("params").toArray().at(3).toString());
+            {
+                QStringList values;
+                for (const QJsonValue& value : request.value("params").toArray())
+                    values.append(value.toString());
+                settings.append(values.mid(1).join(' '));
+            }
         }
-        QCOMPARE(addresses, newName.isEmpty() ? QStringList{"10.0.0.9"} : QStringList());
+        QStringList wanted;
+        if (newName.isEmpty() && isPool)
+            wanted.append("OpaqueRef:pif2 Static 10.0.0.10 255.255.255.0 10.0.0.1 10.0.0.2");
+        if (newName.isEmpty())
+            wanted.append("OpaqueRef:pif1 Static 10.0.0.9 255.255.255.0 10.0.0.1 10.0.0.2");
+        QCOMPARE(settings, wanted);
     }
 
     void userMayLookAtACertificateForLong()

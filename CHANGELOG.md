@@ -240,6 +240,9 @@ are omitted.
   no longer fails because they already have a name
 - The Configure button of the Networking tab works without selecting an interface first,
   and is disabled while HA is on, when IP addresses can't be changed
+- The subnet mask, gateway, DNS servers and DHCP or static mode entered for a network
+  interface are no longer lost, and settings that the server refused aren't shown as if
+  they were in use
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

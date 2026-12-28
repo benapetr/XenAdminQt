@@ -42,6 +42,25 @@ namespace XenAPI
 }
 
 /**
+ * @brief The settings that a PIF is meant to get
+ *
+ * A copy, because the PIF in the cache has the old settings until the server has accepted the new ones, and gets
+ * them back with every update from the server while an action is running. (C# passes a clone of the PIF.)
+ */
+struct PifConfiguration
+{
+    QString pifRef;
+    QString mode;
+    QString ip;
+    QString netmask;
+    QString gateway;
+    QString dns;
+    QString managementPurpose; //!< Empty for the primary management interface
+
+    static PifConfiguration FromRecord(const QString& pifRef, const QVariantMap& record);
+};
+
+/**
  * @brief Helper functions for networking actions
  *
  * Provides static utility methods for coordinated network reconfiguration
@@ -128,24 +147,11 @@ class NetworkingActionHelpers
          * For secondary management, sets disallow_unplug=true and plugs explicitly.
          *
          * @param action Parent async operation
-         * @param newPifRef Source of IP configuration
-         * @param newIp IP address to configure (can differ from newPifRef.IP for pool operations)
+         * @param configuration The settings; they may be meant for the same network's PIF on another server
          * @param existingPifRef PIF to configure and bring up
          * @param hi Progress percentage target (0-100)
          */
-        static void bringUp(AsyncOperation* action, const QString& newPifRef, const QString& newIp, const QString& existingPifRef, int hi);
-
-        /**
-         * @brief Bring up a PIF (uses newPif's IP address)
-         *
-         * Overload that uses the IP from newPifRef.
-         *
-         * @param action Parent async operation
-         * @param newPifRef Source PIF with IP configuration
-         * @param existingPifRef PIF to configure and bring up
-         * @param hi Progress percentage target (0-100)
-         */
-        static void bringUp(AsyncOperation* action, const QString& newPifRef, const QString& existingPifRef, int hi);
+        static void bringUp(AsyncOperation* action, const PifConfiguration& configuration, const QString& existingPifRef, int hi);
 
         /**
          * @brief Bring down a PIF
@@ -204,15 +210,14 @@ class NetworkingActionHelpers
         /**
          * @brief Reconfigure IP address on a PIF
          *
-         * Calls PIF.async_reconfigure_ip with parameters from newPifRef.
+         * Calls PIF.async_reconfigure_ip.
          *
          * @param action Parent async operation
-         * @param newPifRef Source of IP configuration
+         * @param configuration The settings
          * @param existingPifRef PIF to reconfigure
-         * @param ip IP address to assign
          * @param hi Progress percentage target (0-100)
          */
-        static void reconfigureIP(AsyncOperation* action, const QString& newPifRef, const QString& existingPifRef, const QString& ip, int hi);
+        static void reconfigureIP(AsyncOperation* action, const PifConfiguration& configuration, const QString& existingPifRef, int hi);
 
         /**
          * @brief Plug a PIF if not currently attached

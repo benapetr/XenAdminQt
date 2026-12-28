@@ -28,6 +28,7 @@
 #ifndef CHANGENETWORKINGACTION_H
 #define CHANGENETWORKINGACTION_H
 
+#include "networkingactionhelpers.h"
 #include "../../asyncoperation.h"
 #include <QStringList>
 #include <QVariantMap>
@@ -67,7 +68,7 @@ class ChangeNetworkingAction : public AsyncOperation
         /**
          * @brief Constructor
          * @param connection XenConnection
-         * @param pifRefsToReconfigure List of PIF refs to bring up/reconfigure
+         * @param configurations New settings of the PIFs to bring up/reconfigure; the cache still has the old ones
          * @param pifRefsToDisable List of PIF refs to bring down
          * @param newManagementPifRef New management PIF ref (or empty if unchanged)
          * @param oldManagementPifRef Old management PIF ref (or empty if unchanged)
@@ -76,7 +77,7 @@ class ChangeNetworkingAction : public AsyncOperation
         ChangeNetworkingAction(XenConnection* connection,
                                const QSharedPointer<Pool>& pool,
                                const QSharedPointer<Host>& host,
-                               const QStringList& pifRefsToReconfigure,
+                               const QList<PifConfiguration>& configurations,
                                const QStringList& pifRefsToDisable,
                                const QString& newManagementPifRef,
                                const QString& oldManagementPifRef,
@@ -88,28 +89,30 @@ class ChangeNetworkingAction : public AsyncOperation
 
     private:
         /**
-         * @brief Reconfigure a PIF (bring up or down) on appropriate hosts
-         * @param pifRef PIF reference
-         * @param up true to bring up, false to bring down
+         * @brief Bring a PIF up on appropriate hosts
+         * @param configuration The PIF and its new settings
          * @param thisHost true for coordinator, false for supporters
          * @param hi Target progress percentage
          */
-        void reconfigure(const QString& pifRef, bool up, bool thisHost, int hi);
+        void bringUpOnHosts(const PifConfiguration& configuration, bool thisHost, int hi);
+
+        //! Bring a PIF down on appropriate hosts, see bringUpOnHosts()
+        void bringDownOnHosts(const QString& pifRef, bool thisHost, int hi);
 
         /**
          * @brief Bring up a PIF with IP configuration
-         * @param newPifRef Source PIF with configuration
+         * @param configuration The new settings; in a pool, the address is the start of a range
          * @param existingPifRef Target PIF to configure
          * @param hi Target progress percentage
          */
-        void bringUp(const QString& newPifRef, const QString& existingPifRef, int hi);
+        void bringUp(PifConfiguration configuration, const QString& existingPifRef, int hi);
         QString getIPInRange(const QString& rangeStart, const QString& existingPifRef) const;
         void disableClustering(const QString& pifRef, QList<QSharedPointer<PBD>>& gfs2Pbds);
         void enableClustering(const QString& pifRef, const QList<QSharedPointer<PBD>>& gfs2Pbds);
 
         QSharedPointer<Pool> m_pool;
         QSharedPointer<Host> m_host;
-        QStringList m_pifRefsToReconfigure;
+        QList<PifConfiguration> m_configurations;
         QStringList m_pifRefsToDisable;
         QString m_newManagementPifRef;
         QString m_oldManagementPifRef;

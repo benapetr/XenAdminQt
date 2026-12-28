@@ -715,11 +715,11 @@ void NetworkingPropertiesDialog::accept()
         std::reverse(newPifs.begin(), newPifs.end());
         std::reverse(downPifs.begin(), downPifs.end());
 
-        QStringList reconfigureRefs;
+        QList<PifConfiguration> configurations;
         for (const auto& pair : newPifs)
         {
             if (pair.first)
-                reconfigureRefs.append(pair.first->OpaqueRef());
+                configurations.append(PifConfiguration::FromRecord(pair.first->OpaqueRef(), getPifData(pair.first)));
         }
 
         QStringList disableRefs;
@@ -742,19 +742,10 @@ void NetworkingPropertiesDialog::accept()
 
         if (XenConnection* connection = this->m_host ? this->m_host->GetConnection() : nullptr)
         {
-            if (connection->GetCache())
-            {
-                for (auto it = updatedPifs.constBegin(); it != updatedPifs.constEnd(); ++it)
-                {
-                    QVariantMap updated = it.value();
-                    updated["ref"] = it.key();
-                    connection->GetCache()->Update(XenObjectType::PIF, it.key(), updated);
-                }
-            }
             ChangeNetworkingAction* action = new ChangeNetworkingAction(connection,
                                                                         this->m_pool,
                                                                         this->m_host,
-                                                                        reconfigureRefs,
+                                                                        configurations,
                                                                         disableRefs,
                                                                         newManagementRef,
                                                                         oldManagementRef,
