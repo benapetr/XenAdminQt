@@ -237,6 +237,7 @@ class NewSRWizard : public QWizard
         bool runProbeExtWithProgress(const QString& title, const QString& masterRef, const QVariantMap& deviceConfig, const QString& srType, QVariantList& probeResult, QString& errorMessage);
         bool runSrProbeWithProgress(const QString& title, const QString& masterRef, const QVariantMap& deviceConfig, const QString& srType, QVariantList& probeResult, QString& errorMessage);
         QList<PlannedAction> buildPlannedActions(const QSharedPointer<Host>& coordinatorHost, QString& error) const;
+        bool confirmAttach(const QList<PlannedAction>& plans);
         AsyncOperation* createActionFromPlan(const PlannedAction& plan) const;
         QString getExistingSRRefByUuid(const QString& srUuid) const;
         bool shouldUseIntroduce(const QString& srUuid) const;

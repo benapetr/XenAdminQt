@@ -281,6 +281,9 @@ are omitted.
 - Local storage was created as shared storage, so in a pool every server was asked to
   attach a disk that only one of them has. The summary of the New Storage wizard now also
   names the server on which it is created
+- The New Storage wizard attached an existing NFS or SMB storage without a word, even if
+  another pool used it. It now asks first, names the other pool if it is connected, and
+  refuses storage that is attached already
 
 ## [v0.2.0-beta] - 2026-11-26
 

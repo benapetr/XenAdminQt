@@ -46,6 +46,7 @@
 #include <QSizePolicy>
 
 #include "newsrwizard.h"
+#include "../globals.h"
 #include "ui_newsrwizard.h"
 
 #include "../mainwindow.h"
@@ -1824,6 +1825,8 @@ bool NewSRWizard::isSrUuidInAnyConnectedPool(const QString& srUuid, XenConnectio
     if (!manager)
         return false;
 
+    // Several pools may know the SR. One where it is attached goes first (C# SrWizardHelpers.SrInUse)
+    bool found = false;
     const QList<XenConnection*> connections = manager->GetAllConnections();
     for (XenConnection* connection : connections)
     {
@@ -1833,18 +1836,21 @@ bool NewSRWizard::isSrUuidInAnyConnectedPool(const QString& srUuid, XenConnectio
         const QList<QVariantMap> srs = connection->GetCache()->GetAllData("sr");
         for (const QVariantMap& srData : srs)
         {
-            if (srData.value("uuid").toString() != srUuid)
+            const bool attached = !srData.value("PBDs").toList().isEmpty();
+            if (srData.value("uuid").toString() != srUuid || (found && !attached))
                 continue;
 
             if (outConnection)
                 *outConnection = connection;
             if (outName)
                 *outName = srData.value("name_label").toString();
-            return true;
+            if (attached)
+                return true;
+            found = true;
         }
     }
 
-    return false;
+    return found;
 }
 
 NewSRWizard::ExistingSrDecision NewSRWizard::askExistingSrDecision(const QString& title,
@@ -2412,6 +2418,43 @@ void NewSRWizard::updateSummary()
     this->ui->summaryTextEdit->setHtml(summary);
 }
 
+// C# NewSRWizard.AskUserIfShouldContinue. Two pools that write to the same SR destroy its data
+bool NewSRWizard::confirmAttach(const QList<PlannedAction>& plans)
+{
+    if (this->m_srToReattach && this->m_srToReattach->HasPBDs())
+    {
+        QMessageBox::critical(this, this->windowTitle(),
+                              tr("The SR '%1' is in use on '%2' and cannot be introduced. You must detach the SR from '%2' before using it again.")
+                                  .arg(this->m_srToReattach->GetName(), this->m_connection->GetName()));
+        return false;
+    }
+
+    // ISO libraries are only read. For a block device that was just found to have an SR, the user has already chosen
+    const bool alreadyAsked = !this->m_srToReattach &&
+                              (this->m_selectedSRType == SRType::iSCSI || this->m_selectedSRType == SRType::HBA || this->m_selectedSRType == SRType::FCoE);
+    const PlannedAction& plan = plans.first();
+    if (plan.mode == ActionMode::Create || plan.contentType == "iso" || alreadyAsked)
+        return true;
+
+    XenConnection* usedBy = nullptr;
+    QString usedByName;
+    this->isSrUuidInAnyConnectedPool(plan.srUuid, &usedBy, &usedByName);
+
+    QString question;
+    if (usedBy && usedBy != this->m_connection)
+    {
+        question = tr("The SR '%1' also belongs to '%2'. Make sure that it is detached there, and that no server not connected to %3 uses it. "
+                      "Failure to do so may result in data loss.\n\nDo you want to attach it to '%4'?")
+                       .arg(usedByName, usedBy->GetName(), XENADMIN_BRANDING_NAME, this->m_connection->GetName());
+    } else
+    {
+        question = tr("Warning: you must ensure that the following SR is not in use by any server not connected to %1. "
+                      "Failure to do so may result in data loss.\n\nSR: %2\n\nDo you want to reattach the SR?")
+                       .arg(XENADMIN_BRANDING_NAME, this->m_srToReattach ? this->m_srToReattach->GetName() : plan.srUuid);
+    }
+    return QMessageBox::warning(this, this->windowTitle(), question, QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes;
+}
+
 void NewSRWizard::accept()
 {
     this->collectNameAndDescription();
@@ -2439,6 +2482,9 @@ void NewSRWizard::accept()
         QMessageBox::critical(this, tr("Error"), planningError.isEmpty() ? tr("No storage operation can be started with current selection.") : planningError);
         return;
     }
+
+    if (!this->confirmAttach(plans))
+        return;
 
     QList<AsyncOperation*> actions;
     actions.reserve(plans.size());
