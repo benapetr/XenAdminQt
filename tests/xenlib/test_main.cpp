@@ -2877,6 +2877,77 @@ private slots:
         QVERIFY(!cache->ResolveObject<VDI>("disk")->IsSnapshot());
     }
 
+    void newVmGetsTheChosenVcpus_data()
+    {
+        QTest::addColumn<int>("ofTemplate");
+        QTest::addColumn<int>("startup");
+        QTest::addColumn<int>("max");
+        QTest::newRow("fewer") << 4 << 1 << 2;
+        QTest::newRow("more") << 1 << 4 << 8;
+    }
+
+    // At no time may a VM start with more vCPUs than its maximum
+    void newVmGetsTheChosenVcpus()
+    {
+        if (!QSslSocket::supportsSsl())
+            QSKIP("TLS backend unavailable");
+        QFETCH(int, ofTemplate);
+        QFETCH(int, startup);
+        QFETCH(int, max);
+        TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"),
+                                   QFINDTESTDATA("transport-testdata/server-key.pem"), {TransportTestServer::Login});
+        server.setKeepAlive();
+        QMutex mutex;
+        int startupNow = ofTemplate;
+        int maxNow = ofTemplate;
+        server.setHandler([&](const QString& method, const QJsonArray& params, QJsonValue& answer)
+        {
+            const QMutexLocker locker(&mutex);
+            const int value = params.at(2).toVariant().toInt();
+            const QJsonObject refused{{"api_error", QJsonArray{"INVALID_VALUE", "VCPUs", QString::number(value)}}};
+            answer = "";
+            if (method == "session.login_with_password")
+                return false;
+            if (method == "Async.VM.clone")
+                answer = "task:OpaqueRef:new";
+            else if (method.startsWith("Async."))
+                answer = "task:";
+            else if (method == "task.get_record")
+                answer = QJsonObject{{"status", "success"}, {"progress", 1.0}, {"result", params.at(1).toString().mid(5)}};
+            else if (method == "VM.get_record")
+                answer = QJsonObject{{"VCPUs_at_startup", QString::number(startupNow)}, {"VCPUs_max", QString::number(maxNow)}, {"HVM_boot_policy", "BIOS order"}};
+            else if (method == "VM.set_VCPUs_max" && value < startupNow)
+                answer = refused;
+            else if (method == "VM.set_VCPUs_max")
+                maxNow = value;
+            else if (method == "VM.set_VCPUs_at_startup" && value > maxNow)
+                answer = refused;
+            else if (method == "VM.set_VCPUs_at_startup")
+                startupNow = value;
+            return true;
+        });
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected() && connection.IsConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+        const auto noSession = qScopeGuard([&connection]() { connection.SetSession(nullptr); });
+        connection.GetCache()->Update(XenObjectType::VM, "OpaqueRef:template", QVariantMap{{"name_label", "template"}, {"is_a_template", true}});
+        connection.GetCache()->Update(XenObjectType::VM, "OpaqueRef:new", QVariantMap{{"name_label", "new"}});
+
+        CreateVMAction action(&connection, "OpaqueRef:template", "new", "", CreateVMAction::InstallMethod::None, "", "", "",
+                              CreateVMAction::BootMode::Auto, "", max, startup, 0, 0, 0, 0, {}, {}, false, false, {}, false);
+        action.RunSync(&session);
+        QVERIFY2(!action.HasError(), qPrintable(action.GetErrorMessage()));
+        const QMutexLocker locker(&mutex);
+        QCOMPARE(startupNow, startup);
+        QCOMPARE(maxNow, max);
+    }
+
     void protectedVmStart_data()
     {
         QTest::addColumn<bool>("haEnabled");

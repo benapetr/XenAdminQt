@@ -231,14 +231,15 @@ void CreateVMAction::run()
         XenAPI::VM::set_name_label(session, newVmRef, this->m_nameLabel);
         XenAPI::VM::set_name_description(session, newVmRef, this->m_nameDescription);
 
-        if (this->m_vcpusMax > 0)
-        {
-            XenAPI::VM::set_VCPUs_max(session, newVmRef, this->m_vcpusMax);
-        }
-        if (this->m_vcpusAtStartup > 0)
-        {
+        // The server never lets the maximum be below the vCPUs at startup, so when there are to be
+        // fewer than the template has, those at startup go first
+        const bool fewerVcpus = this->m_vcpusAtStartup > 0 && this->m_vcpusAtStartup < vmRecord.value("VCPUs_at_startup").toLongLong();
+        if (fewerVcpus)
             XenAPI::VM::set_VCPUs_at_startup(session, newVmRef, this->m_vcpusAtStartup);
-        }
+        if (this->m_vcpusMax > 0)
+            XenAPI::VM::set_VCPUs_max(session, newVmRef, this->m_vcpusMax);
+        if (this->m_vcpusAtStartup > 0 && !fewerVcpus)
+            XenAPI::VM::set_VCPUs_at_startup(session, newVmRef, this->m_vcpusAtStartup);
 
         if (this->m_coresPerSocket > 0)
         {

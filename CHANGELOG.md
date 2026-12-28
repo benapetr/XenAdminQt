@@ -276,6 +276,7 @@ are omitted.
   that storage and never offers to format one
 - Attaching an existing disk to a VM and creating a DVD drive sent an incomplete request,
   which the server refuses
+- Creating a VM with fewer vCPUs than its template has failed
 
 ## [v0.2.0-beta] - 2026-11-26
 
