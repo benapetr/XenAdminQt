@@ -897,7 +897,8 @@ QList<QPair<XenObjectType, QString>> Search::getMatchedObjects(XenConnection* co
             const QString objTypeName = XenObject::TypeToString(objType);
             QVariantMap objectData = connection->GetCache()->ResolveObjectData(objTypeName, objRef);
             QVariant matchResult = filter->Match(objectData, objTypeName, connection);
-            if (!matchResult.toBool())
+            // Undecided, such as a condition that isn't finished, counts as a match (C# Query.Match: != false)
+            if (matchResult.isValid() && !matchResult.toBool())
                 continue;
         }
 

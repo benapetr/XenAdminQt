@@ -645,7 +645,7 @@ QVariant RecursiveXMOPropertyQuery::Match(const QVariantMap& objectData, const Q
     // We need to determine the object type from the property name
     QString refType = getObjectTypeFromPropertyName(this->property_);
     if (refType.isEmpty())
-        return QVariant();  // Indeterminate
+        return false;
     
     // Get object data from cache
     QVariantMap refData;
@@ -655,7 +655,7 @@ QVariant RecursiveXMOPropertyQuery::Match(const QVariantMap& objectData, const Q
     }
     
     if (refData.isEmpty())
-        return QVariant();  // Indeterminate - object not in cache
+        return false;  // Not in the cache, so there is no such object (C# PropertyQuery.Match)
     
     // Evaluate subquery on the referenced object
     return this->subQuery_->Match(refData, refType, conn);
@@ -708,7 +708,7 @@ QVariant RecursiveXMOListPropertyQuery::Match(const QVariantMap& objectData, con
     // Determine object type from property name
     QString refType = getObjectTypeFromPropertyName(this->property_);
     if (refType.isEmpty())
-        return QVariant();  // Indeterminate
+        return false;
     
     // Check if ANY item matches (C# logic)
     bool seenFalse = false;
@@ -728,15 +728,12 @@ QVariant RecursiveXMOListPropertyQuery::Match(const QVariantMap& objectData, con
         }
         
         if (refData.isEmpty())
-        {
-            seenNull = true;  // Indeterminate for this item
             continue;
-        }
         
         // Evaluate subquery
         QVariant result = this->subQuery_->Match(refData, refType, conn);
         
-        if (result.canConvert<bool>())
+        if (result.isValid())
         {
             bool matchResult = result.toBool();
             if (matchResult)
@@ -914,7 +911,7 @@ QVariant XenModelObjectListContainsNameQuery::Match(const QVariantMap& objectDat
     // Determine object type from property name
     QString refType = getObjectTypeFromPropertyName(this->property_);
     if (refType.isEmpty())
-        return QVariant();  // Indeterminate
+        return false;
     
     // Check if any item's name matches
     for (const QVariant& refVariant : refList)
@@ -1179,7 +1176,7 @@ QVariant ValuePropertyQuery::Match(const QVariantMap& objectData, const QString&
     QVariant propertyValue = PropertyAccessors::GetValue(this->property_, objectData, objectType, conn);
     
     if (!propertyValue.isValid())
-        return QVariant();  // Indeterminate
+        return false;  // C# PropertyQuery.Match
     
     QString value = propertyValue.toString();
     

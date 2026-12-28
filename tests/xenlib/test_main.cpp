@@ -2248,6 +2248,62 @@ private slots:
         // A nested "Select a filter..." keeps the result indeterminate instead of hiding everything
         RecursiveXMOListPropertyQuery unfinished(XenSearch::PropertyNames::vm, new DummyQuery());
         QVERIFY(!unfinished.Match(host, "host", &connection).isValid());
+
+        // A related object that doesn't exist is no match, not an undecided one
+        cache->Remove(XenObjectType::Pool, "OpaqueRef:p");
+        QCOMPARE(inPool.Match(vmNow, "vm", &connection), QVariant(false));
+        cache->Remove(XenObjectType::VM, "OpaqueRef:vm");
+        QCOMPARE(hostHasWebVm.Match(host, "host", &connection), QVariant(false));
+        ValuePropertyQuery noValue(XenSearch::PropertyNames::power_state, "Running", false);
+        QCOMPARE(noValue.Match(host, "host", &connection), QVariant(false));
+    }
+
+    void searchWithUnfinishedConditionShowsEverything()
+    {
+        class NameCollector : public IAcceptGroups
+        {
+            public:
+                QStringList Names;
+
+                IAcceptGroups* Add(Grouping*, const QVariant&, const QString&, const QVariantMap& data, int, XenConnection*) override
+                {
+                    this->Names.append(data.value("name_label").toString());
+                    return nullptr;
+                }
+
+                void FinishedInThisGroup(bool) override {}
+        };
+
+        FakePool pool(QFINDTESTDATA("transport-testdata/server-cert.pem"), QFINDTESTDATA("transport-testdata/server-key.pem"));
+        const int port = pool.api.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        connection.SetHostname("127.0.0.1");
+        connection.SetPort(port);
+        connection.SetUsername("root");
+        connection.SetPassword("test");
+        QSignalSpy results(&connection, &XenConnection::ConnectionResult);
+        connection.BeginConnect(false);
+        QTRY_COMPARE_WITH_TIMEOUT(results.count(), 1, 20000);
+
+        const auto find = [&connection](QueryFilter* filter)
+        {
+            Search search(new Query(new QueryScope(XenSearch::ObjectTypes::Server), filter), nullptr, "test");
+            NameCollector found;
+            search.PopulateAdapters(&connection, {&found});
+            found.Names.sort();
+            return found.Names;
+        };
+        const auto named = [](const QString& name)
+        {
+            return new StringPropertyQuery(XenSearch::PropertyNames::label, name, StringPropertyQuery::MatchType::ExactMatch);
+        };
+        QCOMPARE(find(nullptr), QStringList({"one", "two"}));
+        QCOMPARE(find(new DummyQuery()), QStringList({"one", "two"}));
+        QCOMPARE(find(new GroupQuery(GroupQuery::GroupQueryType::And, {new DummyQuery()})), QStringList({"one", "two"}));
+        QCOMPARE(find(new GroupQuery(GroupQuery::GroupQueryType::And, {new DummyQuery(), named("two")})), QStringList({"two"}));
+        QCOMPARE(find(named("three")), QStringList());
+        connection.EndConnect();
     }
 
     void cacheBuildsEveryKnownType()

@@ -336,6 +336,9 @@ are omitted.
   server of the selected object, also if that is a VM, storage or a network
 - The application could crash after a group of a saved search with two levels of groups
   was selected
+- A search no longer shows an empty list while its condition is still "Select a
+  filter...", and conditions on related objects no longer treat a missing object as
+  undecided
 
 ## [v0.2.0-beta] - 2026-11-26
 
