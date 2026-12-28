@@ -86,6 +86,9 @@ class CDChanger : public IsoDropDownBox
         void DeregisterEvents();
 
     protected:
+        //! Leaves scrolling to the page: a new selection changes the CD of the VM at once
+        void wheelEvent(QWheelEvent* event) override;
+
         /**
          * @brief Handle selection change in the combo box
          * @param index The new selected index

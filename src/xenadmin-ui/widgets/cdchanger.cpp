@@ -27,6 +27,7 @@
 
 #include <QTimer>
 #include <QDebug>
+#include <QWheelEvent>
 #include "cdchanger.h"
 #include "xenlib/xen/vm.h"
 #include "xenlib/xen/vbd.h"
@@ -101,6 +102,11 @@ void CDChanger::onVbdPropertyChanged()
     {
         this->updateSelectedCd();
     }
+}
+
+void CDChanger::wheelEvent(QWheelEvent* event)
+{
+    event->ignore();
 }
 
 void CDChanger::onCurrentIndexChanged(int index)

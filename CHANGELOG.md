@@ -431,6 +431,7 @@ are omitted.
 - Storage lists keep the selected storage when the pool changes or new storage appears
 - The pool is selected in the tree after adding a server to it
 - The mouse wheel scrolls in consoles
+- Scrolling over the DVD drive box no longer changes the CD of the VM
 
 ## [v0.2.0-beta] - 2026-11-26
 
