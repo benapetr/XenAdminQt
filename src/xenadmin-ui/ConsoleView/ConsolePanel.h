@@ -181,6 +181,10 @@ class ConsolePanel : public QWidget
          */
         void CloseVncForSource(const QString& vmRef);
 
+        //! Close all consoles of a server that is being disconnected, undocked ones as well: they can't be used
+        //! any more, and after a reconnect they would still show the old VM object
+        void CloseViewsForConnection(XenConnection* connection);
+
         /**
          * @brief Send Ctrl+Alt+Delete to active console
          * Reference: ConsolePanel.cs lines 259-263

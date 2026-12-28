@@ -375,6 +375,8 @@ are omitted.
   permissions or a lost connection, the console of the previous VM no longer stays on the
   page and takes your keystrokes. An undocked console keeps running when you select
   another VM.
+- Fixed a crash after disconnecting or forgetting a server while one of its consoles was
+  undocked. The undocked window is now closed together with the connection.
 
 ## [v0.2.0-beta] - 2026-11-26
 

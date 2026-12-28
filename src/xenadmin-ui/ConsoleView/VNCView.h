@@ -144,6 +144,9 @@ class VNCView : public QWidget
          */
         void SendCAD();
 
+        //! Server of the VM, null once it has been forgotten
+        XenConnection* GetConnection() const;
+
         /**
          * @brief Focus the console widget
          * Reference: VNCView.cs lines 230-233

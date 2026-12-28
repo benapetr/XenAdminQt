@@ -396,6 +396,24 @@ void ConsolePanel::CloseVncForSource(const QString& vmRef)
     vncView->deleteLater();
 }
 
+void ConsolePanel::CloseViewsForConnection(XenConnection* connection)
+{
+    for (auto it = this->_vncViews.begin(); it != this->_vncViews.end();)
+    {
+        VNCView* view = it.value();
+        if (view->GetConnection() != connection)
+        {
+            ++it;
+            continue;
+        }
+
+        if (view == this->_activeVNCView)
+            this->removeActiveView();
+        view->deleteLater();
+        it = this->_vncViews.erase(it);
+    }
+}
+
 void ConsolePanel::SendCAD()
 {
     qDebug() << "ConsolePanel: sendCAD()";

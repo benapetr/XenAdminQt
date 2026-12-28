@@ -31,6 +31,7 @@
 #include <QWidget>
 #include <QTimer>
 #include <QMutex>
+#include <QPointer>
 #include <QSize>
 #include <QMap>
 #include <QList>
@@ -562,7 +563,7 @@ class XSVNCScreen : public QWidget
         // Core state
         QString _sourceRef;             // VM or Host ref (C#: VM Source)
         bool _sourceIsPv = false;               // Is source a PV VM? (C#: bool _sourceIsPv)
-        XenConnection* _connection = nullptr;
+        QPointer<XenConnection> _connection; // The server may be forgotten before this is deleted
         VNCTabView* _parentVNCTabView = nullptr;  // Parent view (C#: internal readonly VNCTabView)
         ConsoleKeyHandler* _keyHandler = nullptr; // Keyboard handler (C#: internal ConsoleKeyHandler)
 

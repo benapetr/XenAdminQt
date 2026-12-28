@@ -110,6 +110,11 @@ bool VNCView::IsDocked() const
     return this->m_undockedForm == nullptr || !this->m_undockedForm->isVisible();
 }
 
+XenConnection* VNCView::GetConnection() const
+{
+    return this->m_vm ? this->m_vm->GetConnection() : nullptr;
+}
+
 void VNCView::Pause()
 {
     //qDebug() << "VNCView: pause()";

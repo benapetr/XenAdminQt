@@ -887,12 +887,11 @@ void MainWindow::closeConsoleViewsForVmRef(const QString& vmRef)
 
 void MainWindow::closeConsoleViewsForConnection(XenConnection* connection)
 {
-    if (!connection || !connection->GetCache())
-        return;
+    if (this->m_consolePanel)
+        this->m_consolePanel->CloseViewsForConnection(connection);
 
-    const QStringList vmRefs = connection->GetCache()->GetAllRefs(XenObjectType::VM);
-    for (const QString& vmRef : vmRefs)
-        this->closeConsoleViewsForVmRef(vmRef);
+    if (this->m_cvmConsolePanel)
+        this->m_cvmConsolePanel->CloseViewsForConnection(connection);
 }
 
 void MainWindow::onConnectionTaskAdded(const QString& taskRef, const QVariantMap& taskData)
