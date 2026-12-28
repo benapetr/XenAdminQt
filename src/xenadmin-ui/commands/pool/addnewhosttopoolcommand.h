@@ -31,7 +31,6 @@
 #include "../command.h"
 
 class Pool;
-class XenConnection;
 
 /**
  * @brief Command to connect a new server and add it to a pool
@@ -55,13 +54,6 @@ class AddNewHostToPoolCommand : public Command
         bool CanRun() const override { return true; } // Can always try to add a new server
         void Run() override;
         QString MenuText() const override;
-
-    private slots:
-        /**
-        * @brief Called when new connection's cache is populated
-        * @param connection The newly connected server
-        */
-        void onCachePopulated(XenConnection* connection);
 
     private:
         QSharedPointer<Pool> pool_;

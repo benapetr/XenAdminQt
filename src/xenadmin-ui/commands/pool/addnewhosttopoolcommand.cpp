@@ -39,6 +39,40 @@
 #include <QDebug>
 #include <QMessageBox>
 
+// C# AddNewHostToPoolCommand.dialog_CachePopulated
+static void addToPool(XenConnection* connection, const QSharedPointer<Pool>& pool)
+{
+    QSharedPointer<Host> hostToAdd = PoolJoinRules::GetCoordinator(connection);
+    if (!hostToAdd)
+    {
+        qDebug() << "No hosts found in newly connected server";
+        return;
+    }
+    
+    // Check if newly-connected host is already in a pool
+    QSharedPointer<Pool> hostPool = connection->GetCache()->GetPool();
+    
+    if (hostPool)
+    {
+        QString message = AddNewHostToPoolCommand::tr("Host '%1' is already in pool '%2'. Cannot add to pool '%3'.")
+                         .arg(hostToAdd->GetName())
+                         .arg(hostPool->GetName())
+                         .arg(pool->GetName());
+        
+        QMessageBox::warning(MainWindow::instance(), AddNewHostToPoolCommand::tr("Host Already in Pool"), message);
+    }
+    else
+    {
+        // Add the host to the pool without confirmation (user already confirmed by connecting)
+        QList<QSharedPointer<Host>> hosts;
+        hosts.append(hostToAdd);
+        
+        AddHostToPoolCommand* cmd = new AddHostToPoolCommand(MainWindow::instance(), hosts, pool, false);
+        cmd->Run();
+        delete cmd;
+    }
+}
+
 AddNewHostToPoolCommand::AddNewHostToPoolCommand(MainWindow* mainWindow,  QSharedPointer<Pool> pool) : Command(mainWindow), pool_(pool)
 {
 }
@@ -75,49 +109,19 @@ void AddNewHostToPoolCommand::Run()
     connection->SetExpectPasswordIsCorrect(false);
     connection->SetFromDialog(true);
 
-    connect(connection, &XenConnection::CachePopulated, this, [this, connection]() {
-        this->onCachePopulated(connection);
-    }, Qt::UniqueConnection);
+    // The command is gone by the time the server is connected. If this attempt fails or is cancelled,
+    // the server must not join the pool when somebody connects it later.
+    QObject* attempt = new QObject(connection);
+    connect(connection, &XenConnection::ConnectionClosed, attempt, &QObject::deleteLater);
+    connect(connection, &XenConnection::ConnectionResult, attempt, [connection, attempt, pool = this->pool_](bool connected)
+    {
+        connection->disconnect(attempt);
+        attempt->deleteLater();
+        if (connected)
+            addToPool(connection, pool);
+    });
 
     XenConnectionUI::BeginConnect(connection, true, MainWindow::instance(), false);
-}
-
-void AddNewHostToPoolCommand::onCachePopulated(XenConnection* connection)
-{
-    if (!connection)
-        return;
-
-    disconnect(connection, &XenConnection::CachePopulated, this, nullptr);
-    
-    QSharedPointer<Host> hostToAdd = PoolJoinRules::GetCoordinator(connection);
-    if (!hostToAdd)
-    {
-        qDebug() << "No hosts found in newly connected server";
-        return;
-    }
-    
-    // Check if newly-connected host is already in a pool
-    QSharedPointer<Pool> hostPool = connection->GetCache()->GetPool();
-    
-    if (hostPool)
-    {
-        QString message = tr("Host '%1' is already in pool '%2'. Cannot add to pool '%3'.")
-                         .arg(hostToAdd->GetName())
-                         .arg(hostPool->GetName())
-                         .arg(this->pool_ ? this->pool_->GetName() : tr("Unknown Pool"));
-        
-        QMessageBox::warning(MainWindow::instance(), tr("Host Already in Pool"), message);
-    }
-    else
-    {
-        // Add the host to the pool without confirmation (user already confirmed by connecting)
-        QList<QSharedPointer<Host>> hosts;
-        hosts.append(hostToAdd);
-        
-        AddHostToPoolCommand* cmd = new AddHostToPoolCommand(MainWindow::instance(), hosts, this->pool_, false);
-        cmd->Run();
-        delete cmd;
-    }
 }
 
 QString AddNewHostToPoolCommand::MenuText() const

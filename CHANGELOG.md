@@ -339,6 +339,8 @@ are omitted.
 - A search no longer shows an empty list while its condition is still "Select a
   filter...", and conditions on related objects no longer treat a missing object as
   undecided
+- Pool > Add Server > "Connect and Add to Pool..." now adds the server to the pool; it
+  only connected it
 
 ## [v0.2.0-beta] - 2026-11-26
 
