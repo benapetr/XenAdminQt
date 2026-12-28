@@ -83,6 +83,7 @@ class NetworkingPropertiesDialog : public QDialog
         QList<NetworkingPropertiesPage*> m_pages;
         QList<QSharedPointer<PIF>> m_shownPifs;
         QList<QSharedPointer<PIF>> m_allPifs;
+        QStringList m_secondaryPifRefs; //!< The secondary interfaces that got a page when the dialog was opened
         QList<QSharedPointer<Network>> m_networks;
         QMap<QString, QList<NetworkingPropertiesPage*>> m_inUseMap;
         bool m_allowManagementOnVlan = true;

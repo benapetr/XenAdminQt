@@ -258,6 +258,8 @@ are omitted.
   without giving the servers new addresses
 - Configure IP Addresses of a pool no longer accepts an address range that runs past .255,
   which the servers refused after others may have been changed already
+- Pressing OK in Configure IP Addresses no longer removes the IP address of an interface
+  that the dialog didn't show, because its network is hidden
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

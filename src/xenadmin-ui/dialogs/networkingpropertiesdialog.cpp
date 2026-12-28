@@ -129,6 +129,7 @@ void NetworkingPropertiesDialog::configure()
         secondaryPage->LoadFromPif(pif);
         this->addTabContents(secondaryPage);
         secondaryPage->setProperty("pifRef", pif->OpaqueRef());
+        this->m_secondaryPifRefs.append(pif->OpaqueRef());
     }
 
     this->m_inUseMap = this->makeProposedInUseMap();
@@ -562,9 +563,14 @@ void NetworkingPropertiesDialog::accept()
     QList<QSharedPointer<PIF>> downPifs;
     QMap<QString, QVariantMap> updatedPifs;
 
+    // Those that have no page anymore are taken down. One that never had a page, because its network is hidden or it was
+    // configured in the meantime, wasn't removed by the user.
     for (const QSharedPointer<PIF>& pif : this->m_allPifs)
     {
-        if (pif && pif->IsManagementInterface())
+        if (!pif)
+            continue;
+        if (pif->IsPrimaryManagementInterface() ||
+            (pif->IsSecondaryManagementInterface(true) && this->m_secondaryPifRefs.contains(pif->OpaqueRef())))
             downPifs.append(pif);
     }
 
