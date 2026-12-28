@@ -27,6 +27,7 @@
 
 #include "reattachsrcommand.h"
 #include "../../dialogs/closewithconnection.h"
+#include "../../globals.h"
 #include "../../mainwindow.h"
 #include "../../dialogs/newsrwizard.h"
 #include "xenlib/xen/sr.h"
@@ -56,6 +57,14 @@ void ReattachSRCommand::Run()
 
     if (!this->canSRBeReattached(sr))
         return;
+
+    // C# NewSRWizard.OnShown
+    if (NewSRWizard::GetReattachTypes(sr).isEmpty())
+    {
+        QMessageBox::critical(MainWindow::instance(), tr("Reattach Storage Repository"),
+                              tr("You cannot configure an SR of type '%1' using %2.").arg(sr->GetType(), XENADMIN_BRANDING_NAME));
+        return;
+    }
 
     QString srRef = sr->OpaqueRef();
     QString srName = sr->GetName();

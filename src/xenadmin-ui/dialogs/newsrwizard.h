@@ -116,6 +116,9 @@ class NewSRWizard : public QWizard
 
         void SetInitialSrType(SRType srType, bool lockTypes);
 
+        //! The types to choose from when this SR is attached again. Empty if the wizard can't do that
+        static QList<SRType> GetReattachTypes(const QSharedPointer<SR>& sr);
+
         QString GetServer() const
         {
             return this->m_server;

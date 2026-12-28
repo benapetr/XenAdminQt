@@ -434,6 +434,8 @@ are omitted.
 - Scrolling over the DVD drive box no longer changes the CD of the VM
 - Performance graphs leave a gap where there is no data instead of drawing a line below
   zero
+- Reattaching SMB and GFS2 storage opens the right page of the wizard, and storage that
+  the wizard can't configure is refused
 
 ## [v0.2.0-beta] - 2026-11-26
 

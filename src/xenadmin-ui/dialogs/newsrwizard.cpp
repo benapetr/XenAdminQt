@@ -849,33 +849,42 @@ void NewSRWizard::applyReattachDefaults(const QSharedPointer<SR>& srToReattach)
         this->ui->existingSRsList->setVisible(false);
     }
 
-    QString srType = srToReattach->GetType();
-    const QVariantMap smConfig = srToReattach->SMConfig();
-    if (srType == "iso")
-    {
-        const QString isoType = smConfig.value("iso_type").toString();
-        if (isoType == "cifs")
-            srType = "cifs_iso";
-        else if (isoType == "nfs_iso")
-            srType = "nfs_iso";
-    }
+    const QList<SRType> types = GetReattachTypes(srToReattach);
+    this->setSrTypeSelection(types.value(0, SRType::LocalStorage), false);
+    for (QAbstractButton* button : this->m_typeButtonGroup->buttons())
+        button->setEnabled(types.contains(static_cast<SRType>(this->m_typeButtonGroup->id(button))));
+    if (srToReattach->GetType() == "gfs2")
+        this->m_gfs2ProvisioningRadio->setChecked(true);
+}
 
-    if (srType == "nfs")
-        setSrTypeSelection(SRType::NFS, true);
-    else if (srType == "lvmoiscsi")
-        setSrTypeSelection(SRType::iSCSI, true);
-    else if (srType == "cifs")
-        setSrTypeSelection(SRType::CIFS, true);
-    else if (srType == "lvmohba")
-        setSrTypeSelection(SRType::HBA, true);
-    else if (srType == "lvmofcoe")
-        setSrTypeSelection(SRType::FCoE, true);
-    else if (srType == "nfs_iso")
-        setSrTypeSelection(SRType::NFS_ISO, true);
-    else if (srType == "cifs_iso")
-        setSrTypeSelection(SRType::CIFS_ISO, true);
-    else
-        setSrTypeSelection(SRType::LocalStorage, false);
+QList<SRType> NewSRWizard::GetReattachTypes(const QSharedPointer<SR>& sr)
+{
+    // C# ChooseSrTypePage.PopulatePage and SrWizardType.PossibleTypes
+    const QString type = sr ? sr->GetType() : QString();
+    if (type == "nfs")
+        return {SRType::NFS};
+    if (type == "smb")
+        return {SRType::CIFS};
+    if (type == "lvmoiscsi")
+        return {SRType::iSCSI};
+    if (type == "lvmohba")
+        return {SRType::HBA};
+    if (type == "lvmofcoe")
+        return {SRType::FCoE};
+    if (type == "gfs2") // The SR doesn't say what it is connected with
+        return {SRType::iSCSI, SRType::HBA};
+    if (type == "ext" || type == "lvm" || type == "xfs" || type == "largeblock")
+        return {SRType::LocalStorage};
+    if (type == "iso")
+    {
+        const QString isoType = sr->SMConfig().value("iso_type").toString();
+        if (isoType == "cifs")
+            return {SRType::CIFS_ISO};
+        if (isoType == "nfs_iso")
+            return {SRType::NFS_ISO};
+        return {SRType::NFS_ISO, SRType::CIFS_ISO};
+    }
+    return {};
 }
 
 void NewSRWizard::setSrTypeSelection(SRType srType, bool lockTypes)
