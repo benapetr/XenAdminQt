@@ -430,6 +430,7 @@ are omitted.
   lists and the import wizard
 - Storage lists keep the selected storage when the pool changes or new storage appears
 - The pool is selected in the tree after adding a server to it
+- The mouse wheel scrolls in consoles
 
 ## [v0.2.0-beta] - 2026-11-26
 

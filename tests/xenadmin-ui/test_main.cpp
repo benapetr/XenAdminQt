@@ -50,6 +50,7 @@
 #include <QSignalSpy>
 #include <QVBoxLayout>
 #include <QTcpServer>
+#include <QWheelEvent>
 #include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QDeadlineTimer>
@@ -483,6 +484,58 @@ private slots:
         // Ctrl+Q typed in the guest must not quit the program
         QTest::keyClick(&vnc, Qt::Key_Q, Qt::ControlModifier);
         QCOMPARE(triggered.count(), connected ? 0 : 1);
+    }
+
+    void wheelScrollsTheGuest()
+    {
+        VncPair pair;
+        QVERIFY(openVncPair(pair));
+        QWidget window;
+        VNCGraphicsClient vnc(&window);
+        QSignalSpy success(&vnc, &VNCGraphicsClient::connectionSuccess);
+        vnc.Connect(pair.clientSide, QString());
+        pair.serverSide->write("RFB 003.008\n");
+        QCOMPARE(readFromClient(pair.serverSide, 12).size(), 12);
+        pair.serverSide->write(QByteArray::fromHex("0101")); // offers no authentication
+        QCOMPARE(readFromClient(pair.serverSide, 1), QByteArray::fromHex("01"));
+        pair.serverSide->write(QByteArray::fromHex("00000000")); // OK
+        QCOMPARE(readFromClient(pair.serverSide, 1), QByteArray::fromHex("01")); // ClientInit, shared
+        pair.serverSide->write(serverInit());
+        QTRY_COMPARE(success.count(), 1);
+        window.show();
+        window.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        QTest::qWait(100);
+        pair.serverSide->readAll();
+
+        const auto scroll = [&vnc, &pair](int delta)
+        {
+            const QPointF pos = vnc.rect().center();
+            QWheelEvent event(pos, vnc.mapToGlobal(pos.toPoint()), QPoint(), QPoint(0, delta), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(&vnc, &event);
+            QTest::qWait(50);
+            QByteArray buttons;
+            const QByteArray sent = pair.serverSide->readAll();
+            for (int i = 0; i + 6 <= sent.size(); ++i)
+            {
+                if (sent.at(i) != 5)
+                    continue;
+                buttons.append(sent.at(i + 1));
+                i += 5;
+            }
+            return buttons.toHex();
+        };
+
+        vnc.clearFocus();
+        QCOMPARE(scroll(120), QByteArray()); // Not the console that is being used
+        vnc.setFocus();
+        QVERIFY(vnc.hasFocus());
+        pair.serverSide->readAll();
+        QCOMPARE(scroll(120), QByteArray("0800"));
+        QCOMPARE(scroll(-240), QByteArray("10001000"));
+        QCOMPARE(scroll(50), QByteArray()); // A touchpad
+        QCOMPARE(scroll(50), QByteArray());
+        QCOMPARE(scroll(50), QByteArray("0800"));
     }
 
     void consoleShortcutsAreNotSentToTheGuest()

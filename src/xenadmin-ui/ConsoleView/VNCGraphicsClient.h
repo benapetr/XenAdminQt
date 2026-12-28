@@ -143,6 +143,7 @@ class VNCGraphicsClient : public QWidget, public IRemoteConsole
         void mousePressEvent(QMouseEvent* event) override;
         void mouseReleaseEvent(QMouseEvent* event) override;
         void mouseMoveEvent(QMouseEvent* event) override;
+        void wheelEvent(QWheelEvent* event) override;
         void keyPressEvent(QKeyEvent* event) override;
         void keyReleaseEvent(QKeyEvent* event) override;
         void resizeEvent(QResizeEvent* event) override;
@@ -287,6 +288,7 @@ class VNCGraphicsClient : public QWidget, public IRemoteConsole
         QSet<Qt::Key> m_pressedKeys;
         QSet<int> m_pressedScans;
         int m_currentMouseState = 0;
+        int m_wheelDelta = 0; //!< Scrolled by less than a notch so far; touchpads send small steps
         int m_mouseMoved = 0;
         int m_mouseNotMoved = 0;
         QMouseEvent* m_pending = nullptr;

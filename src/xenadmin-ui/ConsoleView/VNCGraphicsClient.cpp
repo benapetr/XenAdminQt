@@ -32,6 +32,7 @@
 #include <QPainter>
 #include <QKeyEvent>
 #include <QMouseEvent>
+#include <QWheelEvent>
 #include <QApplication>
 #include <QGuiApplication>
 #include <QClipboard>
@@ -1555,6 +1556,29 @@ void VNCGraphicsClient::mouseMoveEvent(QMouseEvent* event)
 
     QPoint fbPos = translateMouseCoords(event->pos());
     sendPointerEvent(this->m_currentMouseState, fbPos.x(), fbPos.y());
+}
+
+void VNCGraphicsClient::wheelEvent(QWheelEvent* event)
+{
+    // C# OnMouseWheel: only the console that is being used scrolls
+    if (!this->m_connected || !this->hasFocus())
+    {
+        event->ignore();
+        return;
+    }
+
+    event->accept();
+    this->m_wheelDelta += event->angleDelta().y();
+
+    // In RFB a notch of the wheel is a click of button 4 (up) or 5 (down)
+    const QPoint fbPos = this->translateMouseCoords(event->position().toPoint());
+    while (qAbs(this->m_wheelDelta) >= QWheelEvent::DefaultDeltasPerStep)
+    {
+        const bool up = this->m_wheelDelta > 0;
+        this->m_wheelDelta += up ? -QWheelEvent::DefaultDeltasPerStep : QWheelEvent::DefaultDeltasPerStep;
+        this->sendPointerEvent(this->m_currentMouseState | (up ? 0x08 : 0x10), fbPos.x(), fbPos.y());
+        this->sendPointerEvent(this->m_currentMouseState, fbPos.x(), fbPos.y());
+    }
 }
 
 void VNCGraphicsClient::keyPressEvent(QKeyEvent* event)
