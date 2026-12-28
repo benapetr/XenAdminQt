@@ -142,7 +142,7 @@ namespace CustomDataGraph
         this->SetGraphs(loaded);
     }
 
-    void GraphList::SaveGraphs(const QList<DataSourceItem>& dataSourceItems)
+    void GraphList::SaveGraphs(const QList<DesignedGraph>& previous)
     {
         if (!this->m_xenObject)
             return;
@@ -159,13 +159,25 @@ namespace CustomDataGraph
         if (!pool)
             return;
 
-        QList<DataSourceItem> items = dataSourceItems;
-        if (items.isEmpty())
-            items = this->fetchDataSources();
-        if (items.isEmpty())
-            items = this->getGraphsDataSources();
+        const auto idsOf = [](const QList<DesignedGraph>& graphs)
+        {
+            QSet<QString> ids;
+            for (const DesignedGraph& graph : graphs)
+            {
+                for (const DataSourceItem& item : graph.DataSourceItems)
+                    ids.insert(item.Id);
+            }
+            return ids;
+        };
 
-        this->updateDataSources(items);
+        // Nothing to turn on or off on the server when graphs were only moved
+        const QSet<QString> previousIds = idsOf(previous);
+        QList<DataSourceItem> items;
+        if (idsOf(this->m_graphs) != previousIds)
+        {
+            items = this->fetchDataSources();
+            this->updateDataSources(items, previousIds);
+        }
 
         QVariantMap newGuiConfig = this->buildUpdatedGuiConfig(this->m_showingDefaultGraphs ? QList<DesignedGraph>() : this->m_graphs);
         QList<QVariantMap> dataSourceStates = this->buildDataSourceStatePayload(items);
@@ -184,9 +196,10 @@ namespace CustomDataGraph
 
     void GraphList::RestoreDefaultGraphs()
     {
+        const QList<DesignedGraph> previous = this->m_graphs;
         this->m_showingDefaultGraphs = true;
         this->SetGraphs(this->defaultGraphsFor(this->m_xenObject));
-        this->SaveGraphs();
+        this->SaveGraphs(previous);
     }
 
     void GraphList::ExchangeGraphs(int index1, int index2)
@@ -194,11 +207,12 @@ namespace CustomDataGraph
         if (index1 < 0 || index2 < 0 || index1 >= this->m_graphs.size() || index2 >= this->m_graphs.size())
             return;
 
+        const QList<DesignedGraph> previous = this->m_graphs;
         this->m_graphs.swapItemsAt(index1, index2);
         this->m_selectedGraphIndex = index2;
         this->m_showingDefaultGraphs = false;
         this->SetGraphs(this->m_graphs);
-        this->SaveGraphs();
+        this->SaveGraphs(previous);
     }
 
     void GraphList::DeleteGraph(const DesignedGraph& graph)
@@ -207,20 +221,22 @@ namespace CustomDataGraph
         if (index < 0)
             return;
 
+        const QList<DesignedGraph> previous = this->m_graphs;
         this->m_graphs.removeAt(index);
         this->m_selectedGraphIndex = this->m_graphs.isEmpty() ? -1 : qMin(index, this->m_graphs.size() - 1);
         this->m_showingDefaultGraphs = false;
         this->SetGraphs(this->m_graphs);
-        this->SaveGraphs();
+        this->SaveGraphs(previous);
     }
 
     void GraphList::AddGraph(const DesignedGraph& graph)
     {
+        const QList<DesignedGraph> previous = this->m_graphs;
         this->m_graphs.append(graph);
         this->m_selectedGraphIndex = this->m_graphs.size() - 1;
         this->m_showingDefaultGraphs = false;
         this->SetGraphs(this->m_graphs);
-        this->SaveGraphs();
+        this->SaveGraphs(previous);
     }
 
     void GraphList::ReplaceGraphAt(int index, const DesignedGraph& graph)
@@ -228,10 +244,11 @@ namespace CustomDataGraph
         if (index < 0 || index >= this->m_graphs.size())
             return;
 
+        const QList<DesignedGraph> previous = this->m_graphs;
         this->m_graphs[index] = graph;
         this->m_showingDefaultGraphs = false;
         this->SetGraphs(this->m_graphs);
-        this->SaveGraphs();
+        this->SaveGraphs(previous);
     }
 
     int GraphList::Count() const
@@ -753,7 +770,7 @@ namespace CustomDataGraph
         return DataSourceItemList::BuildList(this->m_xenObject, dataSources);
     }
 
-    void GraphList::updateDataSources(QList<DataSourceItem>& dataSourceItems) const
+    void GraphList::updateDataSources(QList<DataSourceItem>& dataSourceItems, const QSet<QString>& previousIds) const
     {
         for (DataSourceItem& item : dataSourceItems)
         {
@@ -772,7 +789,8 @@ namespace CustomDataGraph
                 }
             }
 
-            if (!item.DataSource.Standard)
+            // Turning one off deletes what the server has recorded. Others may use those that were in no graph.
+            if (!item.DataSource.Standard && (found || previousIds.contains(item.Id)))
                 item.Enabled = found;
         }
     }

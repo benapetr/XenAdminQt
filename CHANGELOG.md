@@ -409,6 +409,8 @@ are omitted.
   connected or changed its state, and made the chosen one a member
 - Memory graphs show the memory in use instead of the free memory. The axes of performance
   graphs start at 0 and have units
+- Moving a performance graph no longer deletes recorded data on the server, and deleting
+  graphs or restoring the default ones asks first
 
 ## [v0.2.0-beta] - 2026-11-26
 

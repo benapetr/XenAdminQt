@@ -29,6 +29,7 @@
 #define CUSTOMDATAGRAPH_GRAPHLIST_H
 
 #include "graphhelpers.h"
+#include <QSet>
 #include <QWidget>
 #include <QMetaObject>
 #include <QPointer>
@@ -56,7 +57,8 @@ namespace CustomDataGraph
 
             void SetGraphs(const QList<DesignedGraph>& items);
             void LoadGraphs(XenObject* xmo);
-            void SaveGraphs(const QList<DataSourceItem>& dataSourceItems = QList<DataSourceItem>());
+            //! previous: the graphs before the change
+            void SaveGraphs(const QList<DesignedGraph>& previous);
             void RestoreDefaultGraphs();
             void ExchangeGraphs(int index1, int index2);
             void DeleteGraph(const DesignedGraph& graph);
@@ -103,7 +105,7 @@ namespace CustomDataGraph
             QVariantMap buildUpdatedGuiConfig(const QList<DesignedGraph>& graphsToPersist) const;
             QString serializeGraphLayout(const DesignedGraph& graph) const;
             QList<DataSourceItem> fetchDataSources() const;
-            void updateDataSources(QList<DataSourceItem>& dataSourceItems) const;
+            void updateDataSources(QList<DataSourceItem>& dataSourceItems, const QSet<QString>& previousIds) const;
             QList<DataSourceItem> getGraphsDataSources() const;
             QList<QVariantMap> buildDataSourceStatePayload(const QList<DataSourceItem>& dataSourceItems) const;
             void applySelectionState();

@@ -44,6 +44,7 @@
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QMenu>
+#include <QMessageBox>
 #include <QAction>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -180,10 +181,20 @@ PerformanceTabPage::PerformanceTabPage(QWidget* parent) : BaseTabPage(parent)
         if (this->m_graphList->SelectedGraphIndex() < 0 || this->m_graphList->Count() <= 1)
             return;
 
-        this->m_graphList->DeleteGraph(this->m_graphList->SelectedGraph());
+        const DesignedGraph graph = this->m_graphList->SelectedGraph();
+        if (QMessageBox::warning(this, tr("Delete Graph"),
+                                 tr("Are you sure you want to delete '%1'? This operation cannot be undone.").arg(graph.DisplayName),
+                                 QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes)
+            this->m_graphList->DeleteGraph(graph);
     });
 
-    connect(restoreDefaultsAction, &QAction::triggered, this->m_graphList, &GraphList::RestoreDefaultGraphs);
+    connect(restoreDefaultsAction, &QAction::triggered, this, [this]()
+    {
+        if (QMessageBox::warning(this, tr("Restore Default Graphs"),
+                                 tr("Are you sure you want to restore the default graphs? This operation will delete existing graphs and cannot be undone."),
+                                 QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes)
+            this->m_graphList->RestoreDefaultGraphs();
+    });
 
     QAction* lastYear = this->m_zoomMenu->addAction(tr("Last Year"));
     QAction* lastMonth = this->m_zoomMenu->addAction(tr("Last Month"));
