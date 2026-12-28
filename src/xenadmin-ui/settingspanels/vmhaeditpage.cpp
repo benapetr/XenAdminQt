@@ -33,8 +33,7 @@
 #include <QDebug>
 #include "vmhaeditpage.h"
 #include "ui_vmhaeditpage.h"
-#include "../dialogs/hawizard.h"
-#include "../dialogs/editvmhaprioritiesdialog.h"
+#include "../commands/pool/haconfigurecommand.h"
 #include "../mainwindow.h"
 #include "xenlib/xen/network/connection.h"
 #include "xenlib/xen/session.h"
@@ -680,21 +679,10 @@ void VMHAEditPage::onLinkActivated(const QString& link)
     if (!pool || !pool->IsValid())
         return;
 
-    bool haEnabled = pool->HAEnabled();
-    MainWindow* mainWindow = qobject_cast<MainWindow*>(this->window());
-    if (!mainWindow)
-        return;
-
-    if (haEnabled)
-    {
-        EditVmHaPrioritiesDialog dialog(pool, mainWindow);
-        dialog.exec();
-    }
-    else
-    {
-        HAWizard wizard(pool, mainWindow);
-        wizard.exec();
-    }
+    // Says why if it isn't possible
+    HAConfigureCommand command(MainWindow::instance());
+    command.SetSelectionOverride({pool});
+    command.Run();
 }
 
 void VMHAEditPage::onCacheObjectChanged(XenConnection* connection, XenObjectType type, const QString& ref)
