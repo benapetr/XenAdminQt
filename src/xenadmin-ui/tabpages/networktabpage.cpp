@@ -1149,9 +1149,7 @@ void NetworkTabPage::onAddNetwork()
                 {
                     // Check if reboot is required for hot-plug (matches C# line 544)
                     if (action->rebootRequired())
-                    {
-                        QMessageBox::information(this, tr("Virtual Network Device Changes"), tr("The virtual network device changes will take effect when you shut down and then restart the VM."));
-                    }
+                        this->showHotPlugError();
 
                     //qDebug() << "VIF created successfully";
                     // Refresh the tab to show new VIF
@@ -1190,6 +1188,12 @@ void NetworkTabPage::onAddNetwork()
     }
 }
 
+// C# NetworkList.ShowHotPlugError
+void NetworkTabPage::showHotPlugError()
+{
+    QMessageBox::information(this, tr("Virtual Network Device Changes"), tr("The virtual network device changes will take effect when you shut down and then restart the VM."));
+}
+
 void NetworkTabPage::onEditNetwork()
 {
     // Match C# NetworkList::EditNetworkButton_Click
@@ -1226,6 +1230,9 @@ void NetworkTabPage::onEditNetwork()
                     qDebug() << "VIF updated successfully";
                     // Refresh the tab to show updated VIF
                     this->refreshContent();
+
+                    if (action->rebootRequired())
+                        this->showHotPlugError();
                 }
                 action->deleteLater();
             });
