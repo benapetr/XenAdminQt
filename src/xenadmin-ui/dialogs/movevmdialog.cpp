@@ -179,7 +179,7 @@ void MoveVMDialog::accept()
     QSharedPointer<SR> sr = this->m_connection->GetCache()->ResolveObject<SR>(XenObjectType::SR, srRef);
 
     // Create and run the move action
-    VMMoveAction* action = new VMMoveAction(this->m_vm, sr, host, this);
-    connect(action, &AsyncOperation::completed, this, &QDialog::accept);
+    VMMoveAction* action = new VMMoveAction(this->m_vm, sr, host);
     action->RunAsync(true);
+    QDialog::accept();
 }

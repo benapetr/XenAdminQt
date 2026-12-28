@@ -352,6 +352,10 @@ are omitted.
 - Connect All now asks for a missing or wrong password, one server at a time, as in
   XenCenter, instead of only reporting that the user name and password don't match.
 - The Move and Cancel buttons of the Move VM window work; clicking them did nothing.
+- Copying or moving a VM no longer blocks the whole program until it is finished. The
+  window closes at once and the task goes on in the background, with its progress and any
+  error in the events list. Clicking the button again while it stayed open used to start
+  another copy.
 
 ## [v0.2.0-beta] - 2026-11-26
 

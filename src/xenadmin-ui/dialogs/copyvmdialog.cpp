@@ -327,9 +327,9 @@ void CopyVMDialog::accept()
     if (this->ui->cloneRadioButton->isChecked() || !this->ui->srPickerPanel->isEnabled())
     {
         // Perform fast clone
-        VMCloneAction* action = new VMCloneAction(this->m_vm, name, description, this);
-        connect(action, &AsyncOperation::completed, this, &QDialog::accept);
+        VMCloneAction* action = new VMCloneAction(this->m_vm, name, description);
         action->RunAsync(true);
+        QDialog::accept();
         return;
     }
 
@@ -351,7 +351,7 @@ void CopyVMDialog::accept()
     
     QSharedPointer<SR> sr = this->m_connection->GetCache()->ResolveObject<SR>(srRef);
     
-    VMCopyAction* action = new VMCopyAction(this->m_vm, host, sr, name, description, this);
-    connect(action, &AsyncOperation::completed, this, &QDialog::accept);
+    VMCopyAction* action = new VMCopyAction(this->m_vm, host, sr, name, description);
     action->RunAsync(true);
+    QDialog::accept();
 }
