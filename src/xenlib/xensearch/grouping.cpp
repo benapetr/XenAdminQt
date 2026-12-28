@@ -31,6 +31,7 @@
 #include "queries.h"
 #include "xencache.h"
 #include "../folders/foldersmanager.h"
+#include "xen/pool.h"
 #include "xen/sr.h"
 #include "xen/vm.h"
 #include <QDebug>
@@ -285,15 +286,13 @@ QVariant PoolGrouping::getGroup(const QVariantMap& objectData, const QString& ob
     Q_UNUSED(objectType);
 
     // C# equivalent: PropertyAccessors.Get(PropertyNames.pool)
-    // This always returns the pool of the connection (if any), regardless of object.
+    // This always returns the pool of the connection, regardless of object. The implicit pool of
+    // a standalone server doesn't count (C# Helpers.GetPool).
     if (!this->m_connection || !this->m_connection->GetCache())
         return QVariant();
 
-    const QStringList poolRefs = this->m_connection->GetCache()->GetAllRefs(XenObjectType::Pool);
-    if (poolRefs.isEmpty())
-        return QVariant();
-
-    return poolRefs.first();
+    const QSharedPointer<Pool> pool = this->m_connection->GetCache()->GetPool();
+    return pool ? QVariant(pool->OpaqueRef()) : QVariant();
 }
 
 bool PoolGrouping::belongsAsGroupNotMember(const QVariantMap& objectData, const QString& objectType) const
@@ -353,7 +352,18 @@ QVariant HostGrouping::getGroup(const QVariantMap& objectData, const QString& ob
     {
         // Hosts belong to themselves
         return valueForKeys(objectData, {"ref", "opaqueRef", "opaque_ref"});
-    } else if (objectType == "vm" || objectType == "template")
+    }
+
+    // Everything belongs to a standalone server (C# Common.HostProperty). Folders have no server.
+    XenCache* cache = this->m_connection ? this->m_connection->GetCache() : nullptr;
+    if (cache && objectType != "folder" && !cache->GetPool())
+    {
+        const QStringList hostRefs = cache->GetAllRefs(XenObjectType::Host);
+        if (!hostRefs.isEmpty())
+            return hostRefs.first();
+    }
+
+    if (objectType == "vm" || objectType == "template")
     {
         // VMs: Use VM.Home() logic (C# VM.Home)
         // 1) Snapshots use their source VM's home

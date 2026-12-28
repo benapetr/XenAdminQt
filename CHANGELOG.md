@@ -421,6 +421,8 @@ are omitted.
   As..."
 - Server > "Add to Pool" lists the pools and checks whether the server can join, like the
   context menu
+- Standalone servers are shown directly in the tree instead of inside a pool of the same
+  name
 
 ## [v0.2.0-beta] - 2026-11-26
 

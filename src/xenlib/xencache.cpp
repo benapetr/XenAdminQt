@@ -329,11 +329,15 @@ QList<QPair<XenObjectType, QString>> XenCache::GetXenSearchableObjects() const
             continue;
 
         const QMap<QString, QVariantMap>& objectsOfType = this->m_cache[type];
+        const bool severalHosts = this->m_cache.value(XenObjectType::Host).size() > 1;
 
         // Iterate all objects of this type
         for (auto refIt = objectsOfType.constBegin(); refIt != objectsOfType.constEnd(); ++refIt)
         {
             const QString& ref = refIt.key();
+            // Like Pool::IsVisible, which can't be asked while the cache is locked
+            if (type == XenObjectType::Pool && !severalHosts && refIt.value().value("name_label").toString().isEmpty())
+                continue;
             allObjects.append(qMakePair(type, ref));
         }
     }

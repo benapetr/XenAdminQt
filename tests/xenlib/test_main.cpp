@@ -2307,6 +2307,45 @@ private slots:
         connection.EndConnect();
     }
 
+    void standaloneServersAreNotShownInAPool()
+    {
+        XenConnection connection;
+        XenCache* cache = connection.GetCache();
+        cache->Update(XenObjectType::Host, "OpaqueRef:h", QVariantMap{{"name_label", "h"}});
+        cache->Update(XenObjectType::Pool, "OpaqueRef:p", QVariantMap{{"name_label", ""}, {"master", "OpaqueRef:h"}});
+        cache->Update(XenObjectType::VM, "OpaqueRef:v", QVariantMap{{"name_label", "v"}, {"power_state", "Halted"}});
+        cache->Update(XenObjectType::SR, "OpaqueRef:s", QVariantMap{{"name_label", "s"}, {"shared", true}});
+        PoolGrouping byPool;
+        HostGrouping byHost;
+        byPool.SetConnection(&connection);
+        byHost.SetConnection(&connection);
+        const auto groupOf = [cache](const Grouping& grouping, const QString& type, const QString& ref)
+        {
+            return grouping.getGroup(cache->ResolveObjectData(type, ref), type).toString();
+        };
+        const auto listsPool = [cache]()
+        {
+            return cache->GetXenSearchableObjects().contains(qMakePair(XenObjectType::Pool, QString("OpaqueRef:p")));
+        };
+
+        // C# Helpers.GetPool and Common.HostProperty: no pool, and all belongs to the only server
+        QCOMPARE(groupOf(byPool, "host", "OpaqueRef:h"), QString());
+        QCOMPARE(groupOf(byHost, "host", "OpaqueRef:h"), QString("OpaqueRef:h"));
+        QCOMPARE(groupOf(byHost, "vm", "OpaqueRef:v"), QString("OpaqueRef:h"));
+        QCOMPARE(groupOf(byHost, "sr", "OpaqueRef:s"), QString("OpaqueRef:h"));
+        QVERIFY(!listsPool());
+
+        // A pool with a name or a second server is a real one
+        cache->Update(XenObjectType::Pool, "OpaqueRef:p", QVariantMap{{"name_label", "p"}, {"master", "OpaqueRef:h"}});
+        QCOMPARE(groupOf(byPool, "host", "OpaqueRef:h"), QString("OpaqueRef:p"));
+        QCOMPARE(groupOf(byHost, "vm", "OpaqueRef:v"), QString());
+        QVERIFY(listsPool());
+        cache->Update(XenObjectType::Pool, "OpaqueRef:p", QVariantMap{{"name_label", ""}, {"master", "OpaqueRef:h"}});
+        cache->Update(XenObjectType::Host, "OpaqueRef:h2", QVariantMap{{"name_label", "h2"}});
+        QCOMPARE(groupOf(byPool, "host", "OpaqueRef:h"), QString("OpaqueRef:p"));
+        QVERIFY(listsPool());
+    }
+
     void cacheBuildsEveryKnownType()
     {
         XenConnection connection;

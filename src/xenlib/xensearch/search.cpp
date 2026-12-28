@@ -1159,7 +1159,7 @@ bool Search::populateGroupedObjects(IAcceptGroups* adapter, Grouping* grouping,
         Grouping* subgrouping = grouping ? grouping->getSubgrouping(QVariant()) : nullptr;
         if (subgrouping)
         {
-            this->populateGroupedObjects(adapter, subgrouping, ungroupedObjects, indent, conn);
+            addedAny |= this->populateGroupedObjects(adapter, subgrouping, ungroupedObjects, indent, conn);
         }
         else
         {
@@ -1182,6 +1182,7 @@ bool Search::populateGroupedObjects(IAcceptGroups* adapter, Grouping* grouping,
                 QVariantMap objectData = conn->GetCache()->ResolveObjectData(objTypeName, objRef);
 
                 IAcceptGroups* objAdapter = adapter->Add(nullptr, objRef, objTypeName, objectData, indent, conn);
+                addedAny = true;
                 if (objAdapter)
                     objAdapter->FinishedInThisGroup(false);
             }
