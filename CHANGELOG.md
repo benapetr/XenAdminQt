@@ -393,6 +393,8 @@ are omitted.
   can't be reached.
 - VM > Disable Changed Block Tracking hung for ever on a VM with more than one such disk,
   and with several VMs selected it only handled the first
+- Selecting an object, then a group in the tree and then the same object again kept
+  showing the group's page, and the group was shown under the name of the object
 
 ## [v0.2.0-beta] - 2026-11-26
 

@@ -974,6 +974,8 @@ void MainWindow::onTreeItemSelected()
             // Show SearchTabPage with results for this grouping
             // Matches C# MainWindow.cs line 1771: SearchPage.Search = Search.SearchForNonVappGroup(...)
             this->showSearchPage(connection, groupingTag);
+            this->m_titleBar->SetTitle(itemText, itemIcon);
+            this->m_lastSelectedRef.clear(); // The object shown before needs its tabs again when it is selected
             return;
         }
     }
