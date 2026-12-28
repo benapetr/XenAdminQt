@@ -32,13 +32,9 @@
 #include "xenlib/xen/vdi.h"
 #include "xenlib/xen/sr.h"
 #include "xenlib/xen/vm.h"
-#include "xenlib/xen/xenapi/xenapi_VM.h"
-#include "xenlib/xen/xenapi/xenapi_VBD.h"
-#include "xenlib/xen/session.h"
 #include "../dialogs/warningdialogs/warningdialog.h"
 #include <QIcon>
 #include <QMessageBox>
-#include <QMetaObject>
 #include <QDebug>
 
 namespace
@@ -202,17 +198,17 @@ bool VBDEditPage::HasChanged() const
     return modeChanged || deviceChanged || priorityChanged;
 }
 
-void VBDEditPage::UpdateDevicePositions(XenAPI::Session* session)
+QString VBDEditPage::GetVMRef() const
 {
-    if (!session || !this->m_vm)
+    return this->m_vm ? this->m_vm->OpaqueRef() : QString();
+}
+
+void VBDEditPage::SetAllowedDevices(const QStringList& allowedDevices)
+{
+    if (!this->m_vm || !this->m_vbd)
         return;
 
-    QVariant allowedVariant = XenAPI::VM::get_allowed_VBD_devices(session, this->m_vm->OpaqueRef());
-    const QVariantList allowedList = allowedVariant.toList();
-
-    QStringList devices;
-    for (const QVariant& v : allowedList)
-        devices.append(v.toString());
+    QStringList devices = allowedDevices;
 
     // Never allow DVD drive unless already in use (C# logic).
     devices.removeAll("3");
@@ -240,49 +236,46 @@ void VBDEditPage::UpdateDevicePositions(XenAPI::Session* session)
         return a < b;
     });
 
-    QMetaObject::invokeMethod(this, [this, devices, vbds]()
+    this->ui->positionComboBox->blockSignals(true);
+    this->ui->positionComboBox->clear();
+
+    for (const QString& device : devices)
     {
-        this->ui->positionComboBox->blockSignals(true);
-        this->ui->positionComboBox->clear();
-
-        for (const QString& device : devices)
+        QString display = device;
+        for (const QSharedPointer<VBD>& other : vbds)
         {
-            QString display = device;
-            for (const QSharedPointer<VBD>& other : vbds)
-            {
-                if (!other || !other->IsValid())
-                    continue;
-                if (other->GetUserdevice() != device)
-                    continue;
+            if (!other || !other->IsValid())
+                continue;
+            if (other->GetUserdevice() != device)
+                continue;
 
-                if (other->OpaqueRef() == this->m_vbd->OpaqueRef())
-                    break;
-
-                QSharedPointer<VDI> otherVdi = other->GetVDI();
-                if (otherVdi && otherVdi->IsValid())
-                {
-                    QString name = otherVdi->GetName();
-                    if (name.length() > 30)
-                        name = name.left(27) + "...";
-                    display = tr("%1 (in use by %2)").arg(device).arg(name);
-                }
-                else
-                    display = tr("%1 (in use)").arg(device);
+            if (other->OpaqueRef() == this->m_vbd->OpaqueRef())
                 break;
-            }
 
-            this->ui->positionComboBox->addItem(display, device);
+            QSharedPointer<VDI> otherVdi = other->GetVDI();
+            if (otherVdi && otherVdi->IsValid())
+            {
+                QString name = otherVdi->GetName();
+                if (name.length() > 30)
+                    name = name.left(27) + "...";
+                display = tr("%1 (in use by %2)").arg(device).arg(name);
+            }
+            else
+                display = tr("%1 (in use)").arg(device);
+            break;
         }
 
-        const int index = this->ui->positionComboBox->findData(this->m_vbd->GetUserdevice());
-        if (index >= 0)
-            this->ui->positionComboBox->setCurrentIndex(index);
+        this->ui->positionComboBox->addItem(display, device);
+    }
 
-        this->ui->positionComboBox->setEnabled(true);
-        this->ui->positionComboBox->blockSignals(false);
-        this->updateSubText();
-        emit populated();
-    }, Qt::QueuedConnection);
+    const int index = this->ui->positionComboBox->findData(this->m_vbd->GetUserdevice());
+    if (index >= 0)
+        this->ui->positionComboBox->setCurrentIndex(index);
+
+    this->ui->positionComboBox->setEnabled(true);
+    this->ui->positionComboBox->blockSignals(false);
+    this->updateSubText();
+    emit populated();
 }
 
 void VBDEditPage::onInputsChanged()

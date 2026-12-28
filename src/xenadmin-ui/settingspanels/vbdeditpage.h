@@ -40,10 +40,6 @@ class VBD;
 class VDI;
 class SR;
 class VM;
-namespace XenAPI
-{
-    class Session;
-}
 
 class VBDEditPage : public IEditPage
 {
@@ -68,7 +64,10 @@ class VBDEditPage : public IEditPage
         void Cleanup() override;
         bool HasChanged() const override;
 
-        void UpdateDevicePositions(XenAPI::Session* session);
+        //! Empty if the VM isn't known
+        QString GetVMRef() const;
+        //! Offer the free positions (VM.get_allowed_VBD_devices) and the used ones
+        void SetAllowedDevices(const QStringList& allowedDevices);
 
     private slots:
         void onInputsChanged();

@@ -35,8 +35,8 @@
 #include "../settingspanels/customfieldsdisplaypage.h"
 #include "../settingspanels/vdisizelocationpage.h"
 #include "../settingspanels/vbdeditpage.h"
-#include "mainwindow.h"
-#include <stdexcept>
+#include "xenlib/xen/xenapi/xenapi_VM.h"
+#include <QMap>
 
 VdiPropertiesDialog::VdiPropertiesDialog(QSharedPointer<VDI> vdi, QWidget* parent) : VerticallyTabbedDialog(vdi, parent), m_vdi(vdi)
 {
@@ -81,28 +81,29 @@ void VdiPropertiesDialog::updateDevicePositions(const QList<VBDEditPage*>& pages
     if (!this->m_vdi || !this->m_vdi->GetConnection())
         return;
 
+    // The user may close the dialog before the server answers, so the worker thread doesn't know the pages
+    QStringList vmRefs;
+    for (const VBDEditPage* page : pages)
+        vmRefs.append(page->GetVMRef());
+    vmRefs.removeAll(QString());
+    vmRefs.removeDuplicates();
+    const auto devices = QSharedPointer<QMap<QString, QStringList>>::create();
+
     auto* action = new DelegatedAsyncOperation(
         this->m_vdi->GetConnection(),
         tr("Scanning device positions"),
         tr("Scanning device positions"),
-        [pages](DelegatedAsyncOperation* op) {
-            XenAPI::Session* session = op->GetSession();
-            if (!session)
-            {
-                throw std::runtime_error("No session");
-            }
+        [vmRefs, devices](DelegatedAsyncOperation* op)
+        {
+            for (const QString& vmRef : vmRefs)
+                devices->insert(vmRef, XenAPI::VM::get_allowed_VBD_devices(op->GetSession(), vmRef).toStringList());
+        });
 
-            for (VBDEditPage* page : pages)
-            {
-                if (!page)
-                    continue;
-                page->UpdateDevicePositions(session);
-            }
-        },
-        this);
-
-    auto* dialog = new ActionProgressDialog(action, MainWindow::instance());
-    dialog->setAttribute(Qt::WA_DeleteOnClose);
-    dialog->setShowCancel(true);
-    dialog->show();
+    // Only while this dialog is open. Without a result the positions just can't be changed.
+    connect(action, &AsyncOperation::completed, this, [pages, devices]()
+    {
+        for (VBDEditPage* page : pages)
+            page->SetAllowedDevices(devices->value(page->GetVMRef()));
+    });
+    action->RunAsync(true);
 }

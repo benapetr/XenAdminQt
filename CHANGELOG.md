@@ -385,6 +385,8 @@ are omitted.
   restarted on other servers, and Next waits for that check.
 - Fixed crashes when a server is removed from the list after you viewed one of its VMs or
   while its pool is selected.
+- Fixed a crash when the properties of a disk are closed while the program still looks up
+  its possible positions. The lookup no longer opens a separate window.
 
 ## [v0.2.0-beta] - 2026-11-26
 
