@@ -301,6 +301,8 @@ are omitted.
   the remaining servers from joining
 - Creating a pool did not put the servers into the coordinator's Active Directory domain,
   although the dialog said so, and they could then not join
+- XenAdmin could crash when it was closed, because threads of ended connections were still
+  running. They also kept waiting for events for up to half a minute after disconnecting
 
 ## [v0.2.0-beta] - 2026-11-26
 

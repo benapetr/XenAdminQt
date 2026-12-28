@@ -34,7 +34,10 @@
 #include "../utils/misc.h"
 #include <QDebug>
 #include <QThread>
+#include <QMutex>
 #include <QPointer>
+#include <atomic>
+#include <utility>
 
 using namespace XenAPI;
 
@@ -53,6 +56,8 @@ class EventPoller::Private
         bool initialized;
         QTimer* pollTimer;
         int consecutiveErrors;
+        QMutex sessionMutex; //!< For Interrupt(), which uses the session on another thread
+        std::atomic_bool interrupted{false};
 
         static const int POLL_TIMEOUT = 30; // 30 seconds - proper long-poll timeout (EventPoller runs on dedicated thread with own connection)
         static const int MAX_CONSECUTIVE_ERRORS = 3;
@@ -112,11 +117,12 @@ void EventPoller::Reset()
         this->d->api = nullptr;
     }
 
-    if (this->d->session)
+    Session* session = nullptr;
     {
-        delete this->d->session;
-        this->d->session = nullptr;
+        QMutexLocker locker(&this->d->sessionMutex);
+        std::swap(session, this->d->session);
     }
+    delete session;
 
     if (this->d->connection)
     {
@@ -162,11 +168,13 @@ void EventPoller::Initialize(Session* originalSession)
     // Create a duplicate session with its own connection stack
     // This is the C# XenAdmin pattern - separate TCP connection prevents blocking
     const QPointer<Session> original(originalSession);
-    for (int attempt = 1; attempt <= this->d->MAX_CONSECUTIVE_ERRORS && !this->d->session && original; ++attempt)
+    for (int attempt = 1; attempt <= this->d->MAX_CONSECUTIVE_ERRORS && !this->d->session && original && !this->d->interrupted; ++attempt)
     {
         if (attempt > 1)
             QThread::msleep(1000);
-        this->d->session = Session::DuplicateSession(original, this);
+        Session* session = Session::DuplicateSession(original, this);
+        QMutexLocker locker(&this->d->sessionMutex);
+        this->d->session = session;
     }
 
     if (!this->d->session)
@@ -268,9 +276,17 @@ QString EventPoller::CurrentToken() const
     return this->d->token;
 }
 
+void EventPoller::Interrupt()
+{
+    QMutexLocker locker(&this->d->sessionMutex);
+    this->d->interrupted = true;
+    if (this->d->session && this->d->session->GetConnection())
+        this->d->session->GetConnection()->InterruptTransport();
+}
+
 void EventPoller::pollEvents()
 {
-    if (!this->d->running)
+    if (!this->d->running || this->d->interrupted)
         return;
 
     if (!this->d->api)
@@ -292,6 +308,9 @@ void EventPoller::pollEvents()
     {
         qWarning() << "EventPoller: event.from failed:" << error.what();
     }
+
+    if (this->d->interrupted)
+        return;
 
     if (result.isEmpty())
     {

@@ -77,6 +77,9 @@ class XENLIB_EXPORT XenConnection : public QObject
         void DisconnectTransport();
         bool IsConnected() const;
         bool IsTransportConnected() const;
+        //! Ends a request that another thread is waiting for, and any later one. To be called from any thread, as
+        //! long as the connection isn't deleted meanwhile.
+        void InterruptTransport();
 
         QString GetHostname() const;
 

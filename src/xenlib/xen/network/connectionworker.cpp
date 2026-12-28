@@ -141,6 +141,10 @@ namespace Xen
                 }
             }
 
+            // Nobody is going to send what is still in the queue
+            if (this->m_stopped.loadRelaxed() && !(this->m_activeRequest && this->m_activeRequest->id == requestId))
+                break;
+
             // Wait for signal with remaining timeout
             int remainingTimeout = timeoutMs - timer.elapsed();
             if (remainingTimeout > 0)
@@ -167,7 +171,7 @@ namespace Xen
             if (this->m_pendingQueue.at(i)->id == requestId)
             {
                 ApiRequest* request = this->m_pendingQueue.takeAt(i);
-                const QByteArray response = requestError(request->payload, "Timed out in request queue", false);
+                const QByteArray response = requestError(request->payload, this->m_stopped.loadRelaxed() ? "The connection was closed" : "Timed out in request queue", false);
                 delete request;
                 return response;
             }

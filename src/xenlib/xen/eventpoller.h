@@ -96,6 +96,10 @@ class XENLIB_EXPORT EventPoller : public QObject
          */
         void Stop();
 
+        //! Ends the wait for events, for a poller that is no longer needed. Unlike the others, this can be called on
+        //! any thread.
+        void Interrupt();
+
         //! Check if poller is currently running
         bool IsRunning() const;
 

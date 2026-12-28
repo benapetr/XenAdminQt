@@ -255,6 +255,7 @@ struct FakePool
     std::atomic<int> logins{0};
     std::atomic<int> polls{0};
     std::atomic<bool> breakSync{false};
+    std::atomic<int> quietMs{200}; // How long there are no events
     TransportTestServer api;
 
     FakePool(const QString& cert, const QString& key) : api(cert, key, QVector<TransportTestServer::Reply>(1000, TransportTestServer::Truncated))
@@ -282,7 +283,7 @@ struct FakePool
                 if (!first)
                 {
                     ++this->polls;
-                    QThread::msleep(200);
+                    QThread::msleep(this->quietMs);
                 }
                 auto add = [](const QString& type, const QString& ref, const QJsonObject& record)
                 {
@@ -6301,6 +6302,39 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(pool.polls > 0, 15000);
         connection.EndConnect();
         QVERIFY(!connection.InProgress());
+    }
+
+    void waitingForEventsCanBeInterrupted()
+    {
+        FakePool pool(QFINDTESTDATA("transport-testdata/server-cert.pem"), QFINDTESTDATA("transport-testdata/server-key.pem"));
+        pool.quietMs = 5000;
+        const int port = pool.api.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "root", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected() && connection.IsConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("root", "test"));
+        session.SetOwnsSessionToken(false);
+
+        QThread thread;
+        thread.start();
+        auto* poller = new EventPoller();
+        poller->moveToThread(&thread);
+        QMetaObject::invokeMethod(poller, [poller, &session]()
+        {
+            poller->Initialize(&session);
+            poller->Start({"*"}, "1");
+        }, Qt::QueuedConnection);
+        const bool waiting = QTest::qWaitFor([&pool]() { return pool.polls > 0; }, 10000);
+        QElapsedTimer timer;
+        timer.start();
+        poller->Interrupt();
+        poller->deleteLater();
+        thread.quit();
+        thread.wait();
+        QVERIFY(waiting);
+        QVERIFY2(timer.elapsed() < 3000, qPrintable(QString::number(timer.elapsed())));
     }
 
     void lostCoordinatorIsSearchedOnTheOtherMembers()

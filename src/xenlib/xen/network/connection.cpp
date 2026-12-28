@@ -47,6 +47,7 @@
 #include <QtCore/QQueue>
 #include <QtCore/QPointer>
 #include <QtCore/QSharedPointer>
+#include <QtCore/QCoreApplication>
 #include <QtCore/QDebug>
 #include <QtCore/QDateTime>
 #include <QtCore/QElapsedTimer>
@@ -59,6 +60,36 @@ using namespace XenAPI;
 
 namespace
 {
+    QMutex exitMutex;
+    QList<QPointer<QThread>> threadsToWaitFor;
+
+    // What a thread uses, down to Qt's logging, is destroyed when the process exits
+    void waitForThreads()
+    {
+        const int timeoutMs = 5000;
+        QElapsedTimer timer;
+        timer.start();
+        QMutexLocker locker(&exitMutex);
+        for (const QPointer<QThread>& thread : std::as_const(threadsToWaitFor))
+        {
+            if (thread)
+                thread->wait(static_cast<unsigned long>(qMax<qint64>(0, timeoutMs - timer.elapsed())));
+        }
+        threadsToWaitFor.clear();
+    }
+
+    //! For threads that go on for a moment after their connection was ended
+    void waitForAtExit(QThread* thread)
+    {
+        QMutexLocker locker(&exitMutex);
+        static bool registered = false;
+        if (!registered)
+            qAddPostRoutine(waitForThreads);
+        registered = true;
+        threadsToWaitFor.removeAll(QPointer<QThread>());
+        threadsToWaitFor.append(thread);
+    }
+
     const int kReconnectHostTimeoutMs = 120 * 1000;
     const int kReconnectShortTimeoutMs = 5 * 1000;
     const int kSearchNewCoordinatorTimeoutMs = 60 * 1000;
@@ -500,6 +531,7 @@ void XenConnection::BeginConnect(bool initiateCoordinatorSearch, const PasswordP
         thread->deleteLater();
     });
 
+    waitForAtExit(thread);
     thread->start();
 }
 
@@ -520,6 +552,7 @@ void XenConnection::logoutSession(Session* session, bool exiting)
         QMetaObject::invokeMethod(sessionPtr, "deleteLater", Qt::QueuedConnection);
     });
     connect(logoutThread, &QThread::finished, logoutThread, &QObject::deleteLater);
+    waitForAtExit(logoutThread);
     logoutThread->start();
 }
 
@@ -553,30 +586,18 @@ void XenConnection::EndConnect(bool clearCache, bool exiting)
     {
         // What it still finds out is not about the next connection
         QObject::disconnect(event_poller, nullptr, this, nullptr);
+        event_poller->Interrupt(); // It may wait for events for half a minute
         QMetaObject::invokeMethod(event_poller, [event_poller]() {
             event_poller->Stop();
             event_poller->Reset();
         }, stopConnectionType);
+        event_poller->deleteLater(); // Before the thread ends, because nobody would do it afterwards
     }
 
-    if (this->d->eventPollerThread && this->d->eventPollerThread->isRunning())
-    {
-        this->d->eventPollerThread->quit();
-        if (allowBlocking)
-            this->d->eventPollerThread->wait(5000);
-    }
-
-    if (event_poller)
-    {
-        event_poller->deleteLater();
-        event_poller = nullptr;
-    }
-
+    // It deletes itself
     if (this->d->eventPollerThread)
-    {
-        this->d->eventPollerThread->deleteLater();
-        this->d->eventPollerThread = nullptr;
-    }
+        this->d->eventPollerThread->quit();
+    this->d->eventPollerThread = nullptr;
 
     if (this->d->connectThread && this->d->connectThread->isRunning())
     {
@@ -1337,7 +1358,12 @@ bool XenConnection::connectWorkerThread(const QSharedPointer<ConnectTask>& task,
 
     if (!this->d->eventPollerThread)
     {
-        this->d->eventPollerThread = new QThread();
+        // It belongs to the thread of this object, because the current one is about to end
+        QThread* thread = new QThread();
+        thread->moveToThread(this->thread());
+        connect(thread, &QThread::finished, thread, &QObject::deleteLater);
+        waitForAtExit(thread);
+        this->d->eventPollerThread = thread;
         this->d->eventPollerThread->start();
     }
 
@@ -1391,6 +1417,12 @@ bool XenConnection::IsReconnectPending() const
 bool XenConnection::IsConnected() const
 {
     return this->d->connected || (this->d->connectTask && this->d->connectTask->Connected);
+}
+
+void XenConnection::InterruptTransport()
+{
+    if (this->d->worker)
+        this->d->worker->RequestStop();
 }
 
 bool XenConnection::IsTransportConnected() const
