@@ -163,6 +163,10 @@ AsyncOperation* VBDEditPage::SaveSettings()
     if (this->ui->priorityGroup->isVisibleTo(this))
         priority = this->ui->prioritySlider->value();
 
+    // The present position is free then, and can be chosen again after Apply
+    if (changeDevicePosition && !this->m_allowedDevices.contains(this->m_vbd->GetUserdevice()))
+        this->m_allowedDevices.append(this->m_vbd->GetUserdevice());
+
     return new VbdEditAction(this->m_vbd->OpaqueRef(), vbdMode, priority, changeDevicePosition, otherVbdRef, devicePosition, true, this);
 }
 

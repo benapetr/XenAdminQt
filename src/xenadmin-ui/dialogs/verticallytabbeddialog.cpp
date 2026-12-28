@@ -38,6 +38,13 @@
 #include "xenlib/xen/xenobject.h"
 #include <QPushButton>
 #include <QDebug>
+#include <QPointer>
+#include <QTimer>
+
+namespace
+{
+    const int kCacheSyncDelayMs = 1000;
+}
 
 VerticallyTabbedDialog::VerticallyTabbedDialog(QSharedPointer<XenObject> object, QWidget* parent) : QDialog(parent), ui(new Ui::VerticallyTabbedDialog)
 {
@@ -192,7 +199,23 @@ void VerticallyTabbedDialog::onApplyClicked()
     // Apply changes without closing dialog
     // C# equivalent: btnApply_Click()
     
-    this->performSave(false); // false = keep dialog open
+    if (!this->performSave(false)) // false = keep dialog open
+        return;
+
+    // The pages have to compare with the new values from now on, whatever they saved. The server
+    // reports the changes a moment later, and what is typed until then would be overwritten.
+    const QPointer<QWidget> focus = this->focusWidget();
+    this->m_waitingForCacheSync = true;
+    this->setEnabled(false);
+    QTimer::singleShot(kCacheSyncDelayMs, this, [this, focus]()
+    {
+        this->setEnabled(true);
+        if (!this->isVisible())
+            return;
+        this->refreshPagesFromCurrentData();
+        if (focus)
+            focus->setFocus();
+    });
 }
 
 bool VerticallyTabbedDialog::performSave(bool closeOnSuccess)
@@ -285,25 +308,12 @@ bool VerticallyTabbedDialog::performSave(bool closeOnSuccess)
 
     // Connect completion handler
     bool saveSucceeded = false;
-    connect(multiOp, &MultipleAction::completed, this, [this, multiOp, progressDialog, closeOnSuccess, &saveSucceeded]()
+    connect(multiOp, &MultipleAction::completed, this, [multiOp, progressDialog, &saveSucceeded]()
     {
         if (multiOp->IsCompleted() && !multiOp->HasError())
         {
             progressDialog->accept();
             saveSucceeded = true;
-            
-            if (closeOnSuccess)
-            {
-                // OK path closes in VerticallyTabbedDialog::accept() after performSave() returns true.
-            }
-            else
-            {
-                // Apply button - keep baseline and wait for cache objectChanged.
-                this->m_objectDataBefore = this->m_objectDataCopy;
-                this->m_waitingForCacheSync = true;
-                for (IEditPage* page : this->m_pages)
-                    this->ui->verticalTabs->UpdateTabSubText(page, page->GetSubText());
-            }
         }
         else
         {
@@ -323,7 +333,8 @@ bool VerticallyTabbedDialog::performSave(bool closeOnSuccess)
 
 void VerticallyTabbedDialog::onCacheObjectChanged(QSharedPointer<XenObject> object)
 {
-    if (!object || !this->m_waitingForCacheSync || !this->m_object)
+    // While disabled, the pages are about to be refreshed anyway. This is for changes that arrive later.
+    if (!object || !this->m_waitingForCacheSync || !this->m_object || !this->isEnabled())
         return;
 
     XenConnection* expectedConnection = this->m_object->GetConnection();

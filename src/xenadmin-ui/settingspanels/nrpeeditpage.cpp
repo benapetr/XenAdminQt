@@ -154,6 +154,9 @@ void NRPEEditPage::SetXenObject(QSharedPointer<XenObject> object, const QVariant
     const bool isHost = object->GetObjectType() == XenObjectType::Host;
     this->ui->DescLabelHost->setVisible(isHost);
     this->ui->DescLabelPool->setVisible(!isHost);
+    this->m_retrieved = false;
+    this->ui->EnableNRPECheckBox->setEnabled(false);
+    this->updateEnabledState();
     this->setRetrieveStatus(RetrieveStatus::Retrieving);
 
     auto* action = new NRPERetrieveAction(object, true);

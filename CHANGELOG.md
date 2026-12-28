@@ -452,6 +452,8 @@ are omitted.
   changed again
 - The "Use proxy server settings from the system" option works: connections went direct
 - Fixed a crash when the properties of a VM are closed right after they were opened
+- Properties: after Apply, setting something back to its earlier value is saved, and
+  changes that were applied already aren't saved again
 
 ## [v0.2.0-beta] - 2026-11-26
 
