@@ -380,6 +380,9 @@ are omitted.
 - A VM console takes the keyboard when you open its tab, dock or undock it, change the
   scaling or send Ctrl+Alt+Del, without another click into it. While you move through the
   tree the keyboard stays there.
+- The HA wizard no longer lets you continue with more host failures to tolerate than the
+  pool can handle. The number it suggests is calculated after checking which VMs can be
+  restarted on other servers, and Next waits for that check.
 
 ## [v0.2.0-beta] - 2026-11-26
 

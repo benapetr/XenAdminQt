@@ -147,6 +147,8 @@ class HAWizard : public QWizard
         void applyNtolCalculationResult(int requestId, bool ok, qint64 ntolMax, const QVariantMap& ntolConfig, const QString& poolRef, XenConnection* connection);
         void applyAgilityResults(int requestId, const QMap<QString, bool>& agileMap, const QMap<QString, QString>& reasonMap);
         void setNtolUpdateInProgress(bool inProgress);
+        bool canLeavePrioritiesPage() const;
+        void updateNextButton();
         bool isRestartPriority(const QString& priority) const;
         bool isVmProtectable(const QSharedPointer<VM>& vm) const;
         QString normalizePriority(const QString& priority) const;
@@ -197,6 +199,7 @@ class HAWizard : public QWizard
         bool m_protectVmsByDefault = true;
         int m_ntolRequestId = 0;
         bool m_ntolUpdateInProgress = false;
+        bool m_agilityCheckInProgress = false;
         bool m_ntolInitializedFromServer = false;
         bool m_updatingSelectionEditors = false;
         int m_agilityRequestId = 0;

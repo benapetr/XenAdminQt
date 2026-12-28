@@ -143,6 +143,7 @@ void HAWizard::onCurrentIdChanged(int id)
 {
     if (this->m_navigationPane)
         this->m_navigationPane->setCurrentStep(this->wizardStepIndexForPage(id));
+    this->updateNextButton(); // QWizard has just enabled it
 }
 
 QWizardPage* HAWizard::createIntroPage()
@@ -297,11 +298,8 @@ bool HAWizard::validateCurrentPage()
             break;
 
         case Page_AssignPriorities:
-            if (this->m_ntolUpdateInProgress)
-            {
-                QMessageBox::information(this, tr("Please wait"), tr("Still calculating host failure tolerance. Please wait."));
+            if (!this->canLeavePrioritiesPage())
                 return false;
-            }
             break;
 
         default:
@@ -762,6 +760,7 @@ void HAWizard::updateAgilityForRows()
         vmRefs.append(vmItem->data(Qt::UserRole).toString());
     }
 
+    this->m_agilityCheckInProgress = true;
     const int requestId = ++this->m_agilityRequestId;
     XenConnection* connection = this->m_pool->GetConnection();
     QPointer<HAWizard> self(this);
@@ -808,7 +807,9 @@ void HAWizard::updateAgilityForRows()
 
 void HAWizard::applyNtolCalculationResult(int requestId, bool ok, qint64 ntolMax, const QVariantMap& ntolConfig, const QString& poolRef, XenConnection* connection)
 {
-    if (requestId != this->m_ntolRequestId)
+    // Without knowing which VMs can be restarted elsewhere, the result is for the wrong priorities. The
+    // calculation starts again after that check.
+    if (requestId != this->m_ntolRequestId || this->m_agilityCheckInProgress)
         return;
 
     this->setNtolUpdateInProgress(false);
@@ -819,6 +820,7 @@ void HAWizard::applyNtolCalculationResult(int requestId, bool ok, qint64 ntolMax
         this->m_ntolStatusLabel->setStyleSheet("color: #b8860b;");
         this->m_ntolStatusLabel->setText(QObject::tr("Unable to calculate failure tolerance for current priorities."));
         this->m_maxNtolLabel->setText(QObject::tr("Maximum: unavailable"));
+        this->updateNextButton();
         return;
     }
 
@@ -864,6 +866,19 @@ void HAWizard::applyNtolCalculationResult(int requestId, bool ok, qint64 ntolMax
         this->m_ntolStatusLabel->setStyleSheet("color: #b8860b;");
         this->m_ntolStatusLabel->setText(QObject::tr("Configured NTOL exceeds current maximum."));
     }
+    this->updateNextButton();
+}
+
+bool HAWizard::canLeavePrioritiesPage() const
+{
+    // C# AssignPriorities.EnableNext. The maximum is -1 when it couldn't be calculated.
+    return !this->m_ntolUpdateInProgress && this->m_ntol <= this->m_maxNtol;
+}
+
+void HAWizard::updateNextButton()
+{
+    if (this->currentId() == Page_AssignPriorities && this->button(QWizard::NextButton))
+        this->button(QWizard::NextButton)->setEnabled(this->canLeavePrioritiesPage());
 }
 
 void HAWizard::applyAgilityResults(int requestId,
@@ -873,6 +888,7 @@ void HAWizard::applyAgilityResults(int requestId,
     if (requestId != this->m_agilityRequestId)
         return;
 
+    this->m_agilityCheckInProgress = false;
     for (int row = 0; row < this->m_vmTable->rowCount(); ++row)
     {
         QTableWidgetItem* vmItem = this->m_vmTable->item(row, 1);
@@ -882,7 +898,15 @@ void HAWizard::applyAgilityResults(int requestId,
 
         const QString vmRef = vmItem->data(Qt::UserRole).toString();
         if (!agileMap.contains(vmRef))
+        {
+            // The check failed. C# uses best effort for a VM it doesn't know about yet.
+            if (this->m_pendingPriorityInitialization.remove(vmRef))
+            {
+                this->m_vmStartupOptions[vmRef]["ha_restart_priority"] = QStringLiteral("best-effort");
+                this->setVmRowValues(row, vmRef);
+            }
             continue;
+        }
 
         const bool isAgile = agileMap.value(vmRef);
         this->m_vmAgilityKnown[vmRef] = true;
@@ -916,10 +940,7 @@ void HAWizard::applyAgilityResults(int requestId,
 void HAWizard::setNtolUpdateInProgress(bool inProgress)
 {
     this->m_ntolUpdateInProgress = inProgress;
-    if (this->button(QWizard::NextButton))
-        this->button(QWizard::NextButton)->setEnabled(!inProgress);
-    if (this->button(QWizard::FinishButton))
-        this->button(QWizard::FinishButton)->setEnabled(!inProgress);
+    this->updateNextButton();
     if (inProgress)
     {
         this->ui->haStatusIconLabel->setText("...");
