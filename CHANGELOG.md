@@ -424,6 +424,8 @@ are omitted.
 - Standalone servers are shown directly in the tree instead of inside a pool of the same
   name
 - Clicking a check box in the Edit Tags dialog works
+- Selecting or clearing all VMs of a vApp or snapshot schedule no longer skips some of
+  them
 
 ## [v0.2.0-beta] - 2026-11-26
 

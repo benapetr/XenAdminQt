@@ -1069,6 +1069,30 @@ private slots:
         QVERIFY(action);
     }
 
+    void selectingAllVMsOfAGroupSkipsNone()
+    {
+        XenConnection connection;
+        XenCache* cache = connection.GetCache();
+        cache->Update(XenObjectType::Pool, "OpaqueRef:pool", QVariantMap{{"name_label", "pool"}});
+        cache->Update(XenObjectType::VMSS, "OpaqueRef:daily", QVariantMap{{"name_label", "daily"}});
+        for (int i = 0; i < 10; ++i)
+            cache->Update(XenObjectType::VM, QString("OpaqueRef:%1").arg(i), QVariantMap{{"name_label", QString("vm%1").arg(i)}, {"power_state", "Halted"}});
+
+        for (Qt::SortOrder order : {Qt::AscendingOrder, Qt::DescendingOrder})
+        {
+            VMGroupVMsPage page(VMGroup::Kind::VMSS);
+            page.SetXenObject(cache->ResolveObject<VMSS>(XenObjectType::VMSS, "OpaqueRef:daily"), QVariantMap(), QVariantMap());
+            auto* table = page.findChild<QTableWidget*>("tableVMs");
+            QVERIFY(table);
+            table->sortItems(0, order);
+            page.findChild<QPushButton*>("buttonSelectAll")->click();
+            QCOMPARE(page.SelectedVMRefs().size(), 10);
+            page.findChild<QPushButton*>("buttonClearAll")->click();
+            QCOMPARE(page.SelectedVMRefs().size(), 0);
+            QVERIFY(table->isSortingEnabled());
+        }
+    }
+
     void scheduleTypePageKeepsOldQuiesceUntilChanged()
     {
         XenConnection connection;

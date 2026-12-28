@@ -205,11 +205,14 @@ void VMGroupVMsPage::onItemChanged(QTableWidgetItem* item)
 void VMGroupVMsPage::setAllChecked(bool checked)
 {
     QTableWidget* table = this->ui->tableVMs;
+    // Or the rows move during the loop when sorted by the check boxes
+    table->setSortingEnabled(false);
     for (int row = 0; row < table->rowCount(); ++row)
     {
         if (QTableWidgetItem* item = table->item(row, 0))
             item->setCheckState(checked ? Qt::Checked : Qt::Unchecked);
     }
+    table->setSortingEnabled(true);
 }
 
 void VMGroupVMsPage::onSelectAll()
