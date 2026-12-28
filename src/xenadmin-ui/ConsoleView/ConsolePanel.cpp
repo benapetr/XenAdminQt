@@ -113,11 +113,7 @@ void ConsolePanel::ResetAllViews()
     // C#: Lines 66-69
 
     // Remove active view from UI
-    if (this->_activeVNCView)
-    {
-        this->ui->consoleLayout->removeWidget(this->_activeVNCView);
-        this->_activeVNCView = nullptr;
-    }
+    this->removeActiveView();
 
     // Dispose all cached views
     for (auto it = this->_vncViews.begin(); it != this->_vncViews.end(); ++it)
@@ -181,11 +177,7 @@ void ConsolePanel::SetCurrentSource(QSharedPointer<XenObject> xen_obj)
     if (!xen_obj || !xen_obj->GetConnection())
     {
         this->_connection = nullptr;
-        if (this->_activeVNCView)
-        {
-            this->ui->consoleLayout->removeWidget(this->_activeVNCView);
-            this->_activeVNCView = nullptr;
-        }
+        this->removeActiveView();
         this->m_currentVmRef.clear();
         return;
     }
@@ -218,11 +210,7 @@ void ConsolePanel::SetCurrentSource(QSharedPointer<XenObject> xen_obj)
     {
         qDebug() << "ConsolePanel: RBAC denied for VM:" << vmRef;
 
-        if (this->_activeVNCView)
-        {
-            this->ui->consoleLayout->removeWidget(this->_activeVNCView);
-            this->_activeVNCView = nullptr;
-        }
+        this->removeActiveView();
 
         showRbacWarning(userRoles, allowedRoles);
         this->m_currentVmRef = vmRef;
@@ -239,6 +227,7 @@ void ConsolePanel::SetCurrentSource(QSharedPointer<XenObject> xen_obj)
         if (!vm)
         {
             qWarning() << "ConsolePanel: unable to cast vm object";
+            this->removeActiveView();
             return;
         }
 
@@ -263,13 +252,7 @@ void ConsolePanel::SetCurrentSource(QSharedPointer<XenObject> xen_obj)
                  << (this->_activeVNCView ? "existing" : "none")
                  << "to vmRef:" << vmRef;
 
-        // Remove and hide old active view
-        if (this->_activeVNCView)
-        {
-            this->_activeVNCView->Pause();
-            this->ui->consoleLayout->removeWidget(this->_activeVNCView);
-            this->_activeVNCView->hide();
-        }
+        this->removeActiveView();
 
         // Set new active view
         this->_activeVNCView = targetView;
@@ -408,10 +391,7 @@ void ConsolePanel::CloseVncForSource(const QString& vmRef)
     this->_vncViews.remove(vmRef);
 
     if (vncView == this->_activeVNCView)
-    {
-        this->ui->consoleLayout->removeWidget(vncView);
-        this->_activeVNCView = nullptr;
-    }
+        this->removeActiveView();
 
     vncView->deleteLater();
 }
@@ -450,6 +430,21 @@ void ConsolePanel::clearErrorMessage()
 }
 
 // ========== Private Methods ==========
+
+void ConsolePanel::removeActiveView()
+{
+    if (!this->_activeVNCView)
+        return;
+
+    // An undocked console stays in use in its own window
+    if (this->_activeVNCView->IsDocked())
+        this->_activeVNCView->Pause();
+
+    // C# Controls.Remove. A widget that only leaves the layout stays visible and keeps the keyboard.
+    this->ui->consoleLayout->removeWidget(this->_activeVNCView);
+    this->_activeVNCView->hide();
+    this->_activeVNCView = nullptr;
+}
 
 bool ConsolePanel::rbacDenied(const QString& vmRef, QStringList& allowedRoles, QStringList& userRoles)
 {
@@ -537,10 +532,7 @@ void ConsolePanel::evictOldestView()
             qDebug() << "ConsolePanel: Evicting view for VM:" << it.key();
 
             if (view == this->_activeVNCView)
-            {
-                this->ui->consoleLayout->removeWidget(view);
-                this->_activeVNCView = nullptr;
-            }
+                this->removeActiveView();
 
             view->deleteLater();
             it = this->_vncViews.erase(it);

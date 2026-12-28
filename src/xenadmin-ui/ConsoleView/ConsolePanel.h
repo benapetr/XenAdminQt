@@ -234,6 +234,9 @@ class ConsolePanel : public QWidget
     private:
         // ========== Private Methods ==========
 
+        //! Take the current console off the panel. It stays cached and can be shown again.
+        void removeActiveView();
+
         /**
          * @brief Check if user has RBAC permission to access VM console
          * Reference: ConsolePanel.cs lines 172-195

@@ -371,6 +371,10 @@ are omitted.
 - The keyboard shortcuts of the VM console work: full screen, undocking and releasing the
   keyboard and mouse, with the keys chosen in the options. If the VM needs these keys
   itself, tick the new "Send all keys to VM" box below the console.
+- After selecting a server or VM whose console can't be shown, because of missing
+  permissions or a lost connection, the console of the previous VM no longer stays on the
+  page and takes your keystrokes. An undocked console keeps running when you select
+  another VM.
 
 ## [v0.2.0-beta] - 2026-11-26
 
