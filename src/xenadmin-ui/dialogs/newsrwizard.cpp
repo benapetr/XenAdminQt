@@ -2388,7 +2388,7 @@ void NewSRWizard::updateSummary()
             stream << QString("<b>Filesystem:</b> %1<br>").arg(this->m_localFilesystem);
             break;
         case SRType::iSCSI:
-            if (this->m_provisioningGroup && this->m_provisioningGroup->isVisible())
+            if (this->m_provisioningGroup && this->m_provisioningGroup->isVisibleTo(this->ui->pageConfiguration))
                 stream << QString("<b>Provisioning:</b> %1<br>")
                               .arg(this->m_gfs2ProvisioningRadio && this->m_gfs2ProvisioningRadio->isChecked()
                                        ? tr("Clustered (gfs2)")
@@ -2401,7 +2401,7 @@ void NewSRWizard::updateSummary()
             break;
         case SRType::HBA:
         case SRType::FCoE:
-            if (this->m_provisioningGroup && this->m_provisioningGroup->isVisible())
+            if (this->m_provisioningGroup && this->m_provisioningGroup->isVisibleTo(this->ui->pageConfiguration))
             {
                 // An SR that is reattached keeps its type
                 QStringList provisioning;

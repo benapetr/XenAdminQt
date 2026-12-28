@@ -318,6 +318,8 @@ are omitted.
   import wizard could go on with an incomplete file and storage could be created twice.
   Esc now cancels the operation if that is possible, and the dialog stays open until the
   operation has ended
+- The summary of the New Storage wizard didn't show the provisioning that was chosen for
+  iSCSI and HBA storage
 
 ## [v0.2.0-beta] - 2026-11-26
 
