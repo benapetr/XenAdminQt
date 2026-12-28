@@ -286,6 +286,9 @@ are omitted.
   refuses storage that is attached already
 - The server on which local storage is created can be chosen in the New Storage wizard, it
   used to be always the pool coordinator
+- The local storage page of the New Storage wizard no longer has a "Browse" button and an
+  "Available Space" line. They showed the files and the free space of the user's computer,
+  not of the server
 
 ## [v0.2.0-beta] - 2026-11-26
 

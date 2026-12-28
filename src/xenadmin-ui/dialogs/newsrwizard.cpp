@@ -27,7 +27,6 @@
 
 #include <QButtonGroup>
 #include <QDateTime>
-#include <QFileDialog>
 #include <QIcon>
 #include <QListWidgetItem>
 #include <QMessageBox>
@@ -36,7 +35,6 @@
 #include <QGroupBox>
 #include <QRadioButton>
 #include <QVBoxLayout>
-#include <QStorageInfo>
 #include <QTextEdit>
 #include <QTextStream>
 #include <QVector>
@@ -236,7 +234,6 @@ void NewSRWizard::initializeConfigurationPage()
     this->fillLocalHosts();
     this->connect(this->ui->localHostComboBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &NewSRWizard::onConfigurationChanged);
     this->connect(this->ui->localPathLineEdit, &QLineEdit::textChanged, this, &NewSRWizard::onConfigurationChanged);
-    this->connect(this->ui->browseButton, &QPushButton::clicked, this, &NewSRWizard::onBrowseLocalPath);
     this->connect(this->ui->filesystemComboBox, &QComboBox::currentTextChanged, this, &NewSRWizard::onConfigurationChanged);
 
     this->connect(this->ui->scanFibreButton, &QPushButton::clicked, this, &NewSRWizard::onScanFibreDevices);
@@ -1091,27 +1088,6 @@ void NewSRWizard::fillLocalHosts()
 QSharedPointer<Host> NewSRWizard::selectedLocalHost() const
 {
     return this->m_connection->GetCache()->ResolveObject<Host>(XenObjectType::Host, this->ui->localHostComboBox->currentData().toString());
-}
-
-void NewSRWizard::onBrowseLocalPath()
-{
-    QString currentPath = this->ui->localPathLineEdit->text().trimmed();
-    if (currentPath.isEmpty())
-        currentPath = "/dev";
-
-    QString selectedPath = QFileDialog::getExistingDirectory(this, tr("Select Storage Device or Directory"), currentPath);
-    if (selectedPath.isEmpty())
-        return;
-
-    this->ui->localPathLineEdit->setText(selectedPath);
-
-    QStorageInfo storage(selectedPath);
-    if (storage.isValid())
-    {
-        qint64 availableBytes = storage.bytesAvailable();
-        QString sizeText = availableBytes > 0 ? tr("%1 GB available").arg(availableBytes / (1024 * 1024 * 1024)) : tr("Unknown");
-        this->ui->diskSpaceLabel->setText(sizeText);
-    }
 }
 
 void NewSRWizard::onCreateNewSRToggled(bool checked)

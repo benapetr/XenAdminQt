@@ -156,7 +156,6 @@ class NewSRWizard : public QWizard
         void onNameTextChanged();
         void onConfigurationChanged();
         void onTestConnection();
-        void onBrowseLocalPath();
         void onCreateNewSRToggled(bool checked);
         void onExistingSRSelected();
         void onIscsiTargetChanged();
