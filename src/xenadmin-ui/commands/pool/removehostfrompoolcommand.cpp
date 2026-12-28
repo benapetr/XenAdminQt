@@ -153,7 +153,8 @@ void RemoveHostFromPoolCommand::Run()
         QString username = hostConnection->GetUsername();
         QString password = hostConnection->GetPassword();
 
-        XenConnection* newConnection = nullptr;
+        // The user may remove it at any time
+        QPointer<XenConnection> newConnection;
         if (!hostname.isEmpty())
         {
             newConnection = new XenConnection(nullptr);
@@ -179,7 +180,8 @@ void RemoveHostFromPoolCommand::Run()
                 HiddenObjects::Show(hostRef);
         }, Qt::QueuedConnection);
 
-        connect(action, &AsyncOperation::completed, this, [newConnection, hostname, port]()
+        // This command is gone long before the action ends when it was started from a menu
+        connect(action, &AsyncOperation::completed, QCoreApplication::instance(), [newConnection, hostname, port]()
         {
             if (newConnection)
                 RemoveHostFromPoolCommand::scheduleReconnect(MainWindow::instance(), newConnection, hostname, port);
@@ -193,8 +195,8 @@ void RemoveHostFromPoolCommand::Run()
                 newConnection->DeleteLaterWhenIdle();
             }
         };
-        connect(action, &AsyncOperation::failed, this, dropNewConnection);
-        connect(action, &AsyncOperation::cancelled, this, dropNewConnection);
+        connect(action, &AsyncOperation::failed, QCoreApplication::instance(), dropNewConnection);
+        connect(action, &AsyncOperation::cancelled, QCoreApplication::instance(), dropNewConnection);
 
         actions.append(action);
     }
@@ -249,7 +251,7 @@ QList<QSharedPointer<Host>> RemoveHostFromPoolCommand::selectedHosts() const
     return hosts;
 }
 
-void RemoveHostFromPoolCommand::scheduleReconnect(MainWindow* mainWindow, XenConnection* connection, const QString& hostname, int port)
+void RemoveHostFromPoolCommand::scheduleReconnect(MainWindow* mainWindow, const QPointer<XenConnection>& connection, const QString& hostname, int port)
 {
     if (!mainWindow || !connection)
         return;
@@ -266,7 +268,8 @@ void RemoveHostFromPoolCommand::scheduleReconnect(MainWindow* mainWindow, XenCon
             {
                 socket.disconnectFromHost();
                 QMetaObject::invokeMethod(mainWindow, [mainWindow, connection]() {
-                    XenConnectionUI::BeginConnect(connection, false, mainWindow, false);
+                    if (connection)
+                        XenConnectionUI::BeginConnect(connection, false, mainWindow, false);
                 }, Qt::QueuedConnection);
                 return;
             }
@@ -275,7 +278,9 @@ void RemoveHostFromPoolCommand::scheduleReconnect(MainWindow* mainWindow, XenCon
             QThread::sleep(kRetryIntervalSeconds);
         }
 
-        QMetaObject::invokeMethod(mainWindow, [mainWindow, hostname]() {
+        QMetaObject::invokeMethod(mainWindow, [mainWindow, connection, hostname]() {
+            if (!connection)
+                return;
             QMessageBox::critical(mainWindow, "Reconnect Failed", QString("Failed to reconnect to '%1' after removing it from the pool.").arg(hostname));
         }, Qt::QueuedConnection);
     });

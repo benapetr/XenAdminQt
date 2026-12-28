@@ -29,6 +29,7 @@
 #define REMOVEHOSTFROMPOOLCOMMAND_H
 
 #include "../command.h"
+#include <QPointer>
 
 class Host;
 class XenConnection;
@@ -50,7 +51,7 @@ class RemoveHostFromPoolCommand : public Command
 
     private:
         QList<QSharedPointer<Host>> selectedHosts() const;
-        static void scheduleReconnect(MainWindow* mainWindow, XenConnection* connection, const QString& hostname, int port);
+        static void scheduleReconnect(MainWindow* mainWindow, const QPointer<XenConnection>& connection, const QString& hostname, int port);
 };
 
 #endif // REMOVEHOSTFROMPOOLCOMMAND_H

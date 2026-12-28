@@ -415,6 +415,8 @@ are omitted.
   for the disks
 - The migrate wizard no longer sends the networks chosen for an earlier destination after
   going back
+- Servers removed from a pool with the Pool menu or a context menu are connected again
+  after their reboot
 
 ## [v0.2.0-beta] - 2026-11-26
 
