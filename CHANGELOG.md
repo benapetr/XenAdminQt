@@ -429,6 +429,7 @@ are omitted.
 - A failed or cancelled storage scan no longer leaves the storage greyed out in storage
   lists and the import wizard
 - Storage lists keep the selected storage when the pool changes or new storage appears
+- The pool is selected in the tree after adding a server to it
 
 ## [v0.2.0-beta] - 2026-11-26
 

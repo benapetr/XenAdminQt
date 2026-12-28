@@ -164,7 +164,7 @@ void AddHostToPoolCommand::Run()
         return;
     
     // Select pool in tree
-    MainWindow::instance()->SelectObjectInTree("pool", this->m_pool->OpaqueRef());
+    MainWindow::instance()->SelectObjectInTree(this->m_pool->OpaqueRef(), "pool");
 
     QList<AsyncOperation*> actions;
     actions.reserve(this->hosts_.size());
