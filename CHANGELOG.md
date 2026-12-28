@@ -256,6 +256,8 @@ are omitted.
 - Configure IP Addresses of a pool leaves the addresses of the servers alone unless
   "Modify IP settings of all servers" is checked, so the DNS servers can be changed
   without giving the servers new addresses
+- Configure IP Addresses of a pool no longer accepts an address range that runs past .255,
+  which the servers refused after others may have been changed already
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

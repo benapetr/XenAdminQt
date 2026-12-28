@@ -111,6 +111,7 @@ class NetworkingPropertiesPage : public QWidget
         bool isOptionalIPAddress(const QString& value) const;
         bool isValidIPAddress(const QString& value) const;
         bool isValidNetmask(const QString& value) const;
+        bool isRangeTooLong() const;
         void disableControls(const QString& message);
 
         Ui::NetworkingPropertiesPage* ui;

@@ -445,8 +445,14 @@ void NetworkingPropertiesPage::refreshButtons()
     const bool dnsOk = isSecondary || (isOptionalIPAddress(PreferredDNS()) &&
         isOptionalIPAddress(AlternateDNS1()) && isOptionalIPAddress(AlternateDNS2()));
     const bool networkOk = !selectedRef.isEmpty();
+    const bool rangeTooLong = modifiesIp && ui->staticRadioButton->isChecked() && this->isRangeTooLong();
+    if (rangeTooLong)
+    {
+        this->ui->infoPanel->setVisible(true);
+        this->ui->infoLabel->setText(tr("The range must start lower: the pool has %1 servers, and no address can end with a number above 255.").arg(this->m_hostCount));
+    }
 
-    bool valid = m_inUseWarning.isEmpty() && networkOk && ipOk && dnsOk;
+    bool valid = m_inUseWarning.isEmpty() && networkOk && ipOk && dnsOk && !rangeTooLong;
     if (valid != m_valid)
     {
         m_valid = valid;
@@ -522,6 +528,13 @@ bool NetworkingPropertiesPage::isValidNetmask(const QString& value) const
 
     const quint32 inverted = ~maskValue;
     return (inverted & (inverted + 1)) == 0;
+}
+
+bool NetworkingPropertiesPage::isRangeTooLong() const
+{
+    // Every server of a pool gets the next address, only the last number is counted up
+    const QString start = this->IPAddress();
+    return this->m_pool && this->isValidIPAddress(start) && start.section('.', -1).toInt() + this->m_hostCount - 1 > 255;
 }
 
 void NetworkingPropertiesPage::disableControls(const QString& message)
