@@ -98,7 +98,6 @@ NetworkTabPage::NetworkTabPage(QWidget* parent) : BaseTabPage(parent), ui(new Ui
     connect(this->ui->networksTable, &QTableWidget::customContextMenuRequested, this, &NetworkTabPage::showNetworksContextMenu);
     connect(this->ui->ipConfigTable, &QTableWidget::customContextMenuRequested, this, &NetworkTabPage::showIPConfigContextMenu);
     connect(this->ui->networksTable, &QTableWidget::itemSelectionChanged, this, &NetworkTabPage::onNetworksTableSelectionChanged);
-    connect(this->ui->ipConfigTable, &QTableWidget::itemSelectionChanged, this, &NetworkTabPage::onIPConfigTableSelectionChanged);
     connect(this->ui->networksTable, &QTableWidget::itemDoubleClicked, this, &NetworkTabPage::onNetworksTableDoubleClicked);
     connect(this->ui->ipConfigTable, &QTableWidget::itemDoubleClicked, this, &NetworkTabPage::onIpConfigTableDoubleClicked);
 }
@@ -147,6 +146,7 @@ void NetworkTabPage::refreshContent()
         this->setupNetworkColumns();
         this->populateNetworksForHost();
         this->populateIPConfigForHost();
+        this->updateConfigureButton();
     } else if (object_type == XenObjectType::Pool)
     {
         // Show both sections for pools
@@ -157,6 +157,7 @@ void NetworkTabPage::refreshContent()
         this->setupNetworkColumns();
         this->populateNetworksForPool();
         this->populateIPConfigForPool();
+        this->updateConfigureButton();
     }
 }
 
@@ -769,27 +770,19 @@ void NetworkTabPage::onConfigureClicked()
     if (!this->m_object)
         return;
 
-    // Get selected PIF from IP Config table
-    QString selectedPifRef = this->getSelectedPifRef();
-
-    if (selectedPifRef.isEmpty())
-    {
-        QMessageBox::information(this, tr("Configure IP Addresses"), tr("Please select a management interface to configure."));
-        return;
-    }
-
-    QSharedPointer<PIF> pif = this->m_object->GetCache()->ResolveObject<PIF>(selectedPifRef);
-    if (!pif || !pif->IsValid())
-        return;
+    // Without a selected interface the dialog opens on the management interface
+    QSharedPointer<PIF> pif = this->m_object->GetCache()->ResolveObject<PIF>(this->getSelectedPifRef());
 
     QSharedPointer<Pool> pool = qSharedPointerDynamicCast<Pool>(this->m_object);
     QSharedPointer<Host> host = qSharedPointerDynamicCast<Host>(this->m_object);
     if (!host && pool)
         host = pool->GetMasterHost();
-    if (!host)
-        host = pif->GetHost();
+    if (!host || !host->IsValid())
+        return;
+    // A pool of one server is configured like that server, without a range of addresses
+    if (pool && pool->GetHosts().size() <= 1)
+        pool.clear();
 
-    // Open NetworkingProperties dialog with selected PIF
     NetworkingPropertiesDialog dialog(host, pool, pif, this);
     if (dialog.exec() == QDialog::Accepted)
     {
@@ -811,7 +804,7 @@ void NetworkTabPage::onNetworksTableDoubleClicked(QTableWidgetItem* item)
 
 void NetworkTabPage::onIpConfigTableDoubleClicked(QTableWidgetItem* item)
 {
-    if (!item)
+    if (!item || !this->ui->configureButton->isEnabled())
         return;
     this->onConfigureClicked();
 }
@@ -1018,13 +1011,7 @@ void NetworkTabPage::showIPConfigContextMenu(const QPoint& pos)
 
     // Add "Configure" action
     QAction* configureAction = contextMenu.addAction(tr("Configure..."));
-
-    QString selectedPifRef = this->getSelectedPifRef();
-    if (selectedPifRef.isEmpty())
-    {
-        configureAction->setEnabled(false);
-    }
-
+    configureAction->setEnabled(this->ui->configureButton->isEnabled());
     connect(configureAction, &QAction::triggered, this, &NetworkTabPage::onConfigureClicked);
 
     contextMenu.exec(globalPos);
@@ -1119,20 +1106,6 @@ void NetworkTabPage::onNetworksTableSelectionChanged()
 {
     // Match C# UpdateEnablement() - update button states based on selection
     this->updateButtonStates();
-}
-
-void NetworkTabPage::onIPConfigTableSelectionChanged()
-{
-    // Update Configure button state based on selection
-    QString selectedPifRef = this->getSelectedPifRef();
-    bool hasSelection = !selectedPifRef.isEmpty();
-
-    this->ui->configureButton->setEnabled(hasSelection);
-
-    if (hasSelection)
-    {
-        qDebug() << "NetworkTabPage: Selected PIF:" << selectedPifRef;
-    }
 }
 
 void NetworkTabPage::onAddNetwork()
@@ -1518,6 +1491,9 @@ void NetworkTabPage::onCacheObjectChanged(XenConnection* connection, XenObjectTy
         type == XenObjectType::Bond || type == XenObjectType::NetworkSriov || type == XenObjectType::PIFMetrics)
     {
         this->refreshContent();
+    } else if (type == XenObjectType::Pool)
+    {
+        this->updateConfigureButton(); // HA may have been turned on or off
     }
 }
 
@@ -1638,6 +1614,15 @@ void NetworkTabPage::updateButtonStates()
         this->canEnterPropertiesWindow = this->canEditNetwork(network);
         this->ui->propertiesButton->setEnabled(this->canEnterPropertiesWindow);
     }
+}
+
+void NetworkTabPage::updateConfigureButton()
+{
+    // Matches C# NetworkPage.XenObject: it doesn't depend on the selection, but HA has to be off
+    const QSharedPointer<Pool> pool = this->m_object ? this->m_object->GetCache()->GetPoolOfOne() : QSharedPointer<Pool>();
+    const bool haEnabled = pool && pool->HAEnabled();
+    this->ui->configureButton->setEnabled(!haEnabled && this->ui->ipConfigTable->rowCount() > 0);
+    this->ui->configureButton->setToolTip(haEnabled ? tr("Disable HA if you want to configure IP addresses.") : QString());
 }
 
 QSharedPointer<Network> NetworkTabPage::getSelectedNetwork() const

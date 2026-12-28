@@ -238,6 +238,8 @@ are omitted.
   package, or else the first
 - Secondary network interfaces of a server can be renamed, and changing their IP settings
   no longer fails because they already have a name
+- The Configure button of the Networking tab works without selecting an interface first,
+  and is disabled while HA is on, when IP addresses can't be changed
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

@@ -114,6 +114,7 @@ class NetworkTabPage : public BaseTabPage
 
         // Button enablement (matches C# UpdateEnablement)
         void updateButtonStates();
+        void updateConfigureButton();
         QSharedPointer<Network> getSelectedNetwork() const;
         bool canEditNetwork(const QSharedPointer<Network>& network) const;
         bool canRemoveNetwork(const QSharedPointer<Network>& network) const;
@@ -141,7 +142,6 @@ class NetworkTabPage : public BaseTabPage
         void onNetworksTableDoubleClicked(QTableWidgetItem* item);
         void onIpConfigTableDoubleClicked(QTableWidgetItem* item);
         void onNetworksTableSelectionChanged();
-        void onIPConfigTableSelectionChanged();
         void onNetworksDataUpdated(const QVariantList& networks);
 };
 
