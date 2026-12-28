@@ -389,6 +389,8 @@ are omitted.
   its possible positions. The lookup no longer opens a separate window.
 - Saving the properties of a disk before its possible positions are known no longer
   unplugs the disk from a running VM. This also happened when only the name was changed.
+- The tabs of the selected object no longer disappear when another server disconnects or
+  can't be reached.
 
 ## [v0.2.0-beta] - 2026-11-26
 

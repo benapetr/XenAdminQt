@@ -716,7 +716,13 @@ void MainWindow::onConnectionStateChanged(XenConnection *conn, bool connected)
     {
         qDebug() << "XenAdmin Qt: Disconnected from Xen server";
         this->ui->statusbar->showMessage("Disconnected", 2000);
-        this->clearTabs();
+        // The selected object may belong to another server
+        if (this->m_currentObject && this->m_currentObject->GetConnection() == conn)
+        {
+            this->m_lastSelectedRef.clear(); // Its tabs must be shown again when it is back
+            if (!this->m_searchMode)
+                this->clearTabs();
+        }
         if (this->m_navigationPane)
         {
             this->m_navigationPane->RequestRefreshTreeView();
