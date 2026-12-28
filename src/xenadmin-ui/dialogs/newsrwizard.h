@@ -234,7 +234,7 @@ class NewSRWizard : public QWizard
         void setSrTypeSelection(SRType srType, bool lockTypes);
         QList<FibreChannelDevice> getSelectedFibreDevices() const;
         bool runProbeExtWithProgress(const QString& title, const QString& masterRef, const QVariantMap& deviceConfig, const QString& srType, QVariantList& probeResult, QString& errorMessage);
-        bool runSrProbeWithProgress(const QString& title, const QString& masterRef, const QVariantMap& deviceConfig, const QString& srType, QVariantList& probeResult, QString& errorMessage);
+        bool runSrProbeWithProgress(const QString& title, const QString& masterRef, const QVariantMap& deviceConfig, const QString& srType, QVariantList& probeResult);
         QList<PlannedAction> buildPlannedActions(const QSharedPointer<Host>& host, QString& error) const;
         void fillLocalHosts();
         QSharedPointer<Host> selectedLocalHost() const;
@@ -251,7 +251,8 @@ class NewSRWizard : public QWizard
         ExistingSrDecision askExistingSrDecision(const QString& title, const QString& details, bool foundExisting, bool allowFormat, bool showRepeatCheckbox, bool& repeatForRemaining) const;
         bool evaluateIscsiProbeDecision();
         bool evaluateFibreProbeDecision();
-        QList<QVariantMap> probeForExistingSrs(const QVariantMap& deviceConfig, QString& usedSrType, QString& error) const;
+        //! False if it failed, which the user has been told
+        bool probeForExistingSrs(const QVariantMap& deviceConfig, QString& usedSrType, QList<QVariantMap>& matches);
         //! The device config for a probe for that type of SR. gfs2 needs to know what the device is connected with
         QVariantMap getProbeConfig(const QVariantMap& deviceConfig, const QString& srType) const;
         static QVariantMap normalizeProbeConfig(const QVariantMap& config);

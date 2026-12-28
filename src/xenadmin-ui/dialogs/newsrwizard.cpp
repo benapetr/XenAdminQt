@@ -1168,16 +1168,14 @@ bool NewSRWizard::runSrProbeWithProgress(const QString& title,
                                          const QString& masterRef,
                                          const QVariantMap& deviceConfig,
                                          const QString& srType,
-                                         QVariantList& probeResult,
-                                         QString& errorMessage)
+                                         QVariantList& probeResult)
 {
     probeResult.clear();
-    errorMessage.clear();
 
     QSharedPointer<Host> coordinatorHost = this->m_connection->GetCache()->ResolveObject<Host>(masterRef);
     if (!coordinatorHost || !coordinatorHost->IsValid())
     {
-        errorMessage = tr("Failed to resolve pool coordinator host.");
+        QMessageBox::critical(this, tr("Probe Failed"), tr("Failed to resolve pool coordinator host."));
         return false;
     }
 
@@ -1193,10 +1191,7 @@ bool NewSRWizard::runSrProbeWithProgress(const QString& title,
     progressDialog.exec();
 
     if (!action->IsCompleted())
-    {
-        errorMessage = probeFailureText(action);
-        return false;
-    }
+        return false; // The progress dialog has shown the error
 
     probeResult = action->discoveredSRs();
     return true;
@@ -1735,39 +1730,33 @@ void NewSRWizard::clearPlannedProbeSelections()
     this->m_hasEvaluatedProbeDecisions = false;
 }
 
-QList<QVariantMap> NewSRWizard::probeForExistingSrs(const QVariantMap& deviceConfig, QString& usedSrType, QString& error) const
+bool NewSRWizard::probeForExistingSrs(const QVariantMap& deviceConfig, QString& usedSrType, QList<QVariantMap>& matches)
 {
-    QList<QVariantMap> matches;
-    error.clear();
+    matches.clear();
 
     if (!this->m_connection || !this->m_connection->GetCache())
     {
-        error = tr("Not connected to XenServer.");
-        return matches;
+        QMessageBox::critical(this, tr("Probe Failed"), tr("Not connected to XenServer."));
+        return false;
     }
 
     const QList<QVariantMap> pools = this->m_connection->GetCache()->GetAllData("pool");
     if (pools.isEmpty())
     {
-        error = tr("No pool found.");
-        return matches;
+        QMessageBox::critical(this, tr("Probe Failed"), tr("No pool found."));
+        return false;
     }
 
     const QString masterRef = pools.first().value("master").toString();
     usedSrType = this->getSelectedBlockSrType();
 
     QVariantList probeResult;
-    QString probeError;
-    if (!const_cast<NewSRWizard*>(this)->runSrProbeWithProgress(tr("Probing Storage"),
-                                                                 masterRef,
-                                                                 this->getProbeConfig(deviceConfig, usedSrType),
-                                                                 usedSrType,
-                                                                 probeResult,
-                                                                 probeError))
-    {
-        error = probeError;
-        return matches;
-    }
+    if (!this->runSrProbeWithProgress(tr("Probing Storage"),
+                                      masterRef,
+                                      this->getProbeConfig(deviceConfig, usedSrType),
+                                      usedSrType,
+                                      probeResult))
+        return false;
 
     for (const QVariant& probeEntry : probeResult)
     {
@@ -1777,28 +1766,22 @@ QList<QVariantMap> NewSRWizard::probeForExistingSrs(const QVariantMap& deviceCon
     }
 
     if (!matches.isEmpty())
-        return matches;
+        return true;
 
     const QString altType = this->getAlternativeBlockSrType(usedSrType);
     if (altType.isEmpty() || this->m_selectedSRType == SRType::FCoE)
-        return matches;
+        return true;
     // C# goes by the licence. Without the driver the probe can only fail, and no LUN could be used
     if (altType == "gfs2" && !this->isGfs2Available())
-        return matches;
+        return true;
 
     QVariantList altProbeResult;
-    QString altProbeError;
-    if (!const_cast<NewSRWizard*>(this)->runSrProbeWithProgress(tr("Probing Storage"),
-                                                                 masterRef,
-                                                                 this->getProbeConfig(deviceConfig, altType),
-                                                                 altType,
-                                                                 altProbeResult,
-                                                                 altProbeError))
-    {
-        // Nobody knows what is on the LUN, so it must not count as empty
-        error = altProbeError;
-        return matches;
-    }
+    if (!this->runSrProbeWithProgress(tr("Probing Storage"),
+                                      masterRef,
+                                      this->getProbeConfig(deviceConfig, altType),
+                                      altType,
+                                      altProbeResult))
+        return false; // Nobody knows what is on the LUN, so it must not count as empty
 
     for (const QVariant& probeEntry : altProbeResult)
     {
@@ -1810,7 +1793,7 @@ QList<QVariantMap> NewSRWizard::probeForExistingSrs(const QVariantMap& deviceCon
     if (!matches.isEmpty())
         usedSrType = altType;
 
-    return matches;
+    return true;
 }
 
 bool NewSRWizard::isSrUuidInAnyConnectedPool(const QString& srUuid, XenConnection** outConnection, QString* outName) const
@@ -1900,13 +1883,9 @@ bool NewSRWizard::evaluateIscsiProbeDecision()
     this->collectConfiguration();
     const QVariantMap deviceConfig = this->getDeviceConfig();
     QString usedSrType;
-    QString probeError;
-    const QList<QVariantMap> matches = this->probeForExistingSrs(deviceConfig, usedSrType, probeError);
-    if (!probeError.isEmpty())
-    {
-        QMessageBox::critical(this, tr("Probe Failed"), tr("Failed to probe iSCSI LUN:\n\n%1").arg(probeError));
+    QList<QVariantMap> matches;
+    if (!this->probeForExistingSrs(deviceConfig, usedSrType, matches))
         return false;
-    }
 
     // An SR that is reattached keeps its type (C# ExamineIscsiProbeResults), a new one gets the type that was asked for
     const auto selectFoundType = [this, &usedSrType]()
@@ -2026,15 +2005,9 @@ bool NewSRWizard::evaluateFibreProbeDecision()
             probeConfig["path"] = device.path;
 
         QString usedType;
-        QString probeError;
-        const QList<QVariantMap> matches = this->probeForExistingSrs(probeConfig, usedType, probeError);
-        if (!probeError.isEmpty())
-        {
-            QMessageBox::critical(this,
-                                  tr("Probe Failed"),
-                                  tr("Failed to probe Fibre Channel device %1:\n\n%2").arg(device.scsiId, probeError));
+        QList<QVariantMap> matches;
+        if (!this->probeForExistingSrs(probeConfig, usedType, matches))
             return false;
-        }
 
         if (!matches.isEmpty())
         {

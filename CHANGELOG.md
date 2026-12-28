@@ -320,6 +320,8 @@ are omitted.
   operation has ended
 - The summary of the New Storage wizard didn't show the provisioning that was chosen for
   iSCSI and HBA storage
+- When looking for existing storage on an iSCSI or Fibre Channel LUN failed, the New
+  Storage wizard showed the error twice
 
 ## [v0.2.0-beta] - 2026-11-26
 
