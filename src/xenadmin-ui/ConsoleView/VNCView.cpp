@@ -245,6 +245,7 @@ void VNCView::DockUnDock()
             layout->addWidget(this->m_vncTabView);
             setLayout(layout);
         }
+        this->m_vncTabView->show(); // The layout only does it later, and a hidden console can't take the keyboard
 
         // Cleanup undocked window
         this->m_undockedForm->deleteLater();

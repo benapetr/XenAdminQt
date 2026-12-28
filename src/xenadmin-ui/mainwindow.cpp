@@ -380,7 +380,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
     connect(this->m_selectionManager, &SelectionManager::SelectionChanged, this, &MainWindow::updateToolbarsAndMenus);
 
     // Connect tab change signal to notify tab pages
-    connect(this->ui->mainTabWidget, &QTabWidget::currentChanged, this, &MainWindow::onTabChanged);
+    connect(this->ui->mainTabWidget, &QTabWidget::currentChanged, this, [this](int index) { this->onTabChanged(index, true); });
 
     // C# Default_SettingChanging: consoles are rebuilt when the RDP switching setting changes
     connect(&SettingsManager::instance(), &SettingsManager::settingsChanged, this, [this](const QString& key)
@@ -1597,15 +1597,16 @@ void MainWindow::updateTabPages(QSharedPointer<XenObject> xen_obj)
                     this->m_cvmConsolePanel->PauseAllDockedViews();
                 }
 
-                // Set current source based on object type
+                // Set current source based on object type. The user is still in the tree, so the console doesn't
+                // take the keyboard (C# only if TheTabControl is the sender): the next keys would go to the VM.
                 if (xen_obj && xen_obj->GetObjectType() == XenObjectType::VM)
                 {
                     consoleTab->GetConsolePanel()->SetCurrentSource(xen_obj);
-                    consoleTab->GetConsolePanel()->UnpauseActiveView(true);
+                    consoleTab->GetConsolePanel()->UnpauseActiveView(false);
                 } else if (xen_obj && xen_obj->GetObjectType() == XenObjectType::Host)
                 {
                     consoleTab->GetConsolePanel()->SetCurrentSourceHost(xen_obj);
-                    consoleTab->GetConsolePanel()->UnpauseActiveView(true);
+                    consoleTab->GetConsolePanel()->UnpauseActiveView(false);
                 }
 
                 // Update RDP resolution
@@ -1627,7 +1628,7 @@ void MainWindow::updateTabPages(QSharedPointer<XenObject> xen_obj)
                     if (xen_obj && xen_obj->GetObjectType() == XenObjectType::SR)
                     {
                         cvmConsoleTab->consolePanel()->SetCurrentSource(xen_obj);
-                        cvmConsoleTab->consolePanel()->UnpauseActiveView(true);
+                        cvmConsoleTab->consolePanel()->UnpauseActiveView(false);
                     }
                 }
                 else
@@ -1688,7 +1689,7 @@ void MainWindow::updatePlaceholderVisibility()
  * @brief Handle tab changes - pause/unpause console panels
  * Reference: MainWindow.cs TheTabControl_SelectedIndexChanged (lines 1642-1690)
  */
-void MainWindow::onTabChanged(int index)
+void MainWindow::onTabChanged(int index, bool focusConsole)
 {
     SettingsManager& settings = SettingsManager::instance();
     const bool rememberLastSelectedTab = settings.GetRememberLastSelectedTab();
@@ -1742,11 +1743,11 @@ void MainWindow::onTabChanged(int index)
             if (currentType == XenObjectType::VM)
             {
                 consoleTab->GetConsolePanel()->SetCurrentSource(this->m_currentObject);
-                consoleTab->GetConsolePanel()->UnpauseActiveView(true); // Focus console
+                consoleTab->GetConsolePanel()->UnpauseActiveView(focusConsole);
             } else if (currentType == XenObjectType::Host)
             {
                 consoleTab->GetConsolePanel()->SetCurrentSourceHost(this->m_currentObject);
-                consoleTab->GetConsolePanel()->UnpauseActiveView(true); // Focus console
+                consoleTab->GetConsolePanel()->UnpauseActiveView(focusConsole);
             }
 
             // Update RDP resolution
@@ -1774,7 +1775,7 @@ void MainWindow::onTabChanged(int index)
                 {
                     // CvmConsolePanel.setCurrentSource() will look up driver domain VM
                     cvmConsoleTab->consolePanel()->SetCurrentSource(this->m_currentObject);
-                    cvmConsoleTab->consolePanel()->UnpauseActiveView(true); // Focus console
+                    cvmConsoleTab->consolePanel()->UnpauseActiveView(focusConsole);
                 }
             } else
             {
@@ -2141,7 +2142,7 @@ void MainWindow::onNavigationModeChanged(int mode)
         // C# Reference: line 2585
         if (!tabControlWasVisible)
         {
-            this->onTabChanged(this->ui->mainTabWidget->currentIndex());
+            this->onTabChanged(this->ui->mainTabWidget->currentIndex(), false);
         }
     }
 

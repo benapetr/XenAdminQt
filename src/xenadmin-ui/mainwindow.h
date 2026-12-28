@@ -145,7 +145,8 @@ class MainWindow : public QMainWindow
         void onConnectionTaskDeleted(const QString& taskRef);
         void onTreeItemSelected();
         void showTreeContextMenu(const QPoint& position);
-        void onTabChanged(int index);
+        //! focusConsole: the user switched to the tab, so a console on it takes the keyboard
+        void onTabChanged(int index, bool focusConsole);
 
         // Search functionality
         void onSearchTextChanged(const QString& text);

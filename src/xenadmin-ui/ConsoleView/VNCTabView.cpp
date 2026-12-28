@@ -309,7 +309,7 @@ VNCTabView::~VNCTabView()
 
 void VNCTabView::FocusVnc()
 {
-    if (this->m_vncScreen && this->m_vncScreen->isVisible() && this->m_vncScreen->window()->isActiveWindow())
+    if (this->m_vncScreen && this->m_vncScreen->isVisible())
         this->m_vncScreen->setFocus();
 }
 
@@ -688,6 +688,7 @@ void VNCTabView::onSendCADClicked()
 
     if (this->m_vncScreen)
         this->m_vncScreen->SendCAD();
+    this->FocusVnc();
 }
 
 void VNCTabView::onSendSpecialAltFn(int functionNumber)
@@ -748,9 +749,7 @@ void VNCTabView::onScaleCheckBoxChanged(bool checked)
         this->m_oldScaleValue = checked;
     this->updateConsoleGeometry();
 
-    // C#: FocusVNC();
-    if (this->m_vncScreen)
-        this->m_vncScreen->setFocus();
+    this->FocusVnc();
 
     // Save scale preference in settings
     // C#: Properties.Settings.Default.PreserveScaleWhenSwitchBackToVNC = checked;
@@ -856,6 +855,7 @@ void VNCTabView::onToggleConsoleButtonClicked()
 
         // C#: UpdateButtons();
         this->updateButtons();
+        this->FocusVnc();
     } catch (const std::exception& ex)
     {
         qWarning() << "VNCTabView: Exception in toggle console button:" << ex.what();
@@ -1819,10 +1819,8 @@ void VNCTabView::updateButtons()
     this->ui->sendCADButton->setEnabled(!rdp || this->m_vncScreen->GetUseVNC());
     this->ui->specialKeysButton->setEnabled(!rdp || this->m_vncScreen->GetUseVNC());
 
-    // C#: FocusVNC();
-    // Focus the VNC screen widget
-    if (this->m_vncScreen)
-        this->m_vncScreen->setFocus();
+    // C# calls FocusVNC() here. This also runs when the guest's data changes, which must not take the keyboard
+    // away from what the user is doing; onToggleConsoleButtonClicked() does it instead.
 
     // C#: ignoreScaleChange = true;
     // C#: scaleCheckBox.Checked = (!rdp || vncScreen.UseVNC) ? (scaleCheckBox.Checked = oldScaleValue) : false;
@@ -1864,6 +1862,7 @@ void VNCTabView::sendSpecialFunctionKey(bool ctrl, bool alt, int functionNumber)
         return;
 
     this->m_vncScreen->SendFunctionKeyWithModifiers(ctrl, alt, functionNumber);
+    this->FocusVnc();
 }
 
 QString VNCTabView::guessNativeConsoleLabel() const
@@ -2219,14 +2218,14 @@ void VNCTabView::toggleConsoleFocus()
         //         vncScreen.Refresh();
         //     }
 
-        // Check if VNC screen is focused and no active control (i.e., console has focus)
-        if (this->m_vncScreen->hasFocus())
+        // The screen passes its focus on to the console, so this asks whether the console has it
+        if (!this->m_vncScreen->hasFocus())
         {
-            // Console is focused - capture keyboard and mouse
+            // Console is not focused - capture keyboard and mouse
             this->m_vncScreen->CaptureKeyboardAndMouse();
         } else
         {
-            // Console is not focused - release keyboard and mouse
+            // Console is focused - release keyboard and mouse
             this->m_vncScreen->UncaptureKeyboardAndMouse();
             this->m_vncScreen->update(); // C# Refresh() → Qt update()
         }

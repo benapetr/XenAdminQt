@@ -183,9 +183,9 @@ class VNCTabView : public QWidget
         QImage Snapshot() const;
 
         /**
-         * @brief Give the console keyboard focus, if its window is the active one
-         * Reference: VNCTabView.cs focus_vnc() / FocusVNC() - only focus when the console
-         * is where the user is, so it doesn't steal the keyboard (CA-41120)
+         * @brief Give the console keyboard focus. In a window that isn't active yet it gets it on activation
+         * Reference: VNCTabView.cs focus_vnc() / FocusVNC(). Only for something the user did with this
+         * console, so it doesn't steal the keyboard (CA-41120)
          */
         void FocusVnc();
 

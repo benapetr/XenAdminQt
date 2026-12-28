@@ -266,6 +266,7 @@ void XSVNCScreen::resetSubControl()
 {
     // C# InitSubControl: drop the current client, make a new one for the new mode and
     // connect it. Workers still holding the old client see it was replaced and stop.
+    const bool hadFocus = this->hasFocus();
     if (this->_vncClient)
     {
         VNCGraphicsClient* old = this->_vncClient;
@@ -285,6 +286,8 @@ void XSVNCScreen::resetSubControl()
     this->m_lastAuthFailed = false;
 
     this->initSubControl();
+    if (hadFocus)
+        this->setFocus();
     if (this->_vncClient)
     {
         this->_vncClient->SetUseSource(this->_useSource);
@@ -511,6 +514,7 @@ void XSVNCScreen::initSubControl()
     if (!this->_vncClient)
     {
         this->_vncClient = new VNCGraphicsClient(this);
+        this->setFocusProxy(this->_vncClient); // The keys are for the console, not for this container
 
         // Add to layout so it fills the available space
         if (layout())
@@ -1427,6 +1431,7 @@ void XSVNCScreen::connectToRemoteConsole()
         if (!this->_vncClient)
         {
             this->_vncClient = new VNCGraphicsClient(this);
+            this->setFocusProxy(this->_vncClient);
 
             // Add to layout so it fills the available space
             if (layout())

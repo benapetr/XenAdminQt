@@ -377,6 +377,9 @@ are omitted.
   another VM.
 - Fixed a crash after disconnecting or forgetting a server while one of its consoles was
   undocked. The undocked window is now closed together with the connection.
+- A VM console takes the keyboard when you open its tab, dock or undock it, change the
+  scaling or send Ctrl+Alt+Del, without another click into it. While you move through the
+  tree the keyboard stays there.
 
 ## [v0.2.0-beta] - 2026-11-26
 
