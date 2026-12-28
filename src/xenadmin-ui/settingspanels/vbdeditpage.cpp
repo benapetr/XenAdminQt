@@ -164,7 +164,7 @@ AsyncOperation* VBDEditPage::SaveSettings()
     }
 
     int priority = this->m_vbd->GetIoNice();
-    if (this->ui->priorityGroup->isVisible())
+    if (this->ui->priorityGroup->isVisibleTo(this))
         priority = this->ui->prioritySlider->value();
 
     return new VbdEditAction(this->m_vbd->OpaqueRef(), vbdMode, priority, changeDevicePosition, otherVbdRef, devicePosition, true, this);
@@ -197,7 +197,7 @@ bool VBDEditPage::HasChanged() const
 
     const bool modeChanged = (this->ui->modeComboBox->currentIndex() == 1) != this->m_vbd->IsReadOnly();
     const bool deviceChanged = this->selectedDevicePosition() != this->m_vbd->GetUserdevice();
-    const bool priorityChanged = this->ui->priorityGroup->isVisible() && this->ui->prioritySlider->value() != this->m_vbd->GetIoNice();
+    const bool priorityChanged = this->ui->priorityGroup->isVisibleTo(this) && this->ui->prioritySlider->value() != this->m_vbd->GetIoNice();
 
     return modeChanged || deviceChanged || priorityChanged;
 }

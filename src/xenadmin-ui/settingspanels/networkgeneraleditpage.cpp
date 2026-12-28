@@ -770,7 +770,7 @@ bool NetworkGeneralEditPage::mtuHasChanged() const
 
 bool NetworkGeneralEditPage::bondModeHasChanged() const
 {
-    if (!this->ui->bondModeGroupBox->isVisible() || !this->ui->bondModeGroupBox->isEnabled())
+    if (!this->ui->bondModeGroupBox->isVisibleTo(this) || !this->ui->bondModeGroupBox->isEnabled())
         return false;
 
     QString newMode = this->getSelectedBondMode();
@@ -779,7 +779,7 @@ bool NetworkGeneralEditPage::bondModeHasChanged() const
 
 bool NetworkGeneralEditPage::hashingAlgorithmHasChanged() const
 {
-    if (!this->ui->bondModeGroupBox->isVisible() || !this->ui->bondModeGroupBox->isEnabled())
+    if (!this->ui->bondModeGroupBox->isVisibleTo(this) || !this->ui->bondModeGroupBox->isEnabled())
         return false;
 
     QString newAlgorithm = this->getSelectedHashingAlgorithm();
@@ -883,7 +883,7 @@ QString NetworkGeneralEditPage::getSelectedBondMode() const
 
 QString NetworkGeneralEditPage::getSelectedHashingAlgorithm() const
 {
-    if (!this->ui->bondModeGroupBox->isVisible())
+    if (!this->ui->bondModeGroupBox->isVisibleTo(this))
         return QString();
 
     if (this->ui->radioLacpSrcMac->isChecked())

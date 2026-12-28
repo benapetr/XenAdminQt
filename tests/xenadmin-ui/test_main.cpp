@@ -13,6 +13,7 @@
 #include "settingspanels/customfieldsdisplaypage.h"
 #include "dialogs/newcustomfielddialog.h"
 #include "settingspanels/networkgeneraleditpage.h"
+#include "settingspanels/perfmonalerteditpage.h"
 #include "settingspanels/nrpeeditpage.h"
 #include "settingspanels/clusteringeditpage.h"
 #include "xenlib/xen/pool.h"
@@ -63,6 +64,7 @@
 #include <QWizard>
 #include "dialogs/resolvingsubjectsdialog.h"
 #include "tabpages/adtabpage.h"
+#include <QGroupBox>
 #include <QStackedWidget>
 #include "xenlib/xen/vmappliance.h"
 #include "ConsoleView/VNCGraphicsClient.h"
@@ -1266,6 +1268,42 @@ private slots:
         page.SetDefinitions({expires}, false);
         QVERIFY(textEditors().isEmpty());
         QCOMPARE(page.findChildren<QDateTimeEdit*>().size(), 1);
+    }
+
+    void alertsAreSavedFromAnyPageOfTheDialog()
+    {
+        XenConnection connection;
+        XenCache* cache = connection.GetCache();
+        // Neither whole percents nor whole minutes, so the page can't show it exactly
+        const QString xml = "<config><variable><name value=\"cpu_usage\"/><alarm_trigger_level value=\"0.8555\"/>"
+                            "<alarm_trigger_period value=\"90\"/><alarm_auto_inhibit_period value=\"3601\"/></variable></config>";
+        const QVariantMap plain{{"uuid", "plain"}, {"other_config", QVariantMap()}};
+        const QVariantMap alerted{{"uuid", "alerted"}, {"other_config", QVariantMap{{"perfmon", xml}}}};
+        cache->Update(XenObjectType::VM, "OpaqueRef:plain", plain);
+        cache->Update(XenObjectType::VM, "OpaqueRef:alerted", alerted);
+
+        // As in VerticallyTabbedDialog, where another page is the current one when the user presses OK
+        QStackedWidget pages;
+        pages.addWidget(new QWidget());
+        auto* page = new PerfmonAlertEditPage();
+        pages.addWidget(page);
+        pages.show();
+        page->SetConnection(&connection);
+        QVERIFY(!page->isVisible());
+
+        page->SetXenObject(cache->ResolveObject(XenObjectType::VM, "OpaqueRef:alerted"), alerted, alerted);
+        QVERIFY(!page->HasChanged());
+        QCOMPARE(page->GetSubText(), QString("CPU"));
+        page->SetXenObject(cache->ResolveObject(XenObjectType::VM, "OpaqueRef:plain"), plain, plain);
+        QVERIFY(!page->HasChanged());
+        QCOMPARE(page->GetSubText(), QString("None"));
+
+        page->findChild<QGroupBox*>("groupBoxNetwork")->setChecked(true);
+        page->findChild<QGroupBox*>("groupBoxMemory")->setChecked(true); // Only servers have this one
+        QVERIFY(page->HasChanged());
+        const std::unique_ptr<AsyncOperation> action(page->SaveSettings());
+        QVERIFY(action != nullptr);
+        QCOMPARE(page->GetSubText(), QString("Network"));
     }
 
     void emailNotificationsPageFollowsCheckbox()

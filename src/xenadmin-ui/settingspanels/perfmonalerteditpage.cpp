@@ -81,17 +81,17 @@ QString PerfmonAlertEditPage::GetSubText() const
 {
     QStringList subs;
 
-    if (this->ui->groupBoxCPU->isVisible() && this->ui->groupBoxCPU->isChecked())
+    if (this->ui->groupBoxCPU->isVisibleTo(this) && this->ui->groupBoxCPU->isChecked())
         subs << tr("CPU");
-    if (this->ui->groupBoxNetwork->isVisible() && this->ui->groupBoxNetwork->isChecked())
+    if (this->ui->groupBoxNetwork->isVisibleTo(this) && this->ui->groupBoxNetwork->isChecked())
         subs << tr("Network");
-    if (this->ui->groupBoxMemory->isVisible() && this->ui->groupBoxMemory->isChecked())
+    if (this->ui->groupBoxMemory->isVisibleTo(this) && this->ui->groupBoxMemory->isChecked())
         subs << tr("Memory");
-    if (this->ui->groupBoxDom0Memory->isVisible() && this->ui->groupBoxDom0Memory->isChecked())
+    if (this->ui->groupBoxDom0Memory->isVisibleTo(this) && this->ui->groupBoxDom0Memory->isChecked())
         subs << tr("Dom0 Memory");
-    if (this->ui->groupBoxDisk->isVisible() && this->ui->groupBoxDisk->isChecked())
+    if (this->ui->groupBoxDisk->isVisibleTo(this) && this->ui->groupBoxDisk->isChecked())
         subs << tr("Disk");
-    if (this->ui->groupBoxSr->isVisible() && this->ui->groupBoxSr->isChecked())
+    if (this->ui->groupBoxSr->isVisibleTo(this) && this->ui->groupBoxSr->isChecked())
         subs << tr("Storage Throughput");
 
     return subs.isEmpty() ? tr("None") : subs.join(", ");
@@ -117,19 +117,15 @@ void PerfmonAlertEditPage::SetXenObject(QSharedPointer<XenObject> object, const 
     const QString perfmonXml = otherConfig.value(PERFMON_KEY).toString();
     const QMap<QString, AlertConfig> defs = this->parsePerfmonDefinitions(perfmonXml);
 
-    this->m_origCPUAlert = this->getAlert(defs, PERFMON_CPU);
-    this->m_origNetworkAlert = this->getAlert(defs, PERFMON_NETWORK);
-    this->m_origDiskAlert = this->getAlert(defs, PERFMON_DISK);
-    this->m_origSrAlert = this->getAlert(defs, PERFMON_SR);
-    this->m_origMemoryAlert = this->getAlert(defs, PERFMON_MEMORY_FREE);
-    this->m_origDom0Alert = this->getAlert(defs, PERFMON_DOM0_MEMORY);
+    this->setCpuAlertToUi(this->getAlert(defs, PERFMON_CPU));
+    this->setNetworkAlertToUi(this->getAlert(defs, PERFMON_NETWORK));
+    this->setDiskAlertToUi(this->getAlert(defs, PERFMON_DISK));
+    this->setSrAlertToUi(this->getAlert(defs, PERFMON_SR));
+    this->setMemoryAlertToUi(this->getAlert(defs, PERFMON_MEMORY_FREE));
+    this->setDom0AlertToUi(this->getAlert(defs, PERFMON_DOM0_MEMORY));
 
-    this->setCpuAlertToUi(this->m_origCPUAlert);
-    this->setNetworkAlertToUi(this->m_origNetworkAlert);
-    this->setDiskAlertToUi(this->m_origDiskAlert);
-    this->setSrAlertToUi(this->m_origSrAlert);
-    this->setMemoryAlertToUi(this->m_origMemoryAlert);
-    this->setDom0AlertToUi(this->m_origDom0Alert);
+    // C# StoreOriginalSetting: changed is what differs from what the page showed, which can be rounded
+    this->storeOriginalAlerts();
 }
 
 AsyncOperation* PerfmonAlertEditPage::SaveSettings()
@@ -144,17 +140,17 @@ AsyncOperation* PerfmonAlertEditPage::SaveSettings()
     for (const QString& key : managed)
         defs.remove(key);
 
-    if (this->ui->groupBoxCPU->isVisible())
+    if (this->ui->groupBoxCPU->isVisibleTo(this))
         this->setAlert(defs, PERFMON_CPU, this->readCpuAlertFromUi());
-    if (this->ui->groupBoxNetwork->isVisible())
+    if (this->ui->groupBoxNetwork->isVisibleTo(this))
         this->setAlert(defs, PERFMON_NETWORK, this->readNetworkAlertFromUi());
-    if (this->ui->groupBoxDisk->isVisible())
+    if (this->ui->groupBoxDisk->isVisibleTo(this))
         this->setAlert(defs, PERFMON_DISK, this->readDiskAlertFromUi());
-    if (this->ui->groupBoxSr->isVisible())
+    if (this->ui->groupBoxSr->isVisibleTo(this))
         this->setAlert(defs, PERFMON_SR, this->readSrAlertFromUi());
-    if (this->ui->groupBoxMemory->isVisible())
+    if (this->ui->groupBoxMemory->isVisibleTo(this))
         this->setAlert(defs, PERFMON_MEMORY_FREE, this->readMemoryAlertFromUi());
-    if (this->ui->groupBoxDom0Memory->isVisible())
+    if (this->ui->groupBoxDom0Memory->isVisibleTo(this))
         this->setAlert(defs, PERFMON_DOM0_MEMORY, this->readDom0AlertFromUi());
 
     const QString perfmonXml = this->buildPerfmonXml(defs);
@@ -185,12 +181,7 @@ AsyncOperation* PerfmonAlertEditPage::SaveSettings()
             return;
 
         // Keep page state consistent on Apply until cache catches up.
-        self->m_origCPUAlert = self->readCpuAlertFromUi();
-        self->m_origNetworkAlert = self->readNetworkAlertFromUi();
-        self->m_origDiskAlert = self->readDiskAlertFromUi();
-        self->m_origSrAlert = self->readSrAlertFromUi();
-        self->m_origMemoryAlert = self->readMemoryAlertFromUi();
-        self->m_origDom0Alert = self->readDom0AlertFromUi();
+        self->storeOriginalAlerts();
         self->m_objectDataBefore = self->m_objectDataCopy;
     });
 
@@ -216,7 +207,7 @@ void PerfmonAlertEditPage::Cleanup()
 
 bool PerfmonAlertEditPage::HasChanged() const
 {
-    if (this->ui->groupBoxCPU->isVisible())
+    if (this->ui->groupBoxCPU->isVisibleTo(this))
     {
         const AlertConfig cur = this->readCpuAlertFromUi();
         if (cur.enabled != this->m_origCPUAlert.enabled ||
@@ -226,7 +217,7 @@ bool PerfmonAlertEditPage::HasChanged() const
             return true;
     }
 
-    if (this->ui->groupBoxNetwork->isVisible())
+    if (this->ui->groupBoxNetwork->isVisibleTo(this))
     {
         const AlertConfig cur = this->readNetworkAlertFromUi();
         if (cur.enabled != this->m_origNetworkAlert.enabled ||
@@ -236,7 +227,7 @@ bool PerfmonAlertEditPage::HasChanged() const
             return true;
     }
 
-    if (this->ui->groupBoxDisk->isVisible())
+    if (this->ui->groupBoxDisk->isVisibleTo(this))
     {
         const AlertConfig cur = this->readDiskAlertFromUi();
         if (cur.enabled != this->m_origDiskAlert.enabled ||
@@ -246,7 +237,7 @@ bool PerfmonAlertEditPage::HasChanged() const
             return true;
     }
 
-    if (this->ui->groupBoxSr->isVisible())
+    if (this->ui->groupBoxSr->isVisibleTo(this))
     {
         const AlertConfig cur = this->readSrAlertFromUi();
         if (cur.enabled != this->m_origSrAlert.enabled ||
@@ -256,7 +247,7 @@ bool PerfmonAlertEditPage::HasChanged() const
             return true;
     }
 
-    if (this->ui->groupBoxMemory->isVisible())
+    if (this->ui->groupBoxMemory->isVisibleTo(this))
     {
         const AlertConfig cur = this->readMemoryAlertFromUi();
         if (cur.enabled != this->m_origMemoryAlert.enabled ||
@@ -266,7 +257,7 @@ bool PerfmonAlertEditPage::HasChanged() const
             return true;
     }
 
-    if (this->ui->groupBoxDom0Memory->isVisible())
+    if (this->ui->groupBoxDom0Memory->isVisibleTo(this))
     {
         const AlertConfig cur = this->readDom0AlertFromUi();
         if (cur.enabled != this->m_origDom0Alert.enabled ||
@@ -489,6 +480,16 @@ void PerfmonAlertEditPage::setDom0AlertToUi(const AlertConfig& config)
     this->ui->spinBoxDom0Threshold->setValue(qBound(1, static_cast<int>(qRound(config.threshold * 100.0)), 100));
     this->ui->spinBoxDom0Duration->setValue(toMinutes(config.durationSeconds));
     this->ui->spinBoxDom0Interval->setValue(toMinutes(config.intervalSeconds));
+}
+
+void PerfmonAlertEditPage::storeOriginalAlerts()
+{
+    this->m_origCPUAlert = this->readCpuAlertFromUi();
+    this->m_origNetworkAlert = this->readNetworkAlertFromUi();
+    this->m_origDiskAlert = this->readDiskAlertFromUi();
+    this->m_origSrAlert = this->readSrAlertFromUi();
+    this->m_origMemoryAlert = this->readMemoryAlertFromUi();
+    this->m_origDom0Alert = this->readDom0AlertFromUi();
 }
 
 void PerfmonAlertEditPage::configureVisibilityByObjectType()

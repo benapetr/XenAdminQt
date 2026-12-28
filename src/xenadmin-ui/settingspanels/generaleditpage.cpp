@@ -241,7 +241,7 @@ bool GeneralEditPage::IsValidToSave() const
     }
 
     // IQN validation for hosts
-    if (this->m_objectType == XenObjectType::Host && this->ui->lblIQN->isVisible())
+    if (this->m_objectType == XenObjectType::Host && this->ui->lblIQN->isVisibleTo(this))
     {
         QString iqn = this->ui->txtIQN->text().trimmed();
         if (!iqn.isEmpty())
@@ -273,7 +273,7 @@ void GeneralEditPage::ShowLocalValidationMessages()
         return;
     }
 
-    if (this->m_objectType == XenObjectType::Host && this->ui->lblIQN->isVisible())
+    if (this->m_objectType == XenObjectType::Host && this->ui->lblIQN->isVisibleTo(this))
     {
         QString iqn = this->ui->txtIQN->text().trimmed();
         if (!iqn.isEmpty() && !iqn.startsWith("iqn.") && !iqn.startsWith("eui.") && !iqn.startsWith("naa."))
@@ -362,7 +362,7 @@ bool GeneralEditPage::tagsChanged() const
 
 bool GeneralEditPage::iqnChanged() const
 {
-    if (this->m_objectType != XenObjectType::Host || !this->ui->lblIQN->isVisible())
+    if (this->m_objectType != XenObjectType::Host || !this->ui->lblIQN->isVisibleTo(this))
     {
         return false;
     }

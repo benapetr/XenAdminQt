@@ -308,6 +308,9 @@ are omitted.
   pool at once, their own connections stayed in the list
 - Answering No to the question of Restart Toolstack left operations in progress that never
   ended, and disconnecting from the server warned about them
+- Changes in a properties dialog were lost if another tab was selected before pressing OK:
+  alert thresholds, the HA restart priority, the bond mode, the iSCSI IQN of a server, the
+  disk priority and the language of alert mails
 
 ## [v0.2.0-beta] - 2026-11-26
 

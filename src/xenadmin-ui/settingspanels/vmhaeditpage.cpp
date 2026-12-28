@@ -296,9 +296,8 @@ bool VMHAEditPage::poolHasHAEnabled() const
 
 bool VMHAEditPage::isHaEditable() const
 {
-    return this->ui->comboBoxRestartPriority->isVisible() ||
-        this->ui->linkLabel->isVisible() ||
-        this->ui->labelNtol->isVisible();
+    // Not only if this is the current page of the dialog. Without HA there is just a link to configure it.
+    return this->ui->comboBoxRestartPriority->isVisibleTo(this);
 }
 
 QString VMHAEditPage::ellipsiseName(const QString& name, int maxChars) const

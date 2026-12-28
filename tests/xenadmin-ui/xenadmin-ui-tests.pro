@@ -22,6 +22,7 @@ SOURCES += \
     ../../src/xenadmin-ui/settingspanels/perfmonalertoptionspage.cpp \
     ../../src/xenadmin-ui/settingspanels/customfieldsdisplaypage.cpp \
     ../../src/xenadmin-ui/settingspanels/networkgeneraleditpage.cpp \
+    ../../src/xenadmin-ui/settingspanels/perfmonalerteditpage.cpp \
     ../../src/xenadmin-ui/settingspanels/nrpeeditpage.cpp \
     ../../src/xenadmin-ui/settingspanels/clusteringeditpage.cpp \
     ../../src/xenadmin-ui/settingspanels/vmappliancestartorderpage.cpp \
@@ -61,6 +62,7 @@ HEADERS += \
     ../../src/xenadmin-ui/settingspanels/perfmonalertoptionspage.h \
     ../../src/xenadmin-ui/settingspanels/customfieldsdisplaypage.h \
     ../../src/xenadmin-ui/settingspanels/networkgeneraleditpage.h \
+    ../../src/xenadmin-ui/settingspanels/perfmonalerteditpage.h \
     ../../src/xenadmin-ui/settingspanels/nrpeeditpage.h \
     ../../src/xenadmin-ui/settingspanels/clusteringeditpage.h \
     ../../src/xenadmin-ui/settingspanels/vmappliancestartorderpage.h \
@@ -88,6 +90,7 @@ FORMS += \
     ../../src/xenadmin-ui/settingspanels/perfmonalertoptionspage.ui \
     ../../src/xenadmin-ui/settingspanels/customfieldsdisplaypage.ui \
     ../../src/xenadmin-ui/settingspanels/networkgeneraleditpage.ui \
+    ../../src/xenadmin-ui/settingspanels/perfmonalerteditpage.ui \
     ../../src/xenadmin-ui/settingspanels/nrpeeditpage.ui \
     ../../src/xenadmin-ui/settingspanels/clusteringeditpage.ui \
     ../../src/xenadmin-ui/settingspanels/vmappliancestartorderpage.ui \

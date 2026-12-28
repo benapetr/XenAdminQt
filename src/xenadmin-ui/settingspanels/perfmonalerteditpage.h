@@ -90,6 +90,7 @@ class PerfmonAlertEditPage : public IEditPage
         void setMemoryAlertToUi(const AlertConfig& config);
         void setDom0AlertToUi(const AlertConfig& config);
 
+        void storeOriginalAlerts();
         void configureVisibilityByObjectType();
 
         Ui::PerfmonAlertEditPage* ui;

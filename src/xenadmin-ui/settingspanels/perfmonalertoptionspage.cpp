@@ -242,7 +242,7 @@ AsyncOperation* PerfmonAlertOptionsPage::SaveSettings()
     {
         mailDestination = this->ui->emailAddressLineEdit->text();
         mailHub = this->ui->smtpServerLineEdit->text() + QLatin1Char(':') + this->ui->smtpPortLineEdit->text();
-        if (this->ui->languageComboBox->isVisible())
+        if (this->ui->languageComboBox->isVisibleTo(this))
             mailLanguageCode = this->ui->languageComboBox->currentData().toString();
     }
 
