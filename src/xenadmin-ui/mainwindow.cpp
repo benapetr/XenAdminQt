@@ -652,9 +652,15 @@ bool MainWindow::canSendCADToConsole() const
 void MainWindow::showOptions()
 {
     // Matches C# MainWindow showing OptionsDialog
+    const bool wasLocked = SettingsManager::instance().ArePasswordsLocked();
     OptionsDialog dialog(this);
     if (dialog.exec() == QDialog::Accepted)
     {
+        // Before the list is saved, which would drop the passwords the connections don't have
+        if (wasLocked && !SettingsManager::instance().ArePasswordsLocked())
+            this->LoadUnlockedPasswords();
+        this->SaveServerList(); // C# SaveAndRestoreOptionsPage.SaveEverything
+
         // Settings were saved, apply menu visibility changes immediately.
         this->applyViewSettingsToMenu();
         this->applyDebugMenuVisibility();
@@ -2630,6 +2636,22 @@ void MainWindow::restoreConnections()
 
         if (shouldConnect)
             XenConnectionUI::BeginConnect(connection, true, this, true);
+    }
+}
+
+void MainWindow::LoadUnlockedPasswords()
+{
+    const QList<ConnectionProfile> profiles = SettingsManager::instance().LoadConnectionProfiles();
+    for (XenConnection* connection : Xen::ConnectionsManager::instance()->GetAllConnections())
+    {
+        for (const ConnectionProfile& profile : profiles)
+        {
+            if (profile.GetPassword().isEmpty() || !connection->GetPassword().isEmpty() ||
+                profile.GetHostname() != connection->GetHostname() || profile.GetPort() != connection->GetPort())
+                continue;
+            connection->SetPassword(profile.GetPassword());
+            connection->SetExpectPasswordIsCorrect(true);
+        }
     }
 }
 

@@ -376,6 +376,61 @@ private slots:
         settings.SetRequirePass(false);
     }
 
+    void newMainPasswordKeepsSavedPasswords()
+    {
+        SettingsManager& settings = SettingsManager::instance();
+        const auto cleanUp = qScopeGuard([&settings]()
+        {
+            for (const char* vm : {"vm-key", "vm-none", "vm-lost"})
+                settings.SetVNCPassword(vm, nullptr);
+            settings.RemoveConnectionProfile("key");
+            settings.SetMainKey(QByteArray());
+            settings.SetRequirePass(false);
+            settings.Sync();
+        });
+        const QString secret = "vnc secret", none;
+        ConnectionProfile profile("key", "key", 443, "root", true);
+        profile.SetPassword("server secret");
+        settings.SaveConnectionProfile(profile);
+        settings.SetVNCPassword("vm-key", &secret);
+        settings.SetVNCPassword("vm-none", &none);
+
+        const auto check = [&settings, &secret](const QByteArray& key, const QByteArray& oldKey)
+        {
+            settings.ChangeMainKey(!key.isEmpty(), key, oldKey);
+            settings.Sync();
+            settings.SetMainKey(QByteArray()); // As after a restart
+            settings.Load();
+            settings.SetMainKey(key);
+            QString server, vnc, empty = "x";
+            for (const ConnectionProfile& saved : settings.LoadConnectionProfiles())
+            {
+                if (saved.GetHostname() == "key")
+                    server = saved.GetPassword();
+            }
+            return settings.GetRequirePass() == !key.isEmpty() && server == "server secret"
+                && settings.GetVNCPassword("vm-key", &vnc) && vnc == secret && settings.GetVNCPassword("vm-none", &empty) && empty.isEmpty();
+        };
+        const QByteArray one(32, '1'), two(32, '2');
+        QVERIFY(check(one, QByteArray())); // Set
+        QVERIFY(check(two, one)); // Changed
+        settings.SetMainKey(QByteArray());
+        QVERIFY(check(one, two)); // Changed while locked
+
+        // With another key the passwords are unknown, not the encrypted text
+        settings.SetVNCPassword("vm-lost", &secret);
+        settings.SetMainKey(two);
+        QString password;
+        QVERIFY(!settings.GetVNCPassword("vm-lost", &password));
+        for (const ConnectionProfile& saved : settings.LoadConnectionProfiles())
+        {
+            if (saved.GetHostname() == "key")
+                QCOMPARE(saved.GetPassword(), QString());
+        }
+        settings.SetMainKey(one);
+        QVERIFY(check(QByteArray(), one)); // Turned off
+    }
+
     // ===== LEGACY-PASSWORDS BEGIN: remove before the first release =====
     void legacyPasswordsAreConvertedOnce()
     {

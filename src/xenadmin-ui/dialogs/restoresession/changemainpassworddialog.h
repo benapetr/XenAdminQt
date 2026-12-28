@@ -47,9 +47,10 @@ class ChangeMainPasswordDialog : public QDialog
 
     public:
         explicit ChangeMainPasswordDialog(const QByteArray& currentPasswordHash, const QByteArray& currentSalt,
-                                          int kdfIterations, QWidget* parent = nullptr);
+                                          const QByteArray& currentKeySalt, int kdfIterations, QWidget* parent = nullptr);
         ~ChangeMainPasswordDialog() override;
 
+        QByteArray GetCurrentKey() const; //!< Of the password that is changed
         QByteArray GetDerivedKey() const;
         QByteArray GetKeySalt() const;
         QByteArray GetVerifyHash() const;
@@ -66,6 +67,8 @@ class ChangeMainPasswordDialog : public QDialog
         Ui::ChangeMainPasswordDialog* ui;
         QByteArray m_currentPasswordHash;
         QByteArray m_currentSalt;
+        QByteArray m_currentKeySalt;
+        QByteArray m_currentKey;
         int m_iterations;
         QByteArray m_derivedKey;
         QByteArray m_keySalt;

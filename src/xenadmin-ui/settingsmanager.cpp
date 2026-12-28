@@ -1412,10 +1412,11 @@ QString SettingsManager::decryptPassword_(const QString& encrypted) const
         {
             return decrypted;
         }
-        // Fall through to other methods if AES decryption fails
     }
 
-    return encrypted;
+    // Not the encrypted text, which would be used and saved as the password
+    qWarning() << "SettingsManager: A saved password can't be decrypted and has to be entered again";
+    return QString();
 }
 
 void SettingsManager::addToRecentList_(const QString& settingsKey, const QString& path, int maxItems)
@@ -1452,6 +1453,43 @@ QByteArray SettingsManager::GetMainKey() const
 void SettingsManager::SetMainKey(const QByteArray& key)
 {
     this->m_mainKey = key;
+}
+
+void SettingsManager::ChangeMainKey(bool requirePass, const QByteArray& newKey, const QByteArray& oldKey)
+{
+    if (requirePass == this->m_requirePass && newKey == this->m_mainKey)
+        return;
+    if (this->m_mainKey.isEmpty())
+        this->m_mainKey = oldKey;
+
+    QMap<QString, QString> passwords;
+    for (const QString& key : this->m_settings->allKeys())
+    {
+        if ((key.startsWith("ConnectionProfiles/") || key.startsWith("Connections/")) && key.endsWith("/password"))
+            passwords.insert(key, this->decryptPassword_(this->m_settings->value(key).toString()));
+    }
+    QHash<QString, QString> vncPasswords = this->m_vncPasswords;
+    for (QString& password : vncPasswords)
+        password = this->decryptPassword_(password);
+
+    this->SetRequirePass(requirePass);
+    this->m_mainKey = newKey;
+
+    // What can't be read or encrypted stays as it is
+    for (auto it = passwords.constBegin(); it != passwords.constEnd(); ++it)
+    {
+        const QString encrypted = this->encryptPassword_(it.value());
+        if (!this->m_savePasswords)
+            this->m_settings->remove(it.key());
+        else if (!it.value().isEmpty() && !encrypted.isEmpty())
+            this->m_settings->setValue(it.key(), encrypted);
+    }
+    for (auto it = vncPasswords.constBegin(); it != vncPasswords.constEnd(); ++it)
+    {
+        const QString encrypted = this->encryptPassword_(it.value());
+        if (!it.value().isEmpty() && !encrypted.isEmpty())
+            this->m_vncPasswords.insert(it.key(), encrypted);
+    }
 }
 
 bool SettingsManager::ArePasswordsLocked() const

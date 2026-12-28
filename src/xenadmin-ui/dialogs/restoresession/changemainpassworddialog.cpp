@@ -30,11 +30,12 @@
 #include "utils/encryption.h"
 
 ChangeMainPasswordDialog::ChangeMainPasswordDialog(const QByteArray& currentPasswordHash, const QByteArray& currentSalt,
-                                                   int kdfIterations, QWidget* parent)
+                                                   const QByteArray& currentKeySalt, int kdfIterations, QWidget* parent)
     : QDialog(parent),
       ui(new Ui::ChangeMainPasswordDialog),
       m_currentPasswordHash(currentPasswordHash),
       m_currentSalt(currentSalt),
+      m_currentKeySalt(currentKeySalt),
       m_iterations(kdfIterations)
 {
     this->ui->setupUi(this);
@@ -51,6 +52,11 @@ ChangeMainPasswordDialog::ChangeMainPasswordDialog(const QByteArray& currentPass
 ChangeMainPasswordDialog::~ChangeMainPasswordDialog()
 {
     delete this->ui;
+}
+
+QByteArray ChangeMainPasswordDialog::GetCurrentKey() const
+{
+    return this->m_currentKey;
 }
 
 QByteArray ChangeMainPasswordDialog::GetDerivedKey() const
@@ -82,8 +88,9 @@ void ChangeMainPasswordDialog::okButton_Click()
 {
     // Matches C# ChangeMainPasswordDialog.okButton_Click()
     bool currentPasswordCorrect = !this->ui->currentTextBox->text().isEmpty() &&
-        EncryptionUtils::VerifyPasswordPBKDF2(this->ui->currentTextBox->text(), this->m_currentPasswordHash,
-                                              this->m_currentSalt, this->m_iterations);
+        EncryptionUtils::VerifyPasswordAndDeriveKey(this->ui->currentTextBox->text(), this->m_currentPasswordHash,
+                                                    this->m_currentSalt, this->m_currentKeySalt, this->m_iterations,
+                                                    this->m_currentKey);
 
     if (currentPasswordCorrect && !this->ui->mainTextBox->text().isEmpty() && this->ui->mainTextBox->text() == this->ui->reEnterMainTextBox->text())
     {

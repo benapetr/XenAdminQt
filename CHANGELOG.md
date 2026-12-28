@@ -447,6 +447,7 @@ are omitted.
 - Power On settings: parameters can be added to a custom power-on mode
 - Options: turning off "Save and restore server connection state" asks for the main
   password if one is required, instead of silently removing the protection
+- Changing or turning off the main password no longer loses saved server and VNC passwords
 
 ## [v0.2.0-beta] - 2026-11-26
 

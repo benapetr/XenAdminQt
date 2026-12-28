@@ -89,7 +89,8 @@ class SaveAndRestoreOptionsPage : public IOptionsPage
         void SaveEverything();
 
         Ui::SaveAndRestoreOptionsPage* ui;
-        QByteArray m_mainKey;
+        QByteArray m_mainKey; //!< Of a new main password
+        QByteArray m_currentKey; //!< That the saved passwords are encrypted with
         QByteArray m_mainPasswordHash;
         QByteArray m_mainPasswordHashSalt;
         QByteArray m_mainKeySalt;

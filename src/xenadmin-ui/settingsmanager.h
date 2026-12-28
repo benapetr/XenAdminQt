@@ -274,6 +274,9 @@ class SettingsManager : public QObject
         // Main password derived key + verification data
         QByteArray GetMainKey() const;
         void SetMainKey(const QByteArray& key);
+        //! Encrypts the saved passwords again. oldKey is needed if they are locked. Call Sync() when the new hash and
+        //! salts are set too, so that they are written together
+        void ChangeMainKey(bool requirePass, const QByteArray& newKey, const QByteArray& oldKey);
         //! The main password is needed but wasn't entered. Saved passwords can't be read then, and are kept as they are.
         bool ArePasswordsLocked() const;
         QByteArray GetMainPasswordHash() const;

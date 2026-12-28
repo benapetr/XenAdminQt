@@ -101,6 +101,8 @@ class MainWindow : public QMainWindow
         // Update navigation button states (called by NavigationHistory)
         void UpdateHistoryButtons(bool canGoBack, bool canGoForward);
         void SaveServerList();
+        //! For the servers that were listed without a password, because the main password wasn't entered
+        void LoadUnlockedPasswords();
 
         //! True if there is any open connection
         bool IsConnected();

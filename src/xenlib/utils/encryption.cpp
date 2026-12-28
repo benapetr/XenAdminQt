@@ -625,7 +625,8 @@ QString EncryptionUtils::DecryptStringWithKey(const QString& cipherText64, const
                                      cipherBytes.constData(), cipherBytes.size(),
                                      clearBytes.data(), clearBytes.size(), &dataOutMoved);
     
-    if (status != kCCSuccess)
+    // With a wrong key it succeeds too, but doesn't remove the padding, which is never empty
+    if (status != kCCSuccess || dataOutMoved >= static_cast<size_t>(cipherBytes.size()))
         return QString();
     
     clearBytes.resize(dataOutMoved);

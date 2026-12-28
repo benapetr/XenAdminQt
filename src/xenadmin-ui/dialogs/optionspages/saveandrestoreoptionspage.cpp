@@ -99,6 +99,7 @@ void SaveAndRestoreOptionsPage::Build()
     this->ui->autoReconnectCheckBox->setChecked(autoReconnect);
 
     this->m_mainKey.clear();
+    this->m_currentKey = settings.GetMainKey();
     this->m_mainPasswordHash = settings.GetMainPasswordHash();
     this->m_mainPasswordHashSalt = settings.GetMainPasswordHashSalt();
     this->m_mainKeySalt = settings.GetMainKeySalt();
@@ -167,8 +168,7 @@ void SaveAndRestoreOptionsPage::SaveEverything()
 
     if (!saveSession || !savePasswords)
     {
-        settings.SetRequirePass(false);
-        settings.SetMainKey(QByteArray());
+        settings.ChangeMainKey(false, QByteArray(), this->m_currentKey);
         settings.SetMainPasswordHash(QByteArray());
         settings.SetMainPasswordHashSalt(QByteArray());
         settings.SetMainKeySalt(QByteArray());
@@ -176,8 +176,7 @@ void SaveAndRestoreOptionsPage::SaveEverything()
     {
         if (!this->ui->requireMainPasswordCheckBox->isChecked())
         {
-            settings.SetRequirePass(false);
-            settings.SetMainKey(QByteArray());
+            settings.ChangeMainKey(false, QByteArray(), this->m_currentKey);
             if (cryptoAvailable)
             {
                 settings.SetMainPasswordHash(QByteArray());
@@ -186,9 +185,8 @@ void SaveAndRestoreOptionsPage::SaveEverything()
             }
         } else
         {
-            settings.SetRequirePass(true);
             if (!this->m_mainKey.isEmpty())
-                settings.SetMainKey(this->m_mainKey);
+                settings.ChangeMainKey(true, this->m_mainKey, this->m_currentKey);
             if (!this->m_mainPasswordHash.isEmpty())
                 settings.SetMainPasswordHash(this->m_mainPasswordHash);
             if (!this->m_mainPasswordHashSalt.isEmpty())
@@ -207,9 +205,11 @@ void SaveAndRestoreOptionsPage::changeMainPasswordButton_Click()
 {
     // Matches C# SaveAndRestoreOptionsPage.changeMainPasswordButton_Click()
     ChangeMainPasswordDialog dialog(this->m_mainPasswordHash, this->m_mainPasswordHashSalt,
-                                   this->m_mainKdfIterations, this);
+                                   this->m_mainKeySalt, this->m_mainKdfIterations, this);
     if (dialog.exec() == QDialog::Accepted)
     {
+        if (this->m_currentKey.isEmpty()) // Not entered at the start
+            this->m_currentKey = dialog.GetCurrentKey();
         this->m_mainKey = dialog.GetDerivedKey();
         this->m_mainKeySalt = dialog.GetKeySalt();
         this->m_mainPasswordHash = dialog.GetVerifyHash();
@@ -270,6 +270,8 @@ bool SaveAndRestoreOptionsPage::removeMainPassword()
     if (enterPassword.exec() != QDialog::Accepted)
         return false;
 
+    if (this->m_currentKey.isEmpty()) // Not entered at the start
+        this->m_currentKey = enterPassword.GetDerivedKey();
     this->m_mainKey.clear();
     this->m_mainPasswordHash.clear();
     this->m_mainPasswordHashSalt.clear();
