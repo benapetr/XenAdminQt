@@ -181,7 +181,7 @@ class NewSRWizard : public QWizard
         struct PlannedAction
         {
             ActionMode mode = ActionMode::Create;
-            QSharedPointer<Host> coordinatorHost;
+            QSharedPointer<Host> host; //!< The coordinator, except for local storage
             QSharedPointer<SR> srToReattach;
             QString srUuid;
             QString srName;
@@ -236,7 +236,9 @@ class NewSRWizard : public QWizard
         QList<FibreChannelDevice> getSelectedFibreDevices() const;
         bool runProbeExtWithProgress(const QString& title, const QString& masterRef, const QVariantMap& deviceConfig, const QString& srType, QVariantList& probeResult, QString& errorMessage);
         bool runSrProbeWithProgress(const QString& title, const QString& masterRef, const QVariantMap& deviceConfig, const QString& srType, QVariantList& probeResult, QString& errorMessage);
-        QList<PlannedAction> buildPlannedActions(const QSharedPointer<Host>& coordinatorHost, QString& error) const;
+        QList<PlannedAction> buildPlannedActions(const QSharedPointer<Host>& host, QString& error) const;
+        void fillLocalHosts();
+        QSharedPointer<Host> selectedLocalHost() const;
         bool confirmAttach(const QList<PlannedAction>& plans);
         AsyncOperation* createActionFromPlan(const PlannedAction& plan) const;
         QString getExistingSRRefByUuid(const QString& srUuid) const;

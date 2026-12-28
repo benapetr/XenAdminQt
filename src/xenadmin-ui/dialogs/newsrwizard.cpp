@@ -41,6 +41,7 @@
 #include <QTextStream>
 #include <QVector>
 #include <QPushButton>
+#include <algorithm>
 #include <QSignalBlocker>
 #include <QXmlStreamReader>
 #include <QSizePolicy>
@@ -232,6 +233,8 @@ void NewSRWizard::initializeConfigurationPage()
     this->connect(this->ui->iscsiLunComboBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &NewSRWizard::onISCSILunSelected);
     this->connect(this->ui->iscsiChapCheckBox, &QCheckBox::toggled, this, &NewSRWizard::onChapToggled);
 
+    this->fillLocalHosts();
+    this->connect(this->ui->localHostComboBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &NewSRWizard::onConfigurationChanged);
     this->connect(this->ui->localPathLineEdit, &QLineEdit::textChanged, this, &NewSRWizard::onConfigurationChanged);
     this->connect(this->ui->browseButton, &QPushButton::clicked, this, &NewSRWizard::onBrowseLocalPath);
     this->connect(this->ui->filesystemComboBox, &QComboBox::currentTextChanged, this, &NewSRWizard::onConfigurationChanged);
@@ -697,6 +700,9 @@ void NewSRWizard::updateConfigurationSection()
             break;
         case SRType::LocalStorage:
             this->ui->localConfigGroup->setVisible(true);
+            // An SR that is attached again gets its connections on all servers
+            this->ui->localHostLabel->setVisible(!this->m_forceReattach);
+            this->ui->localHostComboBox->setVisible(!this->m_forceReattach);
             if (this->ui->nfsVersionLabel && this->ui->nfsVersionComboBox)
             {
                 this->ui->nfsVersionLabel->setVisible(false);
@@ -1062,6 +1068,29 @@ void NewSRWizard::onTestConnection()
 
     this->ui->testConnectionButton->setEnabled(true);
     this->onConfigurationChanged();
+}
+
+void NewSRWizard::fillLocalHosts()
+{
+    if (!this->m_connection || !this->m_connection->GetCache())
+        return;
+
+    QList<QSharedPointer<Host>> hosts = this->m_connection->GetCache()->GetAll<Host>(XenObjectType::Host);
+    std::sort(hosts.begin(), hosts.end(), [](const QSharedPointer<Host>& a, const QSharedPointer<Host>& b) { return Misc::NaturalCompare(a->GetName(), b->GetName()) < 0; });
+    for (const QSharedPointer<Host>& host : std::as_const(hosts))
+    {
+        // A server that is down can't create anything
+        if (host->IsLive())
+            this->ui->localHostComboBox->addItem(host->GetName(), host->OpaqueRef());
+    }
+
+    const QSharedPointer<Pool> pool = this->m_connection->GetCache()->GetPoolOfOne();
+    this->ui->localHostComboBox->setCurrentIndex(qMax(0, this->ui->localHostComboBox->findData(pool ? pool->GetMasterHostRef() : QString())));
+}
+
+QSharedPointer<Host> NewSRWizard::selectedLocalHost() const
+{
+    return this->m_connection->GetCache()->ResolveObject<Host>(XenObjectType::Host, this->ui->localHostComboBox->currentData().toString());
 }
 
 void NewSRWizard::onBrowseLocalPath()
@@ -2158,14 +2187,14 @@ bool NewSRWizard::evaluateFibreProbeDecision()
     return !this->m_plannedFibreDevices.isEmpty();
 }
 
-QList<NewSRWizard::PlannedAction> NewSRWizard::buildPlannedActions(const QSharedPointer<Host>& coordinatorHost, QString& error) const
+QList<NewSRWizard::PlannedAction> NewSRWizard::buildPlannedActions(const QSharedPointer<Host>& host, QString& error) const
 {
     QList<PlannedAction> plans;
     error.clear();
 
-    if (!coordinatorHost)
+    if (!host)
     {
-        error = tr("No coordinator host is available.");
+        error = tr("The server is not available.");
         return plans;
     }
 
@@ -2177,7 +2206,7 @@ QList<NewSRWizard::PlannedAction> NewSRWizard::buildPlannedActions(const QShared
     auto appendPlan = [&](const QString& srUuid, const QVariantMap& deviceConfig, const QVariantMap& smConfig, const QString& forcedType = QString())
     {
         PlannedAction plan;
-        plan.coordinatorHost = coordinatorHost;
+        plan.host = host;
         plan.srName = this->m_srName;
         plan.srDescription = this->m_srDescription;
         plan.srType = forcedType.isEmpty() ? defaultType : forcedType;
@@ -2275,7 +2304,7 @@ AsyncOperation* NewSRWizard::createActionFromPlan(const PlannedAction& plan) con
     {
         case ActionMode::Create:
             return new SrCreateAction(this->m_connection,
-                                      plan.coordinatorHost,
+                                      plan.host,
                                       plan.srName,
                                       plan.srDescription,
                                       plan.srType,
@@ -2380,11 +2409,8 @@ void NewSRWizard::updateSummary()
             }
             break;
         case SRType::LocalStorage:
-            if (const QSharedPointer<Pool> pool = this->m_connection->GetCache()->GetPoolOfOne())
-            {
-                if (const QSharedPointer<Host> coordinator = pool->GetMasterHost())
-                    stream << QString("<b>Server:</b> %1<br>").arg(coordinator->GetName().toHtmlEscaped());
-            }
+            if (!this->m_forceReattach)
+                stream << QString("<b>Server:</b> %1<br>").arg(this->ui->localHostComboBox->currentText().toHtmlEscaped());
             stream << QString("<b>Device/Path:</b> %1<br>").arg(this->m_localPath);
             stream << QString("<b>Filesystem:</b> %1<br>").arg(this->m_localFilesystem);
             break;
@@ -2473,10 +2499,11 @@ void NewSRWizard::accept()
         return;
     }
 
-    QSharedPointer<Host> coordinatorHost = pool->GetMasterHost();
+    const bool newLocalStorage = this->m_selectedSRType == SRType::LocalStorage && !this->m_forceReattach;
+    const QSharedPointer<Host> host = newLocalStorage ? this->selectedLocalHost() : pool->GetMasterHost();
 
     QString planningError;
-    const QList<PlannedAction> plans = this->buildPlannedActions(coordinatorHost, planningError);
+    const QList<PlannedAction> plans = this->buildPlannedActions(host, planningError);
     if (!planningError.isEmpty() || plans.isEmpty())
     {
         QMessageBox::critical(this, tr("Error"), planningError.isEmpty() ? tr("No storage operation can be started with current selection.") : planningError);

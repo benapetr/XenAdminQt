@@ -284,6 +284,8 @@ are omitted.
 - The New Storage wizard attached an existing NFS or SMB storage without a word, even if
   another pool used it. It now asks first, names the other pool if it is connected, and
   refuses storage that is attached already
+- The server on which local storage is created can be chosen in the New Storage wizard, it
+  used to be always the pool coordinator
 
 ## [v0.2.0-beta] - 2026-11-26
 

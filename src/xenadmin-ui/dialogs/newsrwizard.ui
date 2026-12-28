@@ -491,13 +491,23 @@
       </property>
       <layout class="QFormLayout" name="localLayout">
        <item row="0" column="0">
+        <widget class="QLabel" name="localHostLabel">
+         <property name="text">
+          <string>Server:</string>
+         </property>
+        </widget>
+       </item>
+       <item row="0" column="1">
+        <widget class="QComboBox" name="localHostComboBox"/>
+       </item>
+       <item row="1" column="0">
         <widget class="QLabel" name="deviceLabel">
          <property name="text">
           <string>Device/Path:</string>
          </property>
         </widget>
        </item>
-       <item row="0" column="1">
+       <item row="1" column="1">
         <layout class="QHBoxLayout" name="localPathLayout">
          <item>
           <widget class="QLineEdit" name="localPathLineEdit">
@@ -515,14 +525,14 @@
          </item>
         </layout>
        </item>
-       <item row="1" column="0">
+       <item row="2" column="0">
         <widget class="QLabel" name="filesystemLabel">
          <property name="text">
           <string>Filesystem:</string>
          </property>
         </widget>
        </item>
-       <item row="1" column="1">
+       <item row="2" column="1">
         <widget class="QComboBox" name="filesystemComboBox">
          <item>
           <property name="text">
@@ -546,14 +556,14 @@
          </item>
         </widget>
        </item>
-       <item row="2" column="0">
+       <item row="3" column="0">
         <widget class="QLabel" name="availableSpaceLabel">
          <property name="text">
           <string>Available Space:</string>
          </property>
         </widget>
        </item>
-       <item row="2" column="1">
+       <item row="3" column="1">
         <widget class="QLabel" name="diskSpaceLabel">
          <property name="text">
           <string>Available space will be shown after selecting a device</string>
