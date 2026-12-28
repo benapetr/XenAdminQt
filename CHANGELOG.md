@@ -341,6 +341,9 @@ are omitted.
   undecided
 - Pool > Add Server > "Connect and Add to Pool..." now adds the server to the pool; it
   only connected it
+- The Organization and Saved Searches buttons open their menu wherever they are clicked,
+  as in XenCenter; only the small arrow did, and the rest of the button just selected it
+  without changing the tree
 
 ## [v0.2.0-beta] - 2026-11-26
 

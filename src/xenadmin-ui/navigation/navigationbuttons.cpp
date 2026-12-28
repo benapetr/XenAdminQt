@@ -125,7 +125,7 @@ NavigationDropDownButtonBig::NavigationDropDownButtonBig(QWidget* parent)
 {
     this->m_menu = new QMenu(this);
     this->setMenu(this->m_menu);
-    this->setPopupMode(QToolButton::MenuButtonPopup); // Split button with dropdown arrow
+    this->setPopupMode(QToolButton::InstantPopup); // Show menu immediately on click
 }
 
 void NavigationDropDownButtonBig::setItemList(const QList<QAction*>& items)

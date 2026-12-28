@@ -16,6 +16,7 @@
 #include "dialogs/actionprogressdialog.h"
 #include "dialogs/vifdialog.h"
 #include "controls/customtreeview.h"
+#include "navigation/navigationbuttons.h"
 #include "settingspanels/networkgeneraleditpage.h"
 #include "settingspanels/perfmonalerteditpage.h"
 #include "xenlib/xen/actions/delegatedasyncoperation.h"
@@ -47,6 +48,7 @@
 #include <QMenu>
 #include <QPushButton>
 #include <QSignalSpy>
+#include <QVBoxLayout>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
@@ -1639,6 +1641,52 @@ private slots:
         for (const char* terminal : {"x-terminal-emulator", "gnome-terminal", "konsole", "xfce4-terminal", "xterm"})
             QCOMPARE(SshCommand::TerminalArguments(terminal, "root@10.0.0.5").mid(1), QStringList({"ssh", "root@10.0.0.5"}));
         QVERIFY(SshCommand::TerminalArguments("other", "root@10.0.0.5").isEmpty());
+    }
+
+    void navigationMenusOpenWithoutSelectingTheirButton()
+    {
+        QWidget pane;
+        QVBoxLayout layout(&pane);
+        NavigationButtonBig plain;
+        NavigationDropDownButtonBig big;
+        NavigationDropDownButtonSmall small;
+        layout.addWidget(&plain);
+        layout.addWidget(&big);
+        layout.addWidget(&small);
+        QAction item("Tags", nullptr);
+        big.setItemList({&item});
+        small.setItemList({&item});
+        plain.setChecked(true);
+        pane.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&pane));
+
+        // An open menu blocks the click until it is closed
+        QList<QMenu*> opened;
+        QTimer closer;
+        connect(&closer, &QTimer::timeout, &pane, [&opened]()
+        {
+            if (QMenu* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget()))
+            {
+                opened.append(menu);
+                menu->close();
+            }
+        });
+        closer.start(20);
+
+        QTest::mouseClick(&big, Qt::LeftButton, Qt::NoModifier, QPoint(10, big.height() / 2)); // Not the arrow
+        QCOMPARE(opened, QList<QMenu*>({big.dropDownMenu()}));
+        QTest::mouseClick(&small, Qt::LeftButton);
+        QCOMPARE(opened.size(), 2);
+        QTest::keyClick(&big, Qt::Key_Space);
+        QCOMPARE(opened.size(), 3);
+        QVERIFY(!big.isChecked());
+        QVERIFY(!small.isChecked());
+        QVERIFY(plain.isChecked());
+
+        // Choosing an item selects the button from the code
+        big.setChecked(true);
+        QVERIFY(big.isChecked());
+        QVERIFY(!plain.isChecked());
     }
 
     void windowsCloseWithTheirConnection()

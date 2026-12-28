@@ -10,6 +10,7 @@ SOURCES += \
     ../../src/xenadmin-ui/iconmanager.cpp \
     ../../src/xenadmin-ui/titlebar.cpp \
     ../../src/xenadmin-ui/controls/dropdownbutton.cpp \
+    ../../src/xenadmin-ui/navigation/navigationbuttons.cpp \
     ../../src/xenadmin-ui/controls/customtreenode.cpp \
     ../../src/xenadmin-ui/controls/customtreeview.cpp \
     ../../src/xenadmin-ui/controls/xensearch/queryelement.cpp \
@@ -53,6 +54,7 @@ HEADERS += \
     ../../src/xenadmin-ui/iconmanager.h \
     ../../src/xenadmin-ui/titlebar.h \
     ../../src/xenadmin-ui/controls/dropdownbutton.h \
+    ../../src/xenadmin-ui/navigation/navigationbuttons.h \
     ../../src/xenadmin-ui/controls/customtreenode.h \
     ../../src/xenadmin-ui/controls/customtreeview.h \
     ../../src/xenadmin-ui/controls/xensearch/queryelement.h \
