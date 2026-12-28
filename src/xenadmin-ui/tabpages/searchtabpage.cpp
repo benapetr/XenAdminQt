@@ -30,7 +30,11 @@
 #include "../controls/xensearch/querypanel.h"
 #include "xenlib/xensearch/search.h"
 #include "xenlib/xensearch/sort.h"
+#include "xenlib/xen/host.h"
+#include "xenlib/xen/pool.h"
 #include "xenlib/xen/xenobject.h"
+#include "xenlib/xen/network/connection.h"
+#include "xenlib/xencache.h"
 #include "../controls/dropdownbutton.h"
 #include "../dialogs/savesearchdialog.h"
 #include "../dialogs/warningdialogs/warningdialog.h"
@@ -125,16 +129,7 @@ void SearchTabPage::SetObject(QSharedPointer<XenObject> object)
     if (!this->m_connection)
         return;
 
-    QStringList refs;
-    QStringList types;
-    if (!object.isNull() && !object->OpaqueRef().isEmpty())
-    {
-        refs.append(object->OpaqueRef());
-        types.append(object->GetObjectTypeName());
-    }
-
-    Search* search = Search::SearchFor(refs, types, this->m_connection);
-    this->setSearch(search);
+    this->setSearch(this->defaultSearch());
 }
 
 void SearchTabPage::setSearch(Search* search)
@@ -308,10 +303,18 @@ Search* SearchTabPage::defaultSearch() const
 {
     QStringList refs;
     QStringList types;
-    if (this->m_object && !this->m_object->OpaqueRef().isEmpty())
+    if (this->m_connection && this->m_object && !this->m_object->OpaqueRef().isEmpty())
     {
-        refs.append(this->m_object->OpaqueRef());
-        types.append(this->m_object->GetObjectTypeName());
+        // C# MainWindow: whatever is selected, its pool or standalone server is shown
+        XenCache* cache = this->m_connection->GetCache();
+        QSharedPointer<XenObject> top = cache->GetPool();
+        if (!top && cache->GetPoolOfOne())
+            top = cache->GetPoolOfOne()->GetMasterHost();
+        if (top)
+        {
+            refs.append(top->OpaqueRef());
+            types.append(top->GetObjectTypeName());
+        }
     }
     return Search::SearchFor(refs, types, this->m_connection);
 }

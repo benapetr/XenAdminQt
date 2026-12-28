@@ -1910,6 +1910,28 @@ private slots:
         QVERIFY(base.GetGrouping());
     }
 
+    void searchOfAServerOrPoolMatchesItsObjects()
+    {
+        XenConnection connection;
+        XenCache* cache = connection.GetCache();
+        cache->Update(XenObjectType::Pool, "OpaqueRef:p", QVariantMap{{"uuid", "pool-uuid"}, {"name_label", "pool"}, {"master", "OpaqueRef:h1"}});
+        for (const QString& n : {QString("1"), QString("2")})
+        {
+            cache->Update(XenObjectType::Host, "OpaqueRef:h" + n, QVariantMap{{"uuid", "host-uuid-" + n}, {"name_label", "host"}});
+            cache->Update(XenObjectType::VM, "OpaqueRef:vm" + n, QVariantMap{{"uuid", "vm-uuid-" + n}, {"name_label", "vm"},
+                                                                              {"power_state", "Running"}, {"resident_on", "OpaqueRef:h" + n}});
+        }
+        const auto matches = [&](const QString& type, const QString& ref, const QString& vmRef)
+        {
+            std::unique_ptr<Search> search(Search::SearchFor({ref}, {type}, &connection));
+            return search->GetQuery()->match(cache->ResolveObjectData(XenObjectType::VM, vmRef), "vm", &connection);
+        };
+        QVERIFY(matches("host", "OpaqueRef:h1", "OpaqueRef:vm1"));
+        QVERIFY(!matches("host", "OpaqueRef:h1", "OpaqueRef:vm2"));
+        QVERIFY(matches("pool", "OpaqueRef:p", "OpaqueRef:vm1"));
+        QVERIFY(matches("pool", "OpaqueRef:p", "OpaqueRef:vm2"));
+    }
+
     void searchManagerListsBuiltInAndPoolSearches()
     {
         SearchManager* manager = SearchManager::instance();

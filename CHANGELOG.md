@@ -332,6 +332,8 @@ are omitted.
   server was disconnected or the object was deleted
 - Events of virtual machines that were deleted since didn't say which VM they were about.
   They now show its name, and the details of an event show the UUID if the object is gone
+- The Search tab of a server or pool was always empty. It now shows the pool or standalone
+  server of the selected object, also if that is a VM, storage or a network
 
 ## [v0.2.0-beta] - 2026-11-26
 

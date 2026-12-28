@@ -262,7 +262,7 @@ static QString getObjectUuid(XenConnection* conn, const QString& objType, const 
     if (!object)
         return QString();
 
-    return object->OpaqueRef();
+    return object->GetUUID();
 }
 
 static QString getPoolUuid(XenConnection* conn)
