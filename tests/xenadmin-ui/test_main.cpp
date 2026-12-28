@@ -450,6 +450,40 @@ private slots:
         QCOMPARE(authFailed.count(), 0);
     }
 
+    void windowShortcutsGoToTheConsole_data()
+    {
+        QTest::addColumn<bool>("connected");
+        QTest::newRow("connected") << true;
+        QTest::newRow("no console") << false;
+    }
+
+    void windowShortcutsGoToTheConsole()
+    {
+        QFETCH(bool, connected);
+        QWidget window;
+        QAction quit;
+        quit.setShortcut(QKeySequence("Ctrl+Q"));
+        window.addAction(&quit);
+        QSignalSpy triggered(&quit, &QAction::triggered);
+        VNCGraphicsClient vnc(&window);
+        vnc.setFocusPolicy(Qt::StrongFocus);
+        VncPair pair;
+        if (connected)
+        {
+            QVERIFY(openVncPair(pair));
+            vnc.Connect(pair.clientSide, QString());
+        }
+        window.show();
+        window.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        vnc.setFocus();
+        QVERIFY(vnc.hasFocus());
+
+        // Ctrl+Q typed in the guest must not quit the program
+        QTest::keyClick(&vnc, Qt::Key_Q, Qt::ControlModifier);
+        QCOMPARE(triggered.count(), connected ? 0 : 1);
+    }
+
     void vncClientReportsWrongPassword()
     {
         VncPair pair;

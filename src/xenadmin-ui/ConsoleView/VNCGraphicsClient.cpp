@@ -1282,6 +1282,14 @@ void VNCGraphicsClient::renderDamage()
 
 bool VNCGraphicsClient::event(QEvent* event)
 {
+    // C# MenuShortcutsEnabled = false while the console has the focus: Ctrl+Q and the like are for the guest.
+    // Accepting this makes Qt send the key as a normal key press instead of using it as a shortcut.
+    if (event->type() == QEvent::ShortcutOverride && this->m_connected)
+    {
+        event->accept();
+        return true;
+    }
+
     // Intercept Tab and Shift+Tab before Qt uses them for focus navigation
     // This ensures Tab key is sent to the VNC server instead of changing focus
     if (event->type() == QEvent::KeyPress || event->type() == QEvent::KeyRelease)

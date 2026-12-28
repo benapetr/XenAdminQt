@@ -366,6 +366,8 @@ are omitted.
   reboot.
 - Full screen consoles no longer trap the mouse and keyboard: the bar at the top with the
   exit button can be used, and the main window reacts to the mouse again afterwards.
+- Shortcuts of the main window no longer fire while you type in a VM console. Ctrl+Q
+  (Cmd+Q on macOS) and the like go to the VM instead of quitting the program.
 
 ## [v0.2.0-beta] - 2026-11-26
 
