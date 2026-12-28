@@ -417,6 +417,8 @@ are omitted.
   going back
 - Servers removed from a pool with the Pool menu or a context menu are connected again
   after their reboot
+- The context menu of standalone servers has "Add to Pool", "Disconnect" and "Reconnect
+  As..."
 
 ## [v0.2.0-beta] - 2026-11-26
 

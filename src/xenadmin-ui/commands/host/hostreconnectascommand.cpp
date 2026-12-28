@@ -33,7 +33,9 @@
 #include "xenlib/xen/network/connection.h"
 #include "xenlib/xen/host.h"
 #include "xenlib/xen/pool.h"
+#include <QtCore/QPointer>
 #include <QtCore/QTimer>
+#include <memory>
 
 HostReconnectAsCommand::HostReconnectAsCommand(MainWindow* mainWindow, QObject* parent) : HostCommand(mainWindow, parent)
 {
@@ -82,21 +84,30 @@ void HostReconnectAsCommand::Run()
     conn->SetPassword(dialog.password());
     conn->SetExpectPasswordIsCorrect(true);
 
-    if (this->m_disconnectHandler)
-        QObject::disconnect(this->m_disconnectHandler);
-    this->m_reconnectConnection = conn;
-    this->m_disconnectHandler = connect(conn, &XenConnection::ConnectionStateChanged, this, &HostReconnectAsCommand::onReconnectConnectionStateChanged);
+    // This command is gone by then when it was started from a context menu
+    MainWindow* mainWindow = MainWindow::instance();
+    const QPointer<XenConnection> connection(conn);
+    auto handler = std::make_shared<QMetaObject::Connection>();
+    *handler = connect(conn, &XenConnection::ConnectionStateChanged, mainWindow, [mainWindow, connection, handler]()
+    {
+        if (!connection || connection->IsConnected())
+            return;
 
-    DisconnectCommand disconnectCmd(MainWindow::instance(), conn, true, this);
+        QObject::disconnect(*handler);
+        QTimer::singleShot(500, mainWindow, [mainWindow, connection]()
+        {
+            if (!connection)
+                return;
+            mainWindow->ShowStatusMessage("Reconnecting as different user...");
+            XenConnectionUI::BeginConnect(connection, true, mainWindow, true);
+        });
+    });
+
+    DisconnectCommand disconnectCmd(mainWindow, conn, true, this);
     disconnectCmd.Run();
 
-    if (conn->IsConnected())
-    {
-        if (this->m_disconnectHandler)
-            QObject::disconnect(this->m_disconnectHandler);
-        this->m_disconnectHandler = QMetaObject::Connection();
-        this->m_reconnectConnection.clear();
-    }
+    if (connection && connection->IsConnected())
+        QObject::disconnect(*handler);
 }
 
 QString HostReconnectAsCommand::MenuText() const
@@ -120,28 +131,4 @@ QSharedPointer<Host> HostReconnectAsCommand::getReconnectHost() const
 
     QSharedPointer<Host> coordinator = pool->GetMasterHost();
     return (coordinator && coordinator->IsValid()) ? coordinator : QSharedPointer<Host>();
-}
-
-void HostReconnectAsCommand::onReconnectConnectionStateChanged()
-{
-    if (!this->m_reconnectConnection)
-        return;
-
-    if (this->m_reconnectConnection->IsConnected())
-        return;
-
-    if (this->m_disconnectHandler)
-        QObject::disconnect(this->m_disconnectHandler);
-    this->m_disconnectHandler = QMetaObject::Connection();
-
-    QTimer::singleShot(500, this, &HostReconnectAsCommand::startReconnect);
-}
-
-void HostReconnectAsCommand::startReconnect()
-{
-    if (!this->m_reconnectConnection)
-        return;
-
-    MainWindow::instance()->ShowStatusMessage("Reconnecting as different user...");
-    XenConnectionUI::BeginConnect(this->m_reconnectConnection, true, MainWindow::instance(), true);
 }

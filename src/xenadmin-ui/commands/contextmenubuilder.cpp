@@ -1056,7 +1056,8 @@ void ContextMenuBuilder::buildHostContextMenu(QMenu* menu, QSharedPointer<Host> 
         return;
     }
 
-    const bool inPool = !selectedHost->GetPoolRef().isEmpty();
+    // Standalone servers have a pool object too, but it isn't visible
+    const bool inPool = !selectedHost->GetPool().isNull();
 
     // New VM command (available for both pool and standalone hosts)
     NewVMCommand* newVMCmd = new NewVMCommand(this->m_mainWindow, this);

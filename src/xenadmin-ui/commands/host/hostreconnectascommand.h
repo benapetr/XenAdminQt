@@ -29,8 +29,6 @@
 #define HOSTRECONNECTASCOMMAND_H
 
 #include "hostcommand.h"
-#include <QtCore/QPointer>
-#include <QtCore/QMetaObject>
 
 class XenConnection;
 
@@ -46,14 +44,8 @@ class HostReconnectAsCommand : public HostCommand
         void Run() override;
         QString MenuText() const override;
 
-    private slots:
-        void onReconnectConnectionStateChanged();
-        void startReconnect();
-
     private:
         QSharedPointer<Host> getReconnectHost() const;
-        QPointer<XenConnection> m_reconnectConnection;
-        QMetaObject::Connection m_disconnectHandler;
 };
 
 #endif // HOSTRECONNECTASCOMMAND_H
