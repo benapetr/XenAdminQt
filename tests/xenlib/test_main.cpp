@@ -58,6 +58,7 @@
 #include "xenlib/xen/actions/vm/exportapplianceaction.h"
 #include "xenlib/xen/actions/vm/vmimportactionbase.h"
 #include "xenlib/xen/actions/vm/vmrebootaction.h"
+#include "xenlib/xen/actions/network/createbondaction.h"
 #include "xenlib/xen/actions/vm/vmshutdownaction.h"
 #include "xenlib/xensearch/group.h"
 #include "xenlib/xensearch/iacceptgroups.h"
@@ -5270,6 +5271,86 @@ private slots:
         if (onlyDns)
             wanted = QStringList{"OpaqueRef:pif2 Static 10.0.0.22 255.255.0.0 10.0.0.252 10.0.0.2", "OpaqueRef:pif1 Static 10.0.0.9 255.255.0.0 10.0.0.251 10.0.0.2"};
         QCOMPARE(settings, wanted);
+    }
+
+    void namedInterfacesCanBeBonded_data()
+    {
+        QTest::addColumn<QString>("bondName"); // What the server has given the new bond already
+        QTest::newRow("bond without a name") << "";
+        QTest::newRow("bond with a name") << "storage";
+    }
+
+    void namedInterfacesCanBeBonded()
+    {
+        if (!QSslSocket::supportsSsl())
+            QSKIP("TLS backend unavailable");
+        QFETCH(QString, bondName);
+
+        QMutex mutex;
+        QMap<QString, QString> names{{"p1", "storage"}, {"p2", "backup"}};
+        if (!bondName.isEmpty())
+            names.insert("b1", bondName);
+        QStringList destroyed;
+        QString result;
+        TransportTestServer api(QFINDTESTDATA("transport-testdata/server-cert.pem"), QFINDTESTDATA("transport-testdata/server-key.pem"),
+                                {TransportTestServer::Login});
+        api.setKeepAlive();
+        api.setHandler([&](const QString& method, const QJsonArray& params, QJsonValue& answer)
+        {
+            QMutexLocker locker(&mutex);
+            const QString ref = params.at(1).toString();
+            answer = "";
+            if (method == "PIF.remove_from_other_config")
+                names.remove(ref);
+            else if (method == "PIF.add_to_other_config" && names.contains(ref))
+                answer = QJsonObject{{"api_error", QJsonArray{"MAP_DUPLICATE_KEY", "PIF", "other_config", ref, params.at(2)}}};
+            else if (method == "PIF.add_to_other_config")
+                names.insert(ref, params.at(3).toString());
+            else if (method.startsWith("Async."))
+            {
+                answer = "OpaqueRef:task";
+                result = method == "Async.network.create" ? "net" : "bond";
+                if (method.endsWith("destroy"))
+                    destroyed.append(method);
+            } else if (method == "network.destroy")
+                destroyed.append(method);
+            else if (method == "task.get_record")
+                answer = QJsonObject{{"status", "success"}, {"progress", 1.0}, {"result", result}, {"error_info", QJsonArray()}};
+            else if (method != "network.remove_from_other_config" && method != "task.destroy")
+                return false;
+            return true;
+        });
+        const int port = api.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected() && connection.IsConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+        const auto noSession = qScopeGuard([&connection]() { connection.SetSession(nullptr); });
+
+        XenCache* cache = connection.GetCache();
+        cache->Update(XenObjectType::Pool, "pool", {{"uuid", "pool"}, {"master", "host"}});
+        cache->Update(XenObjectType::Host, "host", {{"uuid", "host"}, {"name_label", "host"}, {"PIFs", QVariantList{"p1", "p2", "b1"}}});
+        for (const QString& ref : {QString("p1"), QString("p2"), QString("b1")})
+        {
+            QVariantMap otherConfig;
+            if (names.contains(ref))
+                otherConfig.insert("management_purpose", names.value(ref));
+            cache->Update(XenObjectType::PIF, ref, {{"uuid", ref}, {"device", ref}, {"host", "host"}, {"physical", ref != "b1"}, {"other_config", otherConfig}});
+        }
+        cache->Update(XenObjectType::Network, "net", {{"uuid", "net"}, {"PIFs", QVariantList{"b1"}}});
+        cache->Update(XenObjectType::Bond, "bond", {{"uuid", "bond"}, {"master", "b1"}, {"slaves", QVariantList{"p1", "p2"}}, {"primary_slave", "p1"}});
+
+        CreateBondAction action(&connection, "bond", {"p1", "p2"}, true, 1500, "active-backup", "");
+        action.RunAsync();
+        QTRY_VERIFY_WITH_TIMEOUT(action.GetState() > AsyncOperation::Running, 15000);
+        QThreadPool::globalInstance()->waitForDone(5000);
+        QCOMPARE(action.GetErrorMessage(), QString());
+        QCOMPARE(destroyed, QStringList());
+        QCOMPARE(names, (QMap<QString, QString>{{"b1", "backup"}})); // An interface has one name, the last one is kept like in XenCenter
     }
 
     void managementCanSwapNetworks_data()

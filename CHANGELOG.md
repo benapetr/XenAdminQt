@@ -260,6 +260,7 @@ are omitted.
   which the servers refused after others may have been changed already
 - Pressing OK in Configure IP Addresses no longer removes the IP address of an interface
   that the dialog didn't show, because its network is hidden
+- NICs that both have a name as secondary interfaces can be bonded
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 
