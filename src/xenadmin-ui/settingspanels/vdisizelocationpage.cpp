@@ -201,6 +201,12 @@ void VdiSizeLocationPage::validateSize()
         return;
 
     const qint64 newSize = this->selectedSizeBytes();
+    if (newSize == this->m_originalSize)
+    {
+        this->ui->warningLabel->clear();
+        return;
+    }
+
     if (newSize < this->m_originalSize)
     {
         this->ui->warningLabel->setText(tr("Cannot decrease virtual disk size. Only increases are supported."));
@@ -248,5 +254,7 @@ void VdiSizeLocationPage::updateSubText()
 qint64 VdiSizeLocationPage::selectedSizeBytes() const
 {
     const double sizeGb = this->ui->sizeSpinBox->value();
+    if (sizeGb == this->m_originalSizeGb) // The box shows it rounded
+        return this->m_originalSize;
     return static_cast<qint64>(sizeGb * 1024.0 * 1024.0 * 1024.0);
 }
