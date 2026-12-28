@@ -347,6 +347,8 @@ are omitted.
 - Connecting asks for another password only when the user name or password is wrong. Other
   reasons, such as a user without a role or a server that is still booting, are shown
   instead, and a wrong password is no longer sent three times when nobody can be asked
+- A user name corrected in the prompt after a failed login is now used; the app kept
+  trying the old user name with the new password
 
 ## [v0.2.0-beta] - 2026-11-26
 

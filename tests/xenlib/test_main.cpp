@@ -6541,7 +6541,7 @@ private slots:
         QSignalSpy closed(&connection, &XenConnection::ConnectionClosed);
 
         // Whoever is asked cancels
-        connection.BeginConnect(false, prompt ? XenConnection::PasswordPrompt([&asked](const QString&, QString*)
+        connection.BeginConnect(false, prompt ? XenConnection::PasswordPrompt([&asked](QString*, QString*)
         {
             ++asked;
             return false;
@@ -6559,6 +6559,62 @@ private slots:
             QCOMPARE(results.first().at(0).toBool(), false);
             QCOMPARE(connection.GetLastFailureDescription().value(0), error);
         }
+    }
+
+    void otherCredentialsFromThePromptAreUsed()
+    {
+        QMutex mutex;
+        QStringList tried;
+        TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"), QFINDTESTDATA("transport-testdata/server-key.pem"), {});
+        server.setHandler([&](const QString& method, const QJsonArray& params, QJsonValue& answer)
+        {
+            answer = QJsonValue(QJsonValue::Null);
+            if (method == "session.login_with_password")
+            {
+                const QString user = params.at(0).toString() + "/" + params.at(1).toString();
+                QMutexLocker locker(&mutex);
+                tried.append(user);
+                if (user == "admin/right")
+                    answer = "OpaqueRef:session";
+                else
+                    answer = QJsonObject{{"api_error", QJsonArray{"SESSION_AUTHENTICATION_FAILED"}}};
+            } else if (method == "event.from")
+            {
+                QThread::msleep(200);
+                answer = QJsonObject{{"events", QJsonArray()}, {"token", "1"}};
+            } else if (method.endsWith("get_all_records"))
+                answer = QJsonObject();
+            return true;
+        });
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        connection.SetHostname("127.0.0.1");
+        connection.SetPort(port);
+        connection.SetUsername("rot");
+        connection.SetPassword("wrong");
+        QSignalSpy results(&connection, &XenConnection::ConnectionResult);
+
+        // First only the user name is corrected, then the password. Each question starts with the last answer.
+        QStringList shown;
+        connection.BeginConnect(false, [&](QString* username, QString* password)
+        {
+            shown.append(*username + "/" + *password + " " + connection.GetUsername());
+            *username = "admin";
+            if (shown.size() > 1)
+                *password = "right";
+            return shown.size() < 5;
+        });
+        QTRY_COMPARE_WITH_TIMEOUT(results.count(), 1, 20000);
+        QCOMPARE(results.first().at(0).toBool(), true);
+        QCOMPARE(shown, QStringList({"rot/wrong rot", "admin/wrong admin"}));
+        {
+            QMutexLocker locker(&mutex);
+            QCOMPARE(tried.mid(0, 3), QStringList({"rot/wrong", "admin/wrong", "admin/right"}));
+        }
+        QCOMPARE(connection.GetUsername(), QString("admin"));
+        QCOMPARE(connection.GetPassword(), QString("right"));
+        connection.EndConnect();
     }
 
     void lostCoordinatorIsSearchedOnTheOtherMembers()

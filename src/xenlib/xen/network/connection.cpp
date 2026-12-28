@@ -451,12 +451,10 @@ Session* XenConnection::GetNewSession(const QString& hostname,
         if (code == Failure::SESSION_AUTHENTICATION_FAILED && !isElevated && promptForNewPassword
             && !(cancelled && cancelled())) // The dialog that asks may be gone
         {
-            QString newPassword;
-            if (promptForNewPassword(currentPassword, &newPassword))
+            if (promptForNewPassword(&currentUsername, &currentPassword))
             {
-                currentPassword = newPassword;
-                if (!newPassword.isEmpty())
-                    this->d->password = newPassword;
+                this->d->username = currentUsername;
+                this->d->password = currentPassword;
                 attempt = -1;
                 delete newConn;
                 continue;
@@ -1178,8 +1176,8 @@ bool XenConnection::connectWorkerThread(const QSharedPointer<ConnectTask>& task,
     PasswordPrompt prompt;
     if (this->d->promptForNewPassword)
     {
-        prompt = [ask = this->d->promptForNewPassword, &promptCancelled](const QString& oldPassword, QString* newPassword) {
-            const bool answered = ask(oldPassword, newPassword);
+        prompt = [ask = this->d->promptForNewPassword, &promptCancelled](QString* username, QString* password) {
+            const bool answered = ask(username, password);
             promptCancelled = !answered;
             return answered;
         };

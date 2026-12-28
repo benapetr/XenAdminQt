@@ -59,7 +59,7 @@ class ConnectingToServerDialog : public QDialog
     private:
         void RegisterEventHandlers();
         void UnregisterEventHandlers();
-        bool HideAndPromptForNewPassword(const QString& oldPassword, QString* newPassword);
+        bool HideAndPromptForNewPassword(QString* username, QString* password);
         void Connection_ConnectionClosed();
         void Connection_BeforeConnectionEnd();
         void Connection_ConnectionMessageChanged(const QString& message);

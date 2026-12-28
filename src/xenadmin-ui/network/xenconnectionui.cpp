@@ -74,29 +74,27 @@ void XenConnectionUI::BeginConnect(XenConnection* connection,
 
     if (promptForNewPassword)
         connection->BeginConnect(initiateCoordinatorSearch,
-                                 [connection, promptForNewPassword](const QString& oldPassword, QString* newPassword) {
-                                     return promptForNewPassword(connection, oldPassword, newPassword);
+                                 [connection, promptForNewPassword](QString* username, QString* password) {
+                                     return promptForNewPassword(connection, username, password);
                                  });
     else
         connection->BeginConnect(initiateCoordinatorSearch);
 }
 
 bool XenConnectionUI::PromptForNewPassword(XenConnection* connection,
-                                           const QString& oldPassword,
                                            QWidget* owner,
-                                           QString* newPassword)
+                                           QString* username,
+                                           QString* password)
 {
     if (!connection)
         return false;
-
-    Q_UNUSED(oldPassword);
 
     AddServerDialog dialog(connection, true, owner);
     if (dialog.exec() != QDialog::Accepted)
         return false;
 
-    if (newPassword)
-        *newPassword = dialog.password();
+    *username = dialog.username();
+    *password = dialog.password();
 
     return true;
 }

@@ -103,7 +103,8 @@ class XENLIB_EXPORT XenConnection : public QObject
         void SetUsername(const QString& username);
         void SetPassword(const QString& password);
 
-        using PasswordPrompt = std::function<bool(const QString& oldPassword, QString* newPassword)>;
+        //! Asks for other credentials. Gets the ones that were refused and replaces them. Returns false if the user cancelled.
+        using PasswordPrompt = std::function<bool(QString* username, QString* password)>;
 
         XenAPI::Session* GetNewSession(const QString& hostname,
                                   int port,

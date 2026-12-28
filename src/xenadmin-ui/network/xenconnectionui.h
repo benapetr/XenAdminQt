@@ -41,10 +41,10 @@ class XenConnection;
 class XenConnectionUI
 {
     public:
-        using PasswordPrompt = std::function<bool(XenConnection* connection, const QString& oldPassword, QString* newPassword)>;
+        using PasswordPrompt = std::function<bool(XenConnection* connection, QString* username, QString* password)>;
 
         static void BeginConnect(XenConnection* connection, bool interactive, QWidget* owner, bool initiateCoordinatorSearch, const PasswordPrompt& promptForNewPassword = PasswordPrompt());
-        static bool PromptForNewPassword(XenConnection* connection, const QString& oldPassword, QWidget* owner, QString* newPassword);
+        static bool PromptForNewPassword(XenConnection* connection, QWidget* owner, QString* username, QString* password);
 
     private:
         static void RegisterEventHandlers(XenConnection* connection);

@@ -62,8 +62,8 @@ bool ConnectingToServerDialog::BeginConnect(QWidget* owner, bool initiateCoordin
     this->RegisterEventHandlers();
     // Called on the connect thread, which may outlive this dialog
     QPointer<ConnectingToServerDialog> self(this);
-    this->m_connection->BeginConnect(initiateCoordinatorSearch, [self](const QString& oldPassword, QString* newPassword) {
-        return self && self->HideAndPromptForNewPassword(oldPassword, newPassword);
+    this->m_connection->BeginConnect(initiateCoordinatorSearch, [self](QString* username, QString* password) {
+        return self && self->HideAndPromptForNewPassword(username, password);
     });
 
     if (this->m_connection->InProgress())
@@ -154,12 +154,11 @@ void ConnectingToServerDialog::CloseConnectingDialog()
     }, Qt::QueuedConnection);
 }
 
-bool ConnectingToServerDialog::HideAndPromptForNewPassword(const QString& oldPassword, QString* newPassword)
+bool ConnectingToServerDialog::HideAndPromptForNewPassword(QString* username, QString* password)
 {
-    Q_UNUSED(oldPassword);
     bool result = false;
 
-    QMetaObject::invokeMethod(this, [this, &result, newPassword]() {
+    QMetaObject::invokeMethod(this, [this, &result, username, password]() {
         const bool wasVisible = this->isVisible();
         if (wasVisible)
             this->hide();
@@ -168,8 +167,8 @@ bool ConnectingToServerDialog::HideAndPromptForNewPassword(const QString& oldPas
         if (dialog.exec() == QDialog::Accepted)
         {
             result = true;
-            if (newPassword)
-                *newPassword = dialog.password();
+            *username = dialog.username();
+            *password = dialog.password();
         }
 
         if (result && wasVisible)
