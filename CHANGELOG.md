@@ -395,6 +395,8 @@ are omitted.
   and with several VMs selected it only handled the first
 - Selecting an object, then a group in the tree and then the same object again kept
   showing the group's page, and the group was shown under the name of the object
+- Exporting an appliance with a dot in its name cut the name at the first dot, which could
+  overwrite another export without a question
 
 ## [v0.2.0-beta] - 2026-11-26
 

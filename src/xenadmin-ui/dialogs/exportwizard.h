@@ -112,7 +112,7 @@ class ExportWizard : public QWizard
         // Validate OVF/OVA destination directory and appliance name.
         // Returns true when valid.  Sets *resolvedPath to a path of the form
         // /dir/name.{ovf,ova} — callers use QFileInfo(resolvedPath).absolutePath()
-        // and QFileInfo(resolvedPath).baseName() to recover the parent directory and
+        // and QFileInfo(resolvedPath).completeBaseName() to recover the parent directory and
         // appliance name passed to ExportApplianceAction.
         // NOTE: for OVF the action writes the package into a sub-folder
         //   /dir/name/name.ovf  (not /dir/name.ovf).

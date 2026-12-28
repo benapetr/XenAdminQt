@@ -388,7 +388,7 @@ bool OvfWriter::createManifest(const OvfEnvelopeData& envelope,
         lines << QStringLiteral("SHA256 (%1)= %2").arg(name, hex);
     }
 
-    const QString baseName = QFileInfo(ovfFileName).baseName();
+    const QString baseName = QFileInfo(ovfFileName).completeBaseName();
     const QString mfPath   = packageDir + QStringLiteral("/") + baseName
                              + QStringLiteral(".mf");
     QFile mf(mfPath);
@@ -452,7 +452,7 @@ bool OvfWriter::createOva(const OvfEnvelopeData& envelope,
     for (const OvfDiskEntry& disk : filesOf(envelope))
         memberNames << disk.href;
 
-    const QString baseName  = QFileInfo(ovfFileName).baseName();
+    const QString baseName  = QFileInfo(ovfFileName).completeBaseName();
     const QString mfFile    = baseName + QStringLiteral(".mf");
     const QString certFile  = baseName + QStringLiteral(".cert");
 
@@ -578,7 +578,7 @@ bool OvfWriter::verifyPackage(const QString& packageDir,
                               const QString& ovfFileName,
                               QString& errorMsg) const
 {
-    const QString baseName = QFileInfo(ovfFileName).baseName();
+    const QString baseName = QFileInfo(ovfFileName).completeBaseName();
     const QString mfPath   = packageDir + QDir::separator()
                              + baseName + QStringLiteral(".mf");
 
@@ -650,7 +650,7 @@ bool OvfWriter::signPackage(const QString& packageDir,
                             QString& errorMsg) const
 {
 #ifdef XENADMIN_OPENSSL_AVAILABLE
-    const QString baseName  = QFileInfo(ovfFileName).baseName();
+    const QString baseName  = QFileInfo(ovfFileName).completeBaseName();
     const QString mfName    = baseName + QStringLiteral(".mf");
     const QString mfPath    = packageDir + QDir::separator() + mfName;
     const QString certOutPath = packageDir + QDir::separator()

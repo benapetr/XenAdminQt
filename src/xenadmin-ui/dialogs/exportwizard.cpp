@@ -182,7 +182,7 @@ void ExportWizard::accept()
         }
 
         const QString appDir = QFileInfo(resolvedPath).absolutePath();
-        const QString appName = QFileInfo(resolvedPath).baseName();
+        const QString appName = QFileInfo(resolvedPath).completeBaseName();
         ExportApplianceAction* action = new ExportApplianceAction(
             vms,
             appDir,

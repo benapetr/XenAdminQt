@@ -5265,24 +5265,25 @@ private slots:
         const auto noProxy = qScopeGuard([]() { QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::NoProxy)); });
 
         QTemporaryDir dir;
-        ExportApplianceAction action(vms, dir.path(), "backup", {}, false, true, QString(), QString(), true, compress, true);
+        ExportApplianceAction action(vms, dir.path(), "web.backup", {}, false, true, QString(), QString(), true, compress, true);
         action.RunSync(&session);
         QVERIFY2(action.GetState() == AsyncOperation::Completed, qPrintable(action.GetErrorMessage()));
         QCOMPARE(server.requests().size(), 3);
 
         const QString suffix = compress ? ".vhd.gz" : ".vhd";
-        for (const QString& file : {QString("backup/backup.ovf"), QString("backup.ova")})
+        for (const QString& file : {QString("web.backup/web.backup.ovf"), QString("web.backup.ova")})
         {
             const OvfPackage package(dir.filePath(file));
             QVERIFY2(package.IsValid(), qPrintable(package.ParseError()));
+            QCOMPARE(package.PackageName(), QString("web.backup"));
             QCOMPARE(package.DiskFileRefs(), QStringList({"web-vdi" + suffix, "shared-vdi" + suffix, "db-vdi" + suffix}));
             QCOMPARE(package.DiskFileRefsBySystem().value("web-uuid"), QStringList({"web-vdi" + suffix, "shared-vdi" + suffix}));
             QCOMPARE(package.DiskFileRefsBySystem().value("db-uuid"), QStringList({"db-vdi" + suffix, "shared-vdi" + suffix}));
         }
         QTemporaryDir extracted;
         QString error;
-        QVERIFY2(OvfPackage::ExtractAllToDir(dir.filePath("backup.ova"), extracted.path(), error), qPrintable(error));
-        QVERIFY2(OvfPackage::VerifyManifest(extracted.path(), "backup", error), qPrintable(error));
+        QVERIFY2(OvfPackage::ExtractAllToDir(dir.filePath("web.backup.ova"), extracted.path(), error), qPrintable(error));
+        QVERIFY2(OvfPackage::VerifyManifest(extracted.path(), "web.backup", error), qPrintable(error));
         QCOMPARE(QDir(extracted.path()).entryList(QDir::Files).size(), 5); // Three disks, the descriptor and the manifest
     }
 
