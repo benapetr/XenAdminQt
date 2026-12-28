@@ -314,6 +314,10 @@ are omitted.
 - If an operation with a progress dialog failed, the dialog disappeared without a message
   in many places, for example when the server refused changes made in a properties dialog.
   It now stays open and shows the error
+- Pressing Esc closed the progress dialog although the operation was still running, so the
+  import wizard could go on with an incomplete file and storage could be created twice.
+  Esc now cancels the operation if that is possible, and the dialog stays open until the
+  operation has ended
 
 ## [v0.2.0-beta] - 2026-11-26
 

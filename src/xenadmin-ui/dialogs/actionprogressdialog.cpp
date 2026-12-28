@@ -58,6 +58,7 @@ ActionProgressDialog::ActionProgressDialog(AsyncOperation* operation, QWidget* p
     this->ui->setupUi(this);
 
     // Connect operation signals
+    connect(this->m_operation, &AsyncOperation::started, this, &ActionProgressDialog::onOperationChanged);
     connect(this->m_operation, &AsyncOperation::completed, this, &ActionProgressDialog::onOperationCompleted);
     connect(this->m_operation, &AsyncOperation::failed, this, &ActionProgressDialog::onOperationCompleted);
     connect(this->m_operation, &AsyncOperation::cancelled, this, &ActionProgressDialog::onOperationCompleted);
@@ -70,6 +71,7 @@ ActionProgressDialog::ActionProgressDialog(AsyncOperation* operation, QWidget* p
     this->ui->progressBar->setMaximum(100);
     this->updateStatusLabel();
     this->ui->cancelButton->setEnabled(this->m_operation->CanCancel());
+    this->ui->cancelButton->setVisible(true);
 
     this->hideTitleBarIcons();
     this->setWindowTitle(qApp->applicationName());
@@ -127,6 +129,8 @@ void ActionProgressDialog::onOperationCompleted()
         return;
     }
 
+    this->m_operationEnded = true;
+
     qDebug() << "[OperationProgressDialog] Operation completed:"
              << "Title:" << this->m_operation->GetTitle()
              << "hasError:" << this->m_operation->HasError()
@@ -154,6 +158,19 @@ void ActionProgressDialog::onOperationCompleted()
     // Error - show error state
     qWarning() << "[OperationProgressDialog] Operation failed, calling switchToErrorState()";
     this->switchToErrorState();
+}
+
+void ActionProgressDialog::reject()
+{
+    // The caller would go on as if the operation had ended
+    if (this->m_operation && !this->m_operationEnded)
+    {
+        if (this->ui->cancelButton->isVisible())
+            this->ui->cancelButton->click();
+        return;
+    }
+
+    QDialog::reject();
 }
 
 void ActionProgressDialog::onCancelClicked()

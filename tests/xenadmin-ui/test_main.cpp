@@ -1309,6 +1309,47 @@ private slots:
                  qMakePair(int(QDialog::Rejected), QString()));
     }
 
+    void escDoesNotLeaveARunningOperation()
+    {
+        for (bool canCancel : {false, true})
+        {
+            std::atomic_bool finish{false};
+            std::atomic_bool ended{false};
+            auto* operation = new DelegatedAsyncOperation("runs", "", [&](DelegatedAsyncOperation* self)
+            {
+                while (!finish)
+                    QThread::msleep(5);
+                ended = true;
+                if (self->IsCancelRequested())
+                    throw AsyncOperation::CancelledException();
+            });
+            operation->SetCanCancel(true);
+            ActionProgressDialog dialog(operation);
+            dialog.setShowCancel(canCancel);
+
+            bool stayedOpen = false;
+            QTimer::singleShot(200, &dialog, [&]()
+            {
+                QTest::keyClick(&dialog, Qt::Key_Escape);
+                dialog.close(); // As the window manager does
+                stayedOpen = dialog.isVisible();
+                finish = true;
+            });
+            const int result = dialog.exec();
+            QVERIFY(stayedOpen);
+            QVERIFY(ended);
+            QCOMPARE(operation->IsCancelled(), canCancel);
+            QCOMPARE(result, int(canCancel ? QDialog::Rejected : QDialog::Accepted));
+            delete operation;
+        }
+
+        // Without an operation there is nothing to wait for
+        ActionProgressDialog text("Please wait");
+        text.show();
+        QTest::keyClick(&text, Qt::Key_Escape);
+        QVERIFY(!text.isVisible());
+    }
+
     void alertsAreSavedFromAnyPageOfTheDialog()
     {
         XenConnection connection;

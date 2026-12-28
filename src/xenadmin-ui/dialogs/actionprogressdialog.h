@@ -97,7 +97,8 @@ class ActionProgressDialog : public QDialog
         }
 
         /**
-         * @brief Set whether to show cancel button
+         * @brief Set whether to show cancel button. In C# it is off unless asked for, but there most of our
+         * operations run in the background, while here nobody gets out of the dialog without it
          */
         void setShowCancel(bool show);
 
@@ -108,6 +109,13 @@ class ActionProgressDialog : public QDialog
         {
             return this->m_operation;
         }
+
+    public slots:
+        /**
+         * @brief Esc and the window manager end up here. Until the operation has ended, this only asks it to
+         * cancel, if there is a Cancel button
+         */
+        void reject() override;
 
     signals:
         /**
@@ -172,6 +180,7 @@ class ActionProgressDialog : public QDialog
         // Flags
         bool m_showTryAgainMessage;
         bool m_showException;
+        bool m_operationEnded = false;
         bool m_staticMode; // True for text-only mode (no operation)
 };
 
