@@ -31,6 +31,7 @@
 #include "../../xenlib/xen/network/connection.h"
 #include "../../xenlib/xen/failure.h"
 #include <QtCore/QDateTime>
+#include <QtWidgets/QApplication>
 #include <QtWidgets/QMessageBox>
 #include <QtWidgets/QDialog>
 #include <QtWidgets/QMessageBox>
@@ -43,8 +44,7 @@ QHash<XenConnection*, QMetaObject::Connection> XenConnectionUI::s_disconnectedHa
 void XenConnectionUI::BeginConnect(XenConnection* connection,
                                    bool interactive,
                                    QWidget* owner,
-                                   bool initiateCoordinatorSearch,
-                                   const PasswordPrompt& promptForNewPassword)
+                                   bool initiateCoordinatorSearch)
 {
     if (!connection)
         return;
@@ -72,31 +72,34 @@ void XenConnectionUI::BeginConnect(XenConnection* connection,
         return;
     }
 
-    if (promptForNewPassword)
-        connection->BeginConnect(initiateCoordinatorSearch,
-                                 [connection, promptForNewPassword](QString* username, QString* password) {
-                                     return promptForNewPassword(connection, username, password);
-                                 });
-    else
-        connection->BeginConnect(initiateCoordinatorSearch);
+    connection->BeginConnect(initiateCoordinatorSearch,
+                             [connection = QPointer<XenConnection>(connection), owner = QPointer<QWidget>(owner)](QString* username, QString* password) {
+                                 return PromptForNewPassword(connection, owner, username, password);
+                             });
 }
 
-bool XenConnectionUI::PromptForNewPassword(XenConnection* connection,
-                                           QWidget* owner,
+bool XenConnectionUI::PromptForNewPassword(const QPointer<XenConnection>& connection,
+                                           const QPointer<QWidget>& owner,
                                            QString* username,
                                            QString* password)
 {
-    if (!connection)
-        return false;
+    bool result = false;
+    // Called on the connect thread. The application object still handles calls while a connection waits for that thread
+    QMetaObject::invokeMethod(qApp, [&]() {
+        // It may have been disconnected or removed in the meantime
+        if (!connection || !connection->InProgress())
+            return;
 
-    AddServerDialog dialog(connection, true, owner);
-    if (dialog.exec() != QDialog::Accepted)
-        return false;
+        AddServerDialog dialog(connection, true, owner);
+        if (dialog.exec() != QDialog::Accepted)
+            return;
 
-    *username = dialog.username();
-    *password = dialog.password();
+        *username = dialog.username();
+        *password = dialog.password();
+        result = true;
+    }, Qt::BlockingQueuedConnection);
 
-    return true;
+    return result;
 }
 
 void XenConnectionUI::RegisterEventHandlers(XenConnection* connection)

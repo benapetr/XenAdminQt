@@ -6561,6 +6561,52 @@ private slots:
         }
     }
 
+    void onlyOnePasswordPromptIsOpenAtATime()
+    {
+        // After Connect All many connections may want to ask at once
+        TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"), QFINDTESTDATA("transport-testdata/server-key.pem"), {});
+        std::atomic<int> logins{0};
+        server.setHandler([&](const QString& method, const QJsonArray&, QJsonValue& answer)
+        {
+            answer = QJsonObject{{"api_error", QJsonArray{"SESSION_AUTHENTICATION_FAILED"}}};
+            if (method == "session.login_with_password")
+                ++logins;
+            return true;
+        });
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+
+        std::atomic<int> open{0}, asked{0};
+        std::atomic<bool> overlapped{false}, answer{false};
+        XenConnection connections[3];
+        for (XenConnection& connection : connections)
+        {
+            connection.SetHostname("127.0.0.1");
+            connection.SetPort(port);
+            connection.BeginConnect(false, [&](QString*, QString*)
+            {
+                ++asked;
+                if (++open > 1)
+                    overlapped = true;
+                while (!answer)
+                    QThread::msleep(5);
+                QThread::msleep(100);
+                --open;
+                return false;
+            });
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(logins == 3 && asked > 0, 10000);
+        QTest::qWait(300); // For the others to get to their question
+
+        // Whoever is ended while waiting for its turn isn't asked for any more
+        for (XenConnection& connection : connections)
+            connection.EndConnect();
+        answer = true;
+        QTest::qWait(500);
+        QCOMPARE(asked.load(), 1);
+        QVERIFY(!overlapped);
+    }
+
     void otherCredentialsFromThePromptAreUsed()
     {
         QMutex mutex;

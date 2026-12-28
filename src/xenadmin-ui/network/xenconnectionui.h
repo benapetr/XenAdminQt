@@ -32,7 +32,6 @@
 #include <QtCore/QObject>
 #include <QtCore/QPointer>
 #include <QtCore/QString>
-#include <functional>
 
 class QWidget;
 class ConnectingToServerDialog;
@@ -41,12 +40,10 @@ class XenConnection;
 class XenConnectionUI
 {
     public:
-        using PasswordPrompt = std::function<bool(XenConnection* connection, QString* username, QString* password)>;
-
-        static void BeginConnect(XenConnection* connection, bool interactive, QWidget* owner, bool initiateCoordinatorSearch, const PasswordPrompt& promptForNewPassword = PasswordPrompt());
-        static bool PromptForNewPassword(XenConnection* connection, QWidget* owner, QString* username, QString* password);
+        static void BeginConnect(XenConnection* connection, bool interactive, QWidget* owner, bool initiateCoordinatorSearch);
 
     private:
+        static bool PromptForNewPassword(const QPointer<XenConnection>& connection, const QPointer<QWidget>& owner, QString* username, QString* password);
         static void RegisterEventHandlers(XenConnection* connection);
         static void UnregisterEventHandlers(XenConnection* connection);
         static void HandleConnectionResult(XenConnection* connection, bool connected, const QString& error);

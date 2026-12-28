@@ -349,6 +349,8 @@ are omitted.
   instead, and a wrong password is no longer sent three times when nobody can be asked
 - A user name corrected in the prompt after a failed login is now used; the app kept
   trying the old user name with the new password
+- Connect All now asks for a missing or wrong password, one server at a time, as in
+  XenCenter, instead of only reporting that the user name and password don't match.
 
 ## [v0.2.0-beta] - 2026-11-26
 

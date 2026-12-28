@@ -1176,8 +1176,11 @@ bool XenConnection::connectWorkerThread(const QSharedPointer<ConnectTask>& task,
     PasswordPrompt prompt;
     if (this->d->promptForNewPassword)
     {
-        prompt = [ask = this->d->promptForNewPassword, &promptCancelled](QString* username, QString* password) {
-            const bool answered = ask(username, password);
+        prompt = [ask = this->d->promptForNewPassword, task, &promptCancelled](QString* username, QString* password) {
+            // C# PromptLock: after Connect All, ask for one server at a time
+            static QMutex promptMutex;
+            QMutexLocker locker(&promptMutex);
+            const bool answered = !task->Cancelled && ask(username, password);
             promptCancelled = !answered;
             return answered;
         };
