@@ -125,7 +125,8 @@ void MultipleAction::run()
         this->checkCancelled();
 
     this->SetPercentComplete(100);
-    this->SetDescription(this->m_endDescription);
+    if (exceptions.isEmpty()) // It says that all is done, and is shown together with the error
+        this->SetDescription(this->m_endDescription);
 
     // Handle multiple exceptions
     if (exceptions.size() > 1)

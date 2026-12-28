@@ -183,15 +183,6 @@ void AttachVirtualDiskCommand::performAttachment(AttachVirtualDiskDialog* dialog
     } else
     {
         qWarning() << "[AttachVirtualDiskCommand] Attachment failed or cancelled";
-        if (!action->GetErrorMessage().isEmpty())
-        {
-            qWarning() << "[AttachVirtualDiskCommand] Error message:" << action->GetErrorMessage();
-            QMessageBox::warning(mainWindow(), "Attach Disk Failed",
-                                 QString("Failed to attach virtual disk:\n\n%1").arg(action->GetErrorMessage()));
-        } else
-        {
-            qWarning() << "[AttachVirtualDiskCommand] Dialog rejected but no error message";
-        }
     }
 }
 

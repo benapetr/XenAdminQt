@@ -134,8 +134,15 @@ void ActionProgressDialog::onOperationCompleted()
              << "errorMessage:" << this->m_operation->GetErrorMessage()
              << "state:" << this->m_operation->GetState();
 
+    // The user knows about it (C# action_Completed)
+    if (this->m_operation->IsCancelled())
+    {
+        this->reject();
+        return;
+    }
+
     // Check operation result
-    if (!this->m_operation->HasError() && !this->m_operation->IsCancelled())
+    if (!this->m_operation->HasError())
     {
         // Success - close dialog
         qDebug() << "[OperationProgressDialog] Operation succeeded, calling accept()";
@@ -144,8 +151,8 @@ void ActionProgressDialog::onOperationCompleted()
         return;
     }
 
-    // Error or cancelled - show error state
-    qWarning() << "[OperationProgressDialog] Operation failed or cancelled, calling switchToErrorState()";
+    // Error - show error state
+    qWarning() << "[OperationProgressDialog] Operation failed, calling switchToErrorState()";
     this->switchToErrorState();
 }
 
@@ -224,8 +231,7 @@ void ActionProgressDialog::switchToErrorState()
     this->ui->closeButton->setVisible(true);
     this->ui->closeButton->setFocus();
 
-    // Re-enable window controls
-    this->setWindowFlags(windowFlags() | Qt::WindowCloseButtonHint);
+    // The title bar stays without a close button: changing the window flags would hide the dialog, which ends exec()
 
     // Show error icon
     this->ui->iconLabel->setVisible(true);
@@ -237,19 +243,10 @@ void ActionProgressDialog::switchToErrorState()
     {
         QString errorText;
 
-        if (this->m_operation && !this->m_operation->GetErrorMessage().isEmpty())
-        {
+        if (this->m_operation)
             errorText = this->m_operation->GetErrorMessage();
-            QStringList details = this->m_operation->GetErrorDetails();
-            if (!details.isEmpty())
-                errorText += tr("\n\nDetails:\n- %1").arg(details.join("\n- "));
-        } else if (this->m_operation && this->m_operation->IsCancelled())
-        {
-            errorText = tr("Operation cancelled by user");
-        } else
-        {
+        if (errorText.isEmpty())
             errorText = tr("An internal error occurred");
-        }
 
         this->ui->exceptionLabel->setText(errorText);
         this->ui->exceptionLabel->setVisible(true);

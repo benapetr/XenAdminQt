@@ -1472,16 +1472,6 @@ void NewVMWizard::createVirtualMachine()
     int result = progressDialog->exec();
     if (result != QDialog::Accepted || action->HasError())
     {
-        QString error = action->GetErrorMessage();
-        QString step = action->GetDescription();
-        QStringList details = action->GetErrorDetails();
-        if (error.isEmpty())
-            error = tr("Failed to create virtual machine '%1'.").arg(this->m_vmName);
-        if (!step.isEmpty())
-            error += tr("\n\nStep: %1").arg(step);
-        if (!details.isEmpty())
-            error += tr("\n\nDetails:\n- %1").arg(details.join("\n- "));
-        QMessageBox::critical(this, tr("Failed to Create VM"), error);
         action->deleteLater();
         return;
     }

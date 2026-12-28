@@ -671,8 +671,7 @@ void VMStorageTabPage::onNewCDDriveLinkClicked(const QString& link)
     ActionProgressDialog* dialog = new ActionProgressDialog(createAction, this);
     if (dialog->exec() != QDialog::Accepted)
     {
-        QMessageBox::warning(this, tr("Failed"), tr("Failed to create CD/DVD drive."));
-        delete dialog;
+        delete dialog; // It has shown the error
         return;
     }
 
@@ -1055,18 +1054,8 @@ void VMStorageTabPage::runVbdPlugOperations(const QStringList& vbdRefs, bool plu
         this);
 
     ActionProgressDialog* dialog = new ActionProgressDialog(multi, this);
-    int result = dialog->exec();
+    dialog->exec(); // Shows the error if there is one
     delete dialog;
-
-    if (result == QDialog::Accepted)
-    {
-        // C# shows no success dialog here; status updates are handled elsewhere.
-    } else
-    {
-        QString failText = plug ? tr("Failed to activate virtual disk(s).")
-                                : tr("Failed to deactivate virtual disk(s).");
-        QMessageBox::warning(this, tr("Failed"), failText);
-    }
 
     this->refreshContent();
 

@@ -175,7 +175,6 @@ void AddVirtualDiskCommand::Run()
         if (createResult != QDialog::Accepted)
         {
             qWarning() << "[AddVirtualDiskCommand] VDI creation failed or cancelled";
-            QMessageBox::warning(MainWindow::instance(), tr("Failed"), tr("Failed to create virtual disk."));
             delete createDialog;
             return;
         }

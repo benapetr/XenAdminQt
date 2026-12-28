@@ -12,8 +12,10 @@
 #include "settingspanels/perfmonalertoptionspage.h"
 #include "settingspanels/customfieldsdisplaypage.h"
 #include "dialogs/newcustomfielddialog.h"
+#include "dialogs/actionprogressdialog.h"
 #include "settingspanels/networkgeneraleditpage.h"
 #include "settingspanels/perfmonalerteditpage.h"
+#include "xenlib/xen/actions/delegatedasyncoperation.h"
 #include "settingspanels/nrpeeditpage.h"
 #include "settingspanels/clusteringeditpage.h"
 #include "xenlib/xen/pool.h"
@@ -1268,6 +1270,43 @@ private slots:
         page.SetDefinitions({expires}, false);
         QVERIFY(textEditors().isEmpty());
         QCOMPARE(page.findChildren<QDateTimeEdit*>().size(), 1);
+    }
+
+    void progressDialogStaysOpenToShowAnError()
+    {
+        const auto fail = [](DelegatedAsyncOperation*) { throw std::runtime_error("The server refused"); };
+        // Runs exec(), and once the operation has ended says what the user sees and presses Close
+        const auto run = [](AsyncOperation* operation, bool deleteWhenFailed)
+        {
+            if (deleteWhenFailed)
+                connect(operation, &AsyncOperation::failed, operation, &QObject::deleteLater);
+            const QPointer<AsyncOperation> guard(operation);
+            ActionProgressDialog dialog(operation);
+            QString shown;
+            QTimer::singleShot(400, &dialog, [&]()
+            {
+                auto* close = dialog.findChild<QPushButton*>("closeButton");
+                auto* error = dialog.findChild<QLabel*>("exceptionLabel");
+                if (dialog.isVisible() && close->isVisible() && error->isVisible())
+                    shown = error->text();
+                if (deleteWhenFailed && guard)
+                    shown = "not deleted";
+                close->click();
+            });
+            const int result = dialog.exec();
+            delete guard.data();
+            return qMakePair(result, shown);
+        };
+
+        const auto refused = qMakePair(int(QDialog::Rejected), QString("The server refused"));
+        QCOMPARE(run(new DelegatedAsyncOperation("fails", "", fail), false), refused);
+        QCOMPARE(run(new DelegatedAsyncOperation("fails", "", fail), true), refused);
+
+        // There is nothing to say about the others, so they close by themselves
+        QCOMPARE(run(new DelegatedAsyncOperation("succeeds", "", [](DelegatedAsyncOperation*) {}), false),
+                 qMakePair(int(QDialog::Accepted), QString()));
+        QCOMPARE(run(new DelegatedAsyncOperation("cancelled", "", [](DelegatedAsyncOperation*) { throw AsyncOperation::CancelledException(); }), false),
+                 qMakePair(int(QDialog::Rejected), QString()));
     }
 
     void alertsAreSavedFromAnyPageOfTheDialog()

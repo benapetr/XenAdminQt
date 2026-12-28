@@ -757,19 +757,13 @@ bool ImportWizard::downloadUrlToFile(const QUrl& url, const QString& destPath, b
     DownloadFileAction* op = new DownloadFileAction(url, destPath, this);
     ActionProgressDialog dlg(op, this);
     dlg.setShowCancel(true);
+    if (optional)
+        connect(op, &AsyncOperation::failed, &dlg, &QDialog::reject); // Not worth an error message
     dlg.exec();
 
     const bool ok = !op->IsCancelled() && !op->IsFailed() && QFile::exists(destPath);
     if (!ok)
-    {
         QFile::remove(destPath);
-        if (!optional && op->IsFailed())
-        {
-            QMessageBox::warning(this, tr("Download Failed"),
-                                 tr("Could not download %1:\n%2")
-                                 .arg(url.toString(), op->GetErrorMessage()));
-        }
-    }
 
     return ok;
 }

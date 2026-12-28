@@ -1249,7 +1249,6 @@ void NewSRWizard::onScanISCSITarget()
     if (!action->IsCompleted())
     {
         this->resetIscsiIqns(tr("Scan failed"));
-        QMessageBox::critical(this, tr("Scan Failed"), tr("Failed to scan iSCSI target:\n\n%1").arg(probeFailureText(action)));
         return;
     }
 
@@ -1309,7 +1308,6 @@ void NewSRWizard::scanIscsiLuns()
         }
         this->resetIscsiLuns(tr("Scan failed"));
         this->onConfigurationChanged();
-        QMessageBox::critical(this, tr("Scan Failed"), tr("Failed to scan for LUNs:\n\n%1").arg(probeFailureText(action)));
         return;
     }
 
@@ -1475,7 +1473,6 @@ void NewSRWizard::onScanFibreDevices()
         this->ui->fibreStatusLabel->setVisible(true);
         this->ui->selectAllFibreButton->setEnabled(false);
         this->ui->clearAllFibreButton->setEnabled(false);
-        QMessageBox::critical(this, tr("Scan Failed"), tr("Failed to scan for Fibre Channel devices:\n\n%1").arg(err));
         this->m_discoveredFibreDevices.clear();
         this->ui->fibreDevicesList->clear();
     } else
@@ -2540,8 +2537,7 @@ void NewSRWizard::accept()
         progressDialog.setWindowTitle(tr("Creating Storage Repositories"));
     }
 
-    const int dialogResult = progressDialog.exec();
-    Q_UNUSED(dialogResult);
+    progressDialog.exec(); // Shows the error if there is one
 
     if (rootAction->IsCompleted() && !rootAction->HasError())
     {
@@ -2556,11 +2552,6 @@ void NewSRWizard::accept()
         QMessageBox::information(this, tr("Success"), successMsg);
         QDialog::accept();
         return;
-    }
-
-    if (rootAction->HasError())
-    {
-        QMessageBox::critical(this, tr("Error"), tr("Failed to complete storage operation:\n\n%1").arg(rootAction->GetErrorMessage()));
     }
 }
 

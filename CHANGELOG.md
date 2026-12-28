@@ -311,6 +311,9 @@ are omitted.
 - Changes in a properties dialog were lost if another tab was selected before pressing OK:
   alert thresholds, the HA restart priority, the bond mode, the iSCSI IQN of a server, the
   disk priority and the language of alert mails
+- If an operation with a progress dialog failed, the dialog disappeared without a message
+  in many places, for example when the server refused changes made in a properties dialog.
+  It now stays open and shows the error
 
 ## [v0.2.0-beta] - 2026-11-26
 

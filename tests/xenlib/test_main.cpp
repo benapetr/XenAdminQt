@@ -3788,6 +3788,7 @@ private slots:
             run(*oneFails);
             QCOMPARE(oneFails->GetState(), AsyncOperation::Failed);
             QCOMPARE(oneFails->GetErrorMessage(), QString("b"));
+            QVERIFY(oneFails->GetDescription() != "Done");
             QTRY_COMPARE(ran.load(), 6);
 
             const auto twoFail = group({member("a", fail), member("b", fail), member("c", succeed)}, 25);
