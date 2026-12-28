@@ -423,6 +423,7 @@ are omitted.
   context menu
 - Standalone servers are shown directly in the tree instead of inside a pool of the same
   name
+- Clicking a check box in the Edit Tags dialog works
 
 ## [v0.2.0-beta] - 2026-11-26
 

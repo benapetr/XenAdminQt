@@ -252,7 +252,8 @@ void NewTagDialog::addOrUpdateTag(const QString& tag, Qt::CheckState checkState)
     this->m_table->insertRow(row);
 
     QTableWidgetItem* checkItem = new QTableWidgetItem();
-    checkItem->setFlags(Qt::ItemIsSelectable | Qt::ItemIsEnabled | Qt::ItemIsUserCheckable);
+    // Not user checkable: onCellClicked toggles it, wherever in the cell the click was
+    checkItem->setFlags(Qt::ItemIsSelectable | Qt::ItemIsEnabled);
     checkItem->setCheckState(checkState);
     this->m_table->setItem(row, 0, checkItem);
 
