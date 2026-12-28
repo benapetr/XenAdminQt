@@ -297,6 +297,8 @@ are omitted.
   was still deleted, a new VM was still created and started, and the remaining VMs were
   still started. An operation now stops at its next step, and is only shown as cancelled
   once it has stopped
+- Cancelling the creation of a pool neither stopped the server that was joining nor kept
+  the remaining servers from joining
 
 ## [v0.2.0-beta] - 2026-11-26
 

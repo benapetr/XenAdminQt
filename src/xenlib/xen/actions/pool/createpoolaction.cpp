@@ -124,6 +124,7 @@ void CreatePoolAction::run()
             XenRpcAPI api(session);
             QDateTime startTime = QDateTime::currentDateTime();
             int lastDebug = 0;
+            bool cancelSent = false;
             qInfo() << "Started polling task" << taskRef;
 
             constexpr int kTaskPollIntervalMs = 900;
@@ -135,6 +136,20 @@ void CreatePoolAction::run()
                 {
                     lastDebug = currDebug;
                     qDebug() << "Polling for action:" << GetDescription();
+                }
+
+                // The task is the member's, so Cancel() can't cancel it through the coordinator. If the member doesn't
+                // stop, it still joins, and this has to wait for it.
+                if (!cancelSent && this->IsCancelRequested())
+                {
+                    cancelSent = true;
+                    try
+                    {
+                        api.CancelTask(taskRef);
+                    } catch (const std::exception& e)
+                    {
+                        qDebug() << "CreatePoolAction: The join could not be cancelled:" << e.what();
+                    }
                 }
 
                 QVariantMap taskRecord;
@@ -179,10 +194,7 @@ void CreatePoolAction::run()
                     return false;
                 }
                 if (status == "cancelled")
-                {
-                    setState(Cancelled);
-                    return false;
-                }
+                    this->cancelRun();
 
                 QThread::msleep(kTaskPollIntervalMs);
             }
@@ -192,6 +204,8 @@ void CreatePoolAction::run()
 
         for (int i = 0; i < this->m_members.size(); ++i)
         {
+            this->checkCancelled();
+
             XenConnection* memberConnection = this->m_memberConnections.at(i);
             // Note: Host* not used in simplified version
 

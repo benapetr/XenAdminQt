@@ -6,6 +6,7 @@
 #include "xenlib/xen/vm.h"
 #include "xenlib/xen/vdi.h"
 #include "xenlib/xen/actions/host/savepoweronsettingsaction.h"
+#include "xenlib/xen/actions/pool/createpoolaction.h"
 #include "xenlib/xen/actions/vm/vmcloneaction.h"
 #include "xenlib/xen/actions/vm/resumeandstartvmsaction.h"
 #include "xenlib/xen/actions/vm/vmdestroyaction.h"
@@ -3265,6 +3266,114 @@ private slots:
         QCOMPARE(action->HasError(), state == AsyncOperation::Failed);
         const QMutexLocker locker(&mutex);
         QCOMPARE(calls, made);
+    }
+
+    void poolIsCreated_data()
+    {
+        QTest::addColumn<bool>("cancel"); // While the first member joins
+        QTest::addColumn<QString>("task"); // How the member ends the task after that
+        QTest::addColumn<int>("state");
+        QTest::addColumn<QStringList>("calls");
+        QTest::addColumn<int>("connectionsLeft");
+        QTest::newRow("two members") << false << "" << int(AsyncOperation::Completed) << QStringList{"join 1", "join 2"} << 0;
+        QTest::newRow("cancelled") << true << "cancelled" << int(AsyncOperation::Cancelled) << QStringList{"join 1", "cancel 1"} << 2;
+        QTest::newRow("cancelled, joins anyway") << true << "success" << int(AsyncOperation::Cancelled) << QStringList{"join 1", "cancel 1"} << 1;
+    }
+
+    void poolIsCreated()
+    {
+        if (!QSslSocket::supportsSsl())
+            QSKIP("TLS backend unavailable");
+        QFETCH(bool, cancel);
+        QFETCH(QString, task);
+        QFETCH(int, state);
+        QFETCH(QStringList, calls);
+        QFETCH(int, connectionsLeft);
+
+        // The coordinator, 0, and two members, each with a server of its own
+        QMutex mutex;
+        QStringList made;
+        QSemaphore reached, mayGoOn;
+        std::vector<std::unique_ptr<TransportTestServer>> servers;
+        std::vector<std::unique_ptr<XenAPI::Session>> sessions;
+        QList<QPointer<XenConnection>> connections;
+        QList<QSharedPointer<Host>> hosts;
+        const auto cleanUp = qScopeGuard([&connections]()
+        {
+            for (const QPointer<XenConnection>& connection : std::as_const(connections))
+            {
+                if (!connection)
+                    continue;
+                connection->SetSession(nullptr);
+                Xen::ConnectionsManager::instance()->RemoveConnection(connection);
+                delete connection;
+            }
+        });
+        for (int i = 0; i < 3; ++i)
+        {
+            const QString number = QString::number(i);
+            servers.push_back(std::make_unique<TransportTestServer>(QFINDTESTDATA("transport-testdata/server-cert.pem"),
+                QFINDTESTDATA("transport-testdata/server-key.pem"), QVector<TransportTestServer::Reply>{TransportTestServer::Login}));
+            servers.back()->setKeepAlive();
+            servers.back()->setHandler([&, number](const QString& method, const QJsonArray&, QJsonValue& answer)
+            {
+                answer = "";
+                if (method == "session.login_with_password")
+                    return false;
+                bool wasCancelled = false;
+                {
+                    const QMutexLocker locker(&mutex);
+                    if (method == "Async.pool.join")
+                        made.append("join " + number);
+                    else if (method == "task.cancel")
+                        made.append("cancel " + number);
+                    wasCancelled = made.contains("cancel " + number);
+                }
+                if (method == "Async.pool.join")
+                {
+                    answer = "OpaqueRef:task";
+                    if (cancel)
+                    {
+                        reached.release();
+                        mayGoOn.tryAcquire(1, 10000);
+                    }
+                } else if (method == "task.get_record")
+                    answer = QJsonObject{{"status", wasCancelled ? task : "success"}, {"progress", 1.0}};
+                return true;
+            });
+            const int port = servers.back()->startListening();
+            QVERIFY(port > 0);
+            auto* connection = new XenConnection();
+            connections.append(connection);
+            Xen::ConnectionsManager::instance()->AddConnection(connection);
+            QVERIFY(connection->ConnectToHost("127.0.0.1", port, "test", "test"));
+            QTRY_VERIFY_WITH_TIMEOUT(connection->IsTransportConnected() && connection->IsConnected(), 5000);
+            sessions.push_back(std::make_unique<XenAPI::Session>(connection));
+            QVERIFY(sessions.back()->Login("test", "test"));
+            sessions.back()->SetOwnsSessionToken(false);
+            connection->SetSession(sessions.back().get());
+            const QString host = "OpaqueRef:host" + number;
+            connection->GetCache()->Update(XenObjectType::Pool, "OpaqueRef:pool" + number, QVariantMap{{"master", host}});
+            connection->GetCache()->Update(XenObjectType::Host, host, QVariantMap{{"name_label", "host" + number}});
+            hosts.append(connection->GetCache()->ResolveObject<Host>(host));
+        }
+
+        CreatePoolAction action(connections[0], hosts[0].data(), {connections[1], connections[2]}, {hosts[1].data(), hosts[2].data()}, "pool", "");
+        action.RunAsync();
+        if (cancel)
+        {
+            const bool wasReached = QTest::qWaitFor([&reached]() { return reached.tryAcquire(); }, 10000);
+            action.Cancel();
+            mayGoOn.release();
+            QVERIFY(wasReached);
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(action.GetState() > AsyncOperation::Running, 15000);
+        QTRY_VERIFY_WITH_TIMEOUT(QThreadPool::globalInstance()->waitForDone(100), 10000); // It may need this thread
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        const QMutexLocker locker(&mutex);
+        QCOMPARE(made, calls);
+        QCOMPARE(int(action.GetState()), state);
+        QCOMPARE(int(!connections[1].isNull()) + int(!connections[2].isNull()), connectionsLeft);
     }
 
     void protectedVmStart_data()
