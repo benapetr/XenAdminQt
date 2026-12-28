@@ -147,7 +147,9 @@ void NetworkGeneralEditPage::SetXenObject(QSharedPointer<XenObject> object,
     }
 
     // Populate UI from network data
-    long mtu = this->m_objectDataCopy_.value("MTU", 1500).toLongLong();
+    // C# EditNetworkPage: the present MTU can be outside the usual range, and must not be changed by showing it
+    const int mtu = this->m_objectDataCopy_.value("MTU", 1500).toInt();
+    this->ui->mtuSpinBox->setRange(qMin(mtu, 1500), qMax(mtu, 9216));
     this->ui->mtuSpinBox->setValue(mtu);
 
     // Auto-add to VMs checkbox
@@ -731,13 +733,7 @@ QVariantMap NetworkGeneralEditPage::GetModifiedObjectData() const
 
 bool NetworkGeneralEditPage::IsValidToSave() const
 {
-    // NOTE: Name validation is handled by GeneralEditPage
-
-    // MTU must be in valid range
-    int mtu = this->ui->mtuSpinBox->value();
-    if (mtu < 1500 || mtu > 9216)
-        return false;
-
+    // NOTE: Name validation is handled by GeneralEditPage, and the MTU is limited by its box
     return true;
 }
 

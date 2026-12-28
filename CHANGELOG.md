@@ -456,6 +456,8 @@ are omitted.
   changes that were applied already aren't saved again
 - macOS: a saved password that was encrypted with another key is always recognized as
   unreadable
+- Network properties: an MTU outside 1500-9216 is no longer changed, and the network
+  reconnected, by saving something else
 
 ## [v0.2.0-beta] - 2026-11-26
 

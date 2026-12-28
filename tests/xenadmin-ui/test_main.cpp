@@ -1774,6 +1774,29 @@ private slots:
         QVERIFY(!mtu->isEnabled());
     }
 
+    void unusualNetworkMtuStays()
+    {
+        XenConnection connection;
+        XenCache* cache = connection.GetCache();
+        cache->Update(XenObjectType::Host, "OpaqueRef:host", QVariantMap{{"name_label", "host"}});
+        cache->Update(XenObjectType::Pool, "OpaqueRef:pool", QVariantMap{{"master", "OpaqueRef:host"}});
+        NetworkGeneralEditPage page;
+        page.SetConnection(&connection);
+        QSpinBox* mtu = page.findChild<QSpinBox*>("mtuSpinBox");
+        QVERIFY(mtu);
+        for (const int value : {1400, 9500, 1500}) // The last one gets the usual range again
+        {
+            const QVariantMap data{{"name_label", "net"}, {"MTU", value}, {"other_config", QVariantMap()}};
+            cache->Update(XenObjectType::Network, "OpaqueRef:net", data);
+            page.SetXenObject(cache->ResolveObject(XenObjectType::Network, "OpaqueRef:net"), data, data);
+            QCOMPARE(mtu->value(), value);
+            QVERIFY(!page.HasChanged());
+            QVERIFY(page.IsValidToSave());
+        }
+        QCOMPARE(mtu->minimum(), 1500);
+        QCOMPARE(mtu->maximum(), 9216);
+    }
+
     void permissionPageChecksTheRole()
     {
         if (!QSslSocket::supportsSsl())
