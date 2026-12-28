@@ -334,6 +334,8 @@ are omitted.
   They now show its name, and the details of an event show the UUID if the object is gone
 - The Search tab of a server or pool was always empty. It now shows the pool or standalone
   server of the selected object, also if that is a VM, storage or a network
+- The application could crash after a group of a saved search with two levels of groups
+  was selected
 
 ## [v0.2.0-beta] - 2026-11-26
 

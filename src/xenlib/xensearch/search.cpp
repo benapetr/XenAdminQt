@@ -169,7 +169,7 @@ Search* Search::SearchForNonVappGroup(Grouping* grouping, const QVariant& parent
 
     // Get subgrouping from grouping
     // In C#: grouping.GetSubgrouping(v)
-    Grouping* subgrouping = grouping->getSubgrouping(group);
+    Grouping* subgrouping = SearchMarshalling::CloneGrouping(grouping->getSubgrouping(group));
 
     // Get group name
     // In C#: grouping.GetGroupName(v)
@@ -177,7 +177,8 @@ Search* Search::SearchForNonVappGroup(Grouping* grouping, const QVariant& parent
 
     // Create and return search
     // Note: In C#, the second parameter to Search constructor is grouping.GetSubgrouping(v),
-    // not the original grouping. We pass ownership of subgrouping to Search.
+    // not the original grouping. The new search owns it, so it gets a copy: the original
+    // still belongs to the grouping of the tree.
     return new Search(query, subgrouping, groupName, "", false);
 }
 
@@ -203,7 +204,7 @@ Search* Search::SearchForFolderGroup(Grouping* grouping, const QVariant& parent,
     Query* query = new Query(scope, filter);
 
     // Get subgrouping and group name
-    Grouping* subgrouping = grouping->getSubgrouping(group);
+    Grouping* subgrouping = SearchMarshalling::CloneGrouping(grouping->getSubgrouping(group));
     QString groupName = grouping->getGroupName(group);
 
     return new Search(query, subgrouping, groupName, "", false);
@@ -231,7 +232,7 @@ Search* Search::SearchForVappGroup(Grouping* grouping, const QVariant& parent, c
     Query* query = new Query(scope, filter);
 
     // Get subgrouping and group name
-    Grouping* subgrouping = grouping->getSubgrouping(group);
+    Grouping* subgrouping = SearchMarshalling::CloneGrouping(grouping->getSubgrouping(group));
     QString groupName = grouping->getGroupName(group);
 
     return new Search(query, subgrouping, groupName, "", false);

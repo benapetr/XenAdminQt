@@ -77,6 +77,8 @@ class XENLIB_EXPORT SearchMarshalling
 
         static QDomElement GroupingToElement(QDomDocument& document, const Grouping* grouping);
         static Grouping* GroupingFromElement(const QDomElement& element);
+        //! A deep copy (owned by the caller), by a round trip through the XML form
+        static Grouping* CloneGrouping(const Grouping* grouping);
 };
 
 #endif // SEARCHMARSHALLING_H

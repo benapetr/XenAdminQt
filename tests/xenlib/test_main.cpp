@@ -1932,6 +1932,35 @@ private slots:
         QVERIFY(matches("pool", "OpaqueRef:p", "OpaqueRef:vm2"));
     }
 
+    void searchForAGroupOwnsItsGrouping()
+    {
+        using XenSearch::PropertyNames;
+        // The search page deletes the search of the group that was clicked, while the tree keeps the groupings
+        const QList<Grouping*> inner{new HostGrouping(new PoolGrouping()), new TypeGrouping(), new TagsGrouping(), new VAppGrouping(), new FolderGrouping(),
+                                     new PropertyGrouping(PropertyNames::os_name), new BoolGrouping(PropertyNames::read_caching_enabled),
+                                     new XenModelObjectPropertyGrouping(PropertyNames::networks), new AllCustomFieldsGrouping(),
+                                     new CustomFieldGrouping(CustomFieldDefinition("field", CustomFieldDefinition::Type::Date))};
+        for (Grouping* grouping : inner)
+        {
+            PropertyGrouping outer(PropertyNames::power_state, grouping);
+            for (auto create : {&Search::SearchForNonVappGroup, &Search::SearchForFolderGroup, &Search::SearchForVappGroup})
+            {
+                std::unique_ptr<Search> search(create(&outer, QVariant(), QVariant("Running")));
+                QVERIFY(search->GetGrouping());
+                QVERIFY(search->GetGrouping() != grouping);
+                QVERIFY(search->GetGrouping()->equals(grouping));
+                QCOMPARE(!search->GetGrouping()->subgrouping(), !grouping->subgrouping());
+            }
+            QCOMPARE(outer.subgrouping(), grouping);
+            QVERIFY(!grouping->getGroupingName().isEmpty());
+        }
+        qDeleteAll(inner);
+
+        PropertyGrouping single(PropertyNames::power_state);
+        std::unique_ptr<Search> search(Search::SearchForNonVappGroup(&single, QVariant(), QVariant("Running")));
+        QVERIFY(!search->GetGrouping());
+    }
+
     void searchManagerListsBuiltInAndPoolSearches()
     {
         SearchManager* manager = SearchManager::instance();

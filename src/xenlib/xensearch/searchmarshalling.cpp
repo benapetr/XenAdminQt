@@ -564,6 +564,12 @@ Grouping* SearchMarshalling::GroupingFromElement(const QDomElement& node)
     return nullptr;
 }
 
+Grouping* SearchMarshalling::CloneGrouping(const Grouping* grouping)
+{
+    QDomDocument document;
+    return GroupingFromElement(GroupingToElement(document, grouping));
+}
+
 // ============================================================================
 // Searches
 // ============================================================================
