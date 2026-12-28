@@ -40,8 +40,6 @@
 #include <QDialogButtonBox>
 #include <QThread>
 #include <QPointer>
-#include <QSignalBlocker>
-#include <limits>
 
 EditVmHaPrioritiesDialog::EditVmHaPrioritiesDialog(QSharedPointer<Pool> pool, QWidget* parent)
     : QDialog(parent),
@@ -89,7 +87,8 @@ void EditVmHaPrioritiesDialog::setupUi()
     QHBoxLayout* ntolSpinLayout = new QHBoxLayout();
     QLabel* ntolLabel = new QLabel(tr("Number of host failures to tolerate:"), this->m_ntolGroup);
     this->m_ntolSpinBox = new QSpinBox(this->m_ntolGroup);
-    this->m_ntolSpinBox->setRange(0, 10);
+    // C#: not limited to the calculated maximum, which changes with the priorities. OK is, see updateOkButtonState().
+    this->m_ntolSpinBox->setRange(0, 99);
     this->m_ntolSpinBox->setValue(this->m_ntol);
     connect(this->m_ntolSpinBox, QOverload<int>::of(&QSpinBox::valueChanged),
             this, &EditVmHaPrioritiesDialog::onNtolChanged);
@@ -270,12 +269,11 @@ void EditVmHaPrioritiesDialog::updateNtolCalculation()
     this->m_ntolStatusLabel->setText(tr("Calculating host failure tolerance..."));
 
     const QVariantMap ntolConfig = buildNtolConfig();
-    const QString poolRef = this->m_pool->OpaqueRef();
     const int requestId = ++this->m_ntolRequestId;
     XenConnection* connection = this->m_pool->GetConnection();
     QPointer<EditVmHaPrioritiesDialog> self(this);
 
-    QThread* thread = QThread::create([self, requestId, ntolConfig, poolRef, connection]() {
+    QThread* thread = QThread::create([self, requestId, ntolConfig, connection]() {
         if (!self || !connection || !connection->GetSession())
             return;
 
@@ -296,7 +294,7 @@ void EditVmHaPrioritiesDialog::updateNtolCalculation()
             delete session;
         }
 
-        QMetaObject::invokeMethod(self, [self, requestId, ok, ntolMax, poolRef, ntolConfig, connection]() {
+        QMetaObject::invokeMethod(self, [self, requestId, ok, ntolMax, ntolConfig]() {
             if (!self || requestId != self->m_ntolRequestId)
                 return;
 
@@ -312,16 +310,7 @@ void EditVmHaPrioritiesDialog::updateNtolCalculation()
             }
 
             self->m_maxNtol = qMax<qint64>(0, ntolMax);
-            self->m_ntolSpinBox->setMaximum(static_cast<int>(qMin<qint64>(self->m_maxNtol, std::numeric_limits<int>::max())));
             self->m_maxNtolLabel->setText(QObject::tr("Maximum supported failures: %1").arg(self->m_maxNtol));
-
-            QVariantMap poolData = connection->GetCache()->ResolveObjectData(XenObjectType::Pool, poolRef);
-            if (poolData.value("ha_enabled", false).toBool())
-            {
-                QSignalBlocker blocker(self->m_ntolSpinBox);
-                self->m_ntolSpinBox->setValue(poolData.value("ha_host_failures_to_tolerate", 0).toInt());
-                self->m_ntol = self->m_ntolSpinBox->value();
-            }
 
             const int protectedVMs = static_cast<int>(ntolConfig.size());
             if (self->m_ntol > 0 && protectedVMs > 0 && self->m_ntol <= self->m_maxNtol)
@@ -461,8 +450,10 @@ bool EditVmHaPrioritiesDialog::isVmProtectable(const QSharedPointer<VM>& vm) con
 
 void EditVmHaPrioritiesDialog::updateOkButtonState()
 {
-    // Enable OK if changes were made and calculations are complete
-    this->m_okButton->setEnabled(!this->m_ntolUpdateInProgress && this->hasChanges());
+    // Enable OK if changes were made and the pool can tolerate that many failures. The maximum is -1 when it
+    // couldn't be calculated (C# AssignPriorities.EnableNext).
+    const bool possible = !this->m_ntolUpdateInProgress && this->m_ntolSpinBox->value() <= this->m_maxNtol;
+    this->m_okButton->setEnabled(possible && this->hasChanges());
 }
 
 bool EditVmHaPrioritiesDialog::hasChanges() const

@@ -356,6 +356,9 @@ are omitted.
   window closes at once and the task goes on in the background, with its progress and any
   error in the events list. Clicking the button again while it stayed open used to start
   another copy.
+- The number of server failures to tolerate can be changed in the HA window of a pool that
+  already has HA; it used to jump back to the old value. OK is disabled while the number
+  is higher than the pool can tolerate, as in XenCenter.
 
 ## [v0.2.0-beta] - 2026-11-26
 
