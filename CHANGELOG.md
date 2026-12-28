@@ -351,6 +351,7 @@ are omitted.
   trying the old user name with the new password
 - Connect All now asks for a missing or wrong password, one server at a time, as in
   XenCenter, instead of only reporting that the user name and password don't match.
+- The Move and Cancel buttons of the Move VM window work; clicking them did nothing.
 
 ## [v0.2.0-beta] - 2026-11-26
 

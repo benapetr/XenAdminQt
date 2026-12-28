@@ -61,6 +61,8 @@ MoveVMDialog::MoveVMDialog(QSharedPointer<VM> vm, QWidget* parent)
     connect(this->ui->buttonRescan, &QPushButton::clicked, this, &MoveVMDialog::onRescanClicked);
 
     // Button box
+    connect(this->ui->buttonBox, &QDialogButtonBox::accepted, this, &MoveVMDialog::accept);
+    connect(this->ui->buttonBox, &QDialogButtonBox::rejected, this, &MoveVMDialog::reject);
     QPushButton* okButton = this->ui->buttonBox->button(QDialogButtonBox::Ok);
     if (okButton)
     {
