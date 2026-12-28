@@ -68,7 +68,6 @@
 const QStringList QueryPanel::DEFAULT_COLUMNS = QStringList() << "name" << "cpu" << "memory" << "disks" << "network" << "ip" << "ha" << "uptime";
 
 QTimer* QueryPanel::metricsUpdateTimer_ = nullptr;
-QList<XenObject*> QueryPanel::metricsObjects_;
 
 QueryPanel::QueryPanel(QWidget* parent) : QTreeWidget(parent)
 {
@@ -217,7 +216,6 @@ void QueryPanel::buildListInternal()
     
     this->saveRowStates();
     this->clear();
-    metricsObjects_.clear();
     
     // Get XenLib instance from any connected connection
     // C# uses search.PopulateAdapters() which internally queries all connections
@@ -283,15 +281,12 @@ QTreeWidgetItem* QueryPanel::CreateRow(Grouping* grouping, const QString& object
     // Create tree widget item
     QTreeWidgetItem* item = new QTreeWidgetItem();
     
-    // Store XenObject pointer in UserRole for later access
-    item->setData(0, Qt::UserRole, QVariant::fromValue<void*>(xenObj.data()));
+    // The row outlives the object in the cache, for example when its server is disconnected
+    item->setData(0, Qt::UserRole, QVariant::fromValue(xenObj));
     item->setData(0, Qt::UserRole + 1, objectType); // Store object type
     
     // Populate all columns
     this->populateRow(item, xenObj.data());
-    
-    // Track for metrics updates
-    metricsObjects_.append(xenObj.data());
     
     return item;
 }
@@ -302,22 +297,6 @@ void QueryPanel::addNoResultsRow()
     item->setText(0, tr("No results"));
     item->setFlags(item->flags() & ~Qt::ItemIsSelectable);
     this->addTopLevelItem(item);
-}
-
-QTreeWidgetItem* QueryPanel::createRow(Grouping* grouping, XenObject* xenObject, int indent)
-{
-    Q_UNUSED(grouping);
-    Q_UNUSED(indent);
-    
-    if (!xenObject)
-        return nullptr;
-    
-    QTreeWidgetItem* item = new QTreeWidgetItem();
-    item->setData(0, Qt::UserRole, QVariant::fromValue<void*>(xenObject));
-    
-    this->populateRow(item, xenObject);
-    
-    return item;
 }
 
 void QueryPanel::populateRow(QTreeWidgetItem* item, XenObject* xenObject)
@@ -1077,7 +1056,7 @@ void QueryPanel::saveRowStates()
         if (item->childCount() > 0)
         {
             // Use opaque_ref as key if available
-            XenObject* xenObj = static_cast<XenObject*>(item->data(0, Qt::UserRole).value<void*>());
+            const QSharedPointer<XenObject> xenObj = item->data(0, Qt::UserRole).value<QSharedPointer<XenObject>>();
             if (xenObj)
             {
                 this->expandedState_[xenObj->OpaqueRef()] = item->isExpanded();
@@ -1095,7 +1074,7 @@ void QueryPanel::restoreRowStates()
         QTreeWidgetItem* item = *it;
         if (item->childCount() > 0)
         {
-            XenObject* xenObj = static_cast<XenObject*>(item->data(0, Qt::UserRole).value<void*>());
+            const QSharedPointer<XenObject> xenObj = item->data(0, Qt::UserRole).value<QSharedPointer<XenObject>>();
             if (xenObj && this->expandedState_.contains(xenObj->OpaqueRef()))
             {
                 item->setExpanded(this->expandedState_[xenObj->OpaqueRef()]);

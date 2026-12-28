@@ -328,6 +328,8 @@ are omitted.
 - Editing a network interface of a running VM didn't say when the change needs a restart
   of the VM
 - Ticking a server in the New Pool dialog froze the application
+- The application could crash when search results were refreshed or opened after their
+  server was disconnected or the object was deleted
 
 ## [v0.2.0-beta] - 2026-11-26
 

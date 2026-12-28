@@ -175,7 +175,6 @@ class QueryPanel : public QTreeWidget
         // Build result rows
         void buildListInternal();
         void addNoResultsRow();
-        QTreeWidgetItem* createRow(Grouping* grouping, XenObject* xenObject, int indent);
         QTreeWidgetItem* createGroupRow(Grouping* grouping, const QVariant& group, int indent);
         void populateRow(QTreeWidgetItem* item, XenObject* xenObject);
         void populateGroupRow(QTreeWidgetItem* item, Grouping* grouping, const QVariant& group);
@@ -208,7 +207,6 @@ class QueryPanel : public QTreeWidget
         
         // Metrics update timer
         static QTimer* metricsUpdateTimer_;
-        static QList<XenObject*> metricsObjects_;
         
         // Update throttling
         bool updatePending_ = false;

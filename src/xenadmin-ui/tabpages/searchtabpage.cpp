@@ -223,7 +223,7 @@ void SearchTabPage::onItemDoubleClicked(QTreeWidgetItem* item, int column)
     if (!typeVar.isValid() || !objVar.isValid())
         return;
 
-    XenObject* xenObj = static_cast<XenObject*>(objVar.value<void*>());
+    const QSharedPointer<XenObject> xenObj = objVar.value<QSharedPointer<XenObject>>();
     if (!xenObj)
         return;
 
