@@ -4577,6 +4577,36 @@ private slots:
 #endif
     }
 
+    void vmsHaveTheirOwnNetworkAdapters()
+    {
+        const auto adapter = [](const QString& connection, const QString& name, const QString& address)
+        {
+            return QString("<Item><rasd:Address>%1</rasd:Address><rasd:Connection>%2</rasd:Connection>"
+                           "<rasd:ElementName>%3</rasd:ElementName><rasd:ResourceType>10</rasd:ResourceType></Item>").arg(address, connection, name);
+        };
+        const QString uuid = "0c3f1a52-6d0f-4b7e-9d2b-3a4c5d6e7f80";
+        const QString begin = "<VirtualSystem ovf:id=\"%1\"><VirtualHardwareSection>", end = "</VirtualHardwareSection></VirtualSystem>";
+        const OvfPackage package = OvfPackage::FromXml(
+            "<Envelope xmlns=\"http://schemas.dmtf.org/ovf/envelope/1\" xmlns:ovf=\"http://schemas.dmtf.org/ovf/envelope/1\" "
+            "xmlns:rasd=\"http://schemas.dmtf.org/wbem/wscim/1/cim-schema/2/CIM_ResourceAllocationSettingData\">"
+            "<NetworkSection><Network ovf:name=\"LAN\"/><Network ovf:name=\"" + uuid + "\"/></NetworkSection><VirtualSystemCollection ovf:id=\"all\">"
+            + begin.arg("a") + adapter("LAN", "Network adapter 1", "02:11:22:33:44:5F") + adapter("LAN", "Network adapter 2", "0211223344aa") + end // Like VMware
+            + begin.arg("b") + adapter(uuid, "DMZ", "02-11-22-33-44-55") + adapter("", "Other", "generated") + end // Like XenCenter
+            + begin.arg("c") + end
+            + "</VirtualSystemCollection></Envelope>");
+        QVERIFY2(package.IsValid(), qPrintable(package.ParseError()));
+        const auto adapters = [&package](const QString& id)
+        {
+            QStringList list;
+            for (const OvfNetworkAdapter& item : package.VirtualHardwareBySystem().value(id).networkAdapters)
+                list << item.name + "|" + item.connection + "|" + item.mac;
+            return list;
+        };
+        QCOMPARE(adapters("a"), QStringList({"LAN|LAN|02:11:22:33:44:5F", "LAN|LAN|02:11:22:33:44:aa"}));
+        QCOMPARE(adapters("b"), QStringList({"DMZ|" + uuid + "|02:11:22:33:44:55", "Other||"}));
+        QCOMPARE(adapters("c"), QStringList());
+    }
+
     void vmsInAPackageCanHaveTheSameName()
     {
         const auto system = [](const QString& id, const QString& name, int memory, const QString& disk)

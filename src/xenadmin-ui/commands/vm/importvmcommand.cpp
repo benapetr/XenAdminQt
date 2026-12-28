@@ -128,83 +128,10 @@ void ImportVMCommand::showImportWizard()
             return;
         }
 
-        // Build a single OvfVmMapping per virtual system in the package.
-        const auto selectedSR      = wizard.GetSelectedSR();
-        const auto selectedNetwork = wizard.GetSelectedNetwork();
-        const QString srRef        = selectedSR      ? selectedSR->OpaqueRef()      : QString();
-        const QString networkRef   = selectedNetwork ? selectedNetwork->OpaqueRef() : QString();
-        const auto selectedHost    = wizard.GetSelectedHost();
-        const QString hostRef      = selectedHost    ? selectedHost->OpaqueRef()    : QString();
-
-        // Per-network mappings from the network page (one combo per OVF network name)
-        const QMap<QString, QString> ovfNetMappings = wizard.GetOvfNetworkMappings();
-        const QMap<QString, QString> ovfMacMappings = wizard.GetOvfMacMappings();
-        const QMap<QString, QString> ovfDiskSrMappings = wizard.GetOvfDiskSrMappings();
-        const QStringList ovfDiskHrefs = wizard.GetOvfDiskHrefs();
-        const QMap<QString, QStringList> ovfDiskHrefsBySystem = wizard.GetOvfDiskHrefsBySystem();
-
-        QList<OvfVmMapping> vmMappings;
-        const QStringList netNames = wizard.GetOvfNetworkNames();
-
-        // Build one mapping per virtual system
-        QStringList vsIds = wizard.GetOvfVirtualSystemIds();
-        if (vsIds.isEmpty())
-            vsIds << QString(); // one anonymous VM
-
-        for (const QString& vsId : vsIds)
-        {
-            OvfVmMapping mapping;
-            mapping.virtualSystemId = vsId;
-            mapping.targetHostRef   = hostRef;
-            mapping.defaultSrRef    = srRef;
-
-            // Build per-disk SR overrides: wizard supplies one SR combo per disk href.
-            // When no per-disk override was set by the user, diskMappings is left empty
-            // and the action falls back to defaultSrRef for every disk.
-            QStringList diskHrefsForVm = ovfDiskHrefsBySystem.value(vsId);
-            if (diskHrefsForVm.isEmpty())
-                diskHrefsForVm = ovfDiskHrefs;
-
-            for (const QString& href : diskHrefsForVm)
-            {
-                OvfDiskMapping dm;
-                dm.diskHref    = href;
-                dm.targetSrRef = ovfDiskSrMappings.value(href, srRef);
-                mapping.diskMappings << dm;
-            }
-
-            // Use per-network wizard mappings when available; fall back to single ref
-            for (const QString& netName : netNames)
-            {
-                const QString targetRef = ovfNetMappings.contains(netName)
-                                          ? ovfNetMappings.value(netName)
-                                          : networkRef;
-                if (!targetRef.isEmpty())
-                {
-                    OvfNetworkMapping nm;
-                    nm.ovfNetworkName   = netName;
-                    nm.targetNetworkRef = targetRef;
-                    nm.mac              = ovfMacMappings.value(netName);  // empty = auto-generate
-                    mapping.networkMappings << nm;
-                }
-            }
-            // If no named networks in OVF but a network was selected, add one default VIF
-            if (mapping.networkMappings.isEmpty() && !networkRef.isEmpty())
-            {
-                OvfNetworkMapping nm;
-                nm.ovfNetworkName   = "Network";
-                nm.targetNetworkRef = networkRef;
-                nm.mac              = QString();  // auto-generate for default VIF
-                mapping.networkMappings << nm;
-            }
-
-            vmMappings << mapping;
-        }
-
         ImportApplianceAction* action = new ImportApplianceAction(
             targetConnection,
             wizard.GetSourceFilePath(),
-            vmMappings,
+            wizard.GetOvfVmMappings(),
             wizard.GetVerifyManifest(),
             wizard.GetVerifySignature(),
             wizard.GetRunFixups(),

@@ -27,6 +27,7 @@
 
 #include "ovfpackage.h"
 #include "tarheader.h"
+#include <QUuid>
 #include <QFile>
 #include <QFileInfo>
 #include <QDir>
@@ -295,6 +296,18 @@ static QString rasdChildText(const QDomElement& rasdItem, const QString& localNa
     return QString();
 }
 
+// The usual form of an address that can also be written with dashes or without colons
+static QString macAddress(const QString& text)
+{
+    const QString digits = QString(text).remove(QRegularExpression("[:.-]"));
+    if (!QRegularExpression("^[0-9A-Fa-f]{12}$").match(digits).hasMatch())
+        return QString();
+    QStringList parts;
+    for (int i = 0; i < digits.size(); i += 2)
+        parts << digits.mid(i, 2);
+    return parts.join(':');
+}
+
 // How many bytes a unit of size stands for: "byte * 2^20" (the standard, DSP0004), "MegaBytes", "MB", ...
 static qint64 bytesPerUnit(const QString& unit, qint64 defaultValue)
 {
@@ -389,7 +402,18 @@ OvfVirtualHardware OvfPackage::collectVirtualHardware(const QDomElement& virtual
             }
             else if (resourceType == RasdType::Ethernet)
             {
-                hw.ethernetCount++;
+                OvfNetworkAdapter adapter;
+                adapter.connection = rasdChildText(item, "Connection");
+                adapter.name = adapter.connection;
+                // XenCenter writes the UUID there and the name here, where others have something like "Network adapter 1"
+                if (adapter.name.isEmpty() || !QUuid(adapter.name).isNull())
+                {
+                    const QString elementName = rasdChildText(item, "ElementName");
+                    if (!elementName.isEmpty())
+                        adapter.name = elementName;
+                }
+                adapter.mac = macAddress(rasdChildText(item, "Address"));
+                hw.networkAdapters << adapter;
             }
             else if (resourceType == RasdType::VirtualDisk ||
                      resourceType == RasdType::DiskDrive ||

@@ -232,6 +232,8 @@ are omitted.
   and an incomplete MAC address is pointed out
 - The storage chosen for a single disk of an imported appliance is used
 - VMs with the same name in one OVF/OVA package are no longer mixed up when imported
+- Each VM of an imported OVF/OVA package gets its own network cards and disks, with their
+  MAC addresses, instead of a card for every network in the package
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

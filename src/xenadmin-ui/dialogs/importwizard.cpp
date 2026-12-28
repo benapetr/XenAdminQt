@@ -56,6 +56,16 @@
 #include <QStandardPaths>
 #include <QUrl>
 
+namespace
+{
+    //! For a page that scrolls: the wheel must not change what was chosen
+    class NetworkComboBox : public QComboBox
+    {
+        protected:
+            void wheelEvent(QWheelEvent* event) override { event->ignore(); }
+    };
+}
+
 ImportWizard::ImportWizard(QWidget* parent)
     : ImportWizard(nullptr, parent)
 {
@@ -355,7 +365,17 @@ void ImportWizard::initializePage(int id)
             summary += tr("Import Type: %1\n").arg(typeStr);
             summary += tr("Target: %1\n").arg(hostText);
             summary += tr("Storage: %1\n").arg(srText);
-            summary += tr("Network: %1\n").arg(netText);
+            if (this->m_importType == ImportType_OVF && !this->m_ovfNics.isEmpty())
+            {
+                for (int i = 0; i < this->m_ovfNics.size(); i++)
+                {
+                    const QComboBox* combo = this->ui->ovfMappingContainer->findChild<QComboBox*>("ovfNetCombo_" + QString::number(i));
+                    summary += tr("Network for %1: %2\n").arg(this->m_ovfNics.at(i).Label(), combo ? combo->currentText() : tr("(none)"));
+                }
+            } else
+            {
+                summary += tr("Network: %1\n").arg(netText);
+            }
 
             if (this->m_importType == ImportType_VHD)
             {
@@ -898,9 +918,9 @@ void ImportWizard::populateNetworkCombo()
         }
     };
 
-    if (this->m_importType == ImportType_OVF && !this->m_ovfNetworkNames.isEmpty())
+    if (this->m_importType == ImportType_OVF && !this->m_ovfNics.isEmpty())
     {
-        // OVF path: show per-network mapping rows with network combo + MAC field + Generate button
+        // OVF path: show a row for each network adapter of each VM, with network combo + MAC field + Generate button
         if (xvaNetGroup)
             xvaNetGroup->setVisible(false);
 
@@ -909,10 +929,12 @@ void ImportWizard::populateNetworkCombo()
             clearMappingContainer(ovfMappingContainer);
 
             QFormLayout* form = new QFormLayout;
-            for (int i = 0; i < this->m_ovfNetworkNames.size(); i++)
+            for (int i = 0; i < this->m_ovfNics.size(); i++)
             {
+                const OvfNic& nic = this->m_ovfNics.at(i);
+
                 // Network combo
-                QComboBox* combo = new QComboBox;
+                QComboBox* combo = new NetworkComboBox;
                 combo->setObjectName("ovfNetCombo_" + QString::number(i));
                 this->populateNetworkComboBox(combo);
 
@@ -920,8 +942,9 @@ void ImportWizard::populateNetworkCombo()
                 QLineEdit* macEdit = new QLineEdit;
                 macEdit->setObjectName("ovfMacEdit_" + QString::number(i));
                 macEdit->setToolTip(tr("Leave empty to auto-generate")); // A placeholder isn't shown together with an input mask
-                macEdit->setMaximumWidth(145);
+                macEdit->setFixedWidth(145);
                 macEdit->setInputMask("HH:HH:HH:HH:HH:HH;_");
+                macEdit->setText(nic.adapter.mac);
 
                 // Generate button
                 QPushButton* genBtn = new QPushButton(tr("Generate"));
@@ -941,7 +964,9 @@ void ImportWizard::populateNetworkCombo()
                 QWidget* rowWidget = new QWidget;
                 rowWidget->setLayout(rowLayout);
 
-                form->addRow(this->m_ovfNetworkNames.at(i), rowWidget);
+                QLabel* nicLabel = new QLabel(nic.Label());
+                nicLabel->setTextFormat(Qt::PlainText); // Names from the package
+                form->addRow(nicLabel, rowWidget);
             }
             ovfMappingContainer->setLayout(form);
         }
@@ -1522,6 +1547,14 @@ bool ImportWizard::validateCurrentPage()
             this->m_ovfVirtualSystemNames   = pkg.VirtualSystemNames();
             this->m_ovfVirtualSystemIds     = pkg.VirtualSystemIds();
             this->m_ovfNetworkNames         = pkg.NetworkNames();
+            this->m_ovfNics.clear();
+            const QMap<QString, OvfVirtualHardware> hardware = pkg.VirtualHardwareBySystem();
+            for (int i = 0; i < this->m_ovfVirtualSystemIds.size(); i++)
+            {
+                const QString& systemId = this->m_ovfVirtualSystemIds.at(i);
+                for (const OvfNetworkAdapter& adapter : hardware.value(systemId).networkAdapters)
+                    this->m_ovfNics << OvfNic{systemId, this->m_ovfVirtualSystemNames.at(i), adapter};
+            }
             this->m_ovfDiskHrefs            = pkg.DiskFileRefs();
             this->m_ovfDiskHrefsBySystem    = pkg.DiskFileRefsBySystem();
             this->m_ovfEulas                = pkg.Eulas();
@@ -1537,6 +1570,7 @@ bool ImportWizard::validateCurrentPage()
             this->m_ovfVirtualSystemNames.clear();
             this->m_ovfVirtualSystemIds.clear();
             this->m_ovfNetworkNames.clear();
+            this->m_ovfNics.clear();
             this->m_ovfDiskHrefs.clear();
             this->m_ovfDiskHrefsBySystem.clear();
             this->m_ovfEulas.clear();
@@ -1662,21 +1696,61 @@ bool ImportWizard::validateCurrentPage()
     }
     else if (currentId == Page_Network && this->m_importType == ImportType_OVF)
     {
-        for (int i = 0; i < this->m_ovfNetworkNames.size(); i++)
+        for (int i = 0; i < this->m_ovfNics.size(); i++)
         {
             QLineEdit* macEdit = this->ui->ovfMappingContainer->findChild<QLineEdit*>("ovfMacEdit_" + QString::number(i));
             if (isValidMac(enteredMac(macEdit)))
                 continue;
 
             QMessageBox::warning(this, tr("Invalid Input"),
-                                 tr("The MAC address for the network '%1' is not complete. "
-                                    "Enter all of it, or leave the field empty to have one generated.").arg(this->m_ovfNetworkNames.at(i)));
+                                 tr("The MAC address for '%1' is not complete. "
+                                    "Enter all of it, or leave the field empty to have one generated.").arg(this->m_ovfNics.at(i).Label()));
             macEdit->setFocus();
             return false;
         }
     }
 
     return QWizard::validateCurrentPage();
+}
+
+QList<OvfVmMapping> ImportWizard::GetOvfVmMappings() const
+{
+    QStringList systemIds = this->m_ovfVirtualSystemIds;
+    if (systemIds.isEmpty())
+        systemIds << QString(); // One VM that the package doesn't describe
+
+    QList<OvfVmMapping> mappings;
+    for (const QString& systemId : systemIds)
+    {
+        OvfVmMapping mapping;
+        mapping.virtualSystemId = systemId;
+        mapping.targetHostRef = this->m_selectedHost ? this->m_selectedHost->OpaqueRef() : QString();
+        mapping.defaultSrRef = this->m_selectedSR ? this->m_selectedSR->OpaqueRef() : QString();
+
+        // The files can only be told to belong to a VM that doesn't list its disks if there is no other VM
+        QStringList diskHrefs = this->m_ovfDiskHrefsBySystem.value(systemId);
+        if (diskHrefs.isEmpty() && systemIds.size() == 1)
+            diskHrefs = this->m_ovfDiskHrefs;
+        for (const QString& href : diskHrefs)
+        {
+            OvfDiskMapping disk;
+            disk.diskHref = href;
+            disk.targetSrRef = this->m_ovfDiskSrMappings.value(href, mapping.defaultSrRef);
+            mapping.diskMappings << disk;
+        }
+
+        mapping.networkMappings = this->m_ovfNetworkMappings.value(systemId);
+        // No VM of the package has a network adapter, but a network was selected
+        if (this->m_ovfNics.isEmpty() && this->m_selectedNetwork)
+        {
+            OvfNetworkMapping network;
+            network.ovfNetworkName = "Network";
+            network.targetNetworkRef = this->m_selectedNetwork->OpaqueRef();
+            mapping.networkMappings << network;
+        }
+        mappings << mapping;
+    }
+    return mappings;
 }
 
 void ImportWizard::accept()
@@ -1727,19 +1801,17 @@ void ImportWizard::accept()
             : nullptr;
     }
 
-    // Collect OVF per-network mappings and MAC addresses (index-based combos created by populateNetworkCombo)
+    // Collect the network and the MAC address of each network adapter (rows created by populateNetworkCombo)
     this->m_ovfNetworkMappings.clear();
-    this->m_ovfMacMappings.clear();
-    for (int i = 0; i < this->m_ovfNetworkNames.size(); i++)
+    for (int i = 0; i < this->m_ovfNics.size(); i++)
     {
-        QComboBox* combo = this->ui->ovfMappingContainer->findChild<QComboBox*>("ovfNetCombo_" + QString::number(i));
-        if (combo)
-            this->m_ovfNetworkMappings[this->m_ovfNetworkNames.at(i)] = combo->currentData().toString();
-
-        QLineEdit* macEdit = this->ui->ovfMappingContainer->findChild<QLineEdit*>("ovfMacEdit_" + QString::number(i));
-        const QString mac = enteredMac(macEdit);
-        if (!mac.isEmpty())
-            this->m_ovfMacMappings[this->m_ovfNetworkNames.at(i)] = mac;
+        const OvfNic& nic = this->m_ovfNics.at(i);
+        const QComboBox* combo = this->ui->ovfMappingContainer->findChild<QComboBox*>("ovfNetCombo_" + QString::number(i));
+        OvfNetworkMapping mapping;
+        mapping.ovfNetworkName = nic.adapter.name;
+        mapping.targetNetworkRef = combo ? combo->currentData().toString() : QString(); // Empty for one that isn't wanted; the others keep their numbers
+        mapping.mac = enteredMac(this->ui->ovfMappingContainer->findChild<QLineEdit*>("ovfMacEdit_" + QString::number(i)));
+        this->m_ovfNetworkMappings[nic.systemId] << mapping;
     }
 
     // Collect per-disk SR overrides from diskSrTable (OVF only)

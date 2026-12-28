@@ -65,6 +65,13 @@ struct OvfRecommendations
     bool supportsSecureBoot = false;
 };
 
+struct OvfNetworkAdapter
+{
+    QString name;       ///< Name of the network, to be shown
+    QString connection; ///< What the package calls the network: the name, or in packages of XenCenter the UUID
+    QString mac;        ///< Empty if there is none, or no valid one
+};
+
 /**
  * @brief Virtual hardware configuration parsed from OVF RASD elements.
  *
@@ -84,8 +91,8 @@ struct OvfVirtualHardware
     // Disk sizes by disk file href (used to set VDI virtual_size)
     QMap<QString, qint64> diskSizesByHref;  ///< href → capacity in bytes
 
-    // Network adapter count (number of RASD type-10 items)
-    int ethernetCount = 0;
+    // Network adapters (RASD type-10 items), in the order of the package
+    QList<OvfNetworkAdapter> networkAdapters;
 };
 
 /**

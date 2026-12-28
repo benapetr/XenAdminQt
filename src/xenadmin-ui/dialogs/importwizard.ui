@@ -307,7 +307,7 @@ HTTP/HTTPS URI imports are downloaded before import.</string>
    <property name="subTitle">
     <string>Select the target network(s) for the imported virtual machine.</string>
    </property>
-   <layout class="QVBoxLayout" name="networkPageLayout">
+   <layout class="QVBoxLayout" name="networkPageLayout" stretch="0,1,0">
     <item>
      <widget class="QGroupBox" name="xvaNetGroup">
       <property name="title">
@@ -337,7 +337,15 @@ HTTP/HTTPS URI imports are downloaded before import.</string>
       </property>
       <layout class="QVBoxLayout" name="ovfMappingGroupLayout">
        <item>
-        <widget class="QWidget" name="ovfMappingContainer"/>
+        <widget class="QScrollArea" name="ovfMappingScroll">
+         <property name="frameShape">
+          <enum>QFrame::NoFrame</enum>
+         </property>
+         <property name="widgetResizable">
+          <bool>true</bool>
+         </property>
+         <widget class="QWidget" name="ovfMappingContainer"/>
+        </widget>
        </item>
       </layout>
      </widget>

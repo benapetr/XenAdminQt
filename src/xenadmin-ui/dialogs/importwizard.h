@@ -29,6 +29,8 @@
 #define IMPORTWIZARD_H
 
 #include "xenlib/utils/importfile.h"
+#include "xenlib/ovf/ovfpackage.h"
+#include "xenlib/xen/actions/vm/importapplianceaction.h"
 #include <QWizard>
 #include <QComboBox>
 #include <QMap>
@@ -42,7 +44,6 @@ class QWizardPage;
 class RbacWarningPage;
 class QLineEdit;
 class XenConnection;
-class OvfPackage;
 class Host;
 class SR;
 class Network;
@@ -96,8 +97,8 @@ class ImportWizard : public QWizard
         QSharedPointer<Host> GetSelectedHost() const { return this->m_selectedHost; }
         QSharedPointer<SR> GetSelectedSR() const { return this->m_selectedSR; }
         QSharedPointer<Network> GetSelectedNetwork() const { return this->m_selectedNetwork; }
-        QMap<QString, QString> GetOvfNetworkMappings() const { return this->m_ovfNetworkMappings; }
-        QMap<QString, QString> GetOvfMacMappings() const { return this->m_ovfMacMappings; }
+        //! What was chosen for each VM of the package
+        QList<OvfVmMapping> GetOvfVmMappings() const;
         QString GetVmName() const { return this->m_vmName; }
         int GetVcpuCount() const { return this->m_vcpuCount; }
         qint64 GetMemoryMb() const { return this->m_memoryMb; }
@@ -112,11 +113,6 @@ class ImportWizard : public QWizard
         bool GetVerifyManifest() const { return this->m_verifyManifest; }
         bool GetVerifySignature() const { return this->m_verifySignature; }
         XenConnection* GetSelectedConnection() const { return this->m_connection; }
-        QStringList GetOvfVirtualSystemIds() const { return this->m_ovfVirtualSystemIds; }
-        QStringList GetOvfNetworkNames() const { return this->m_ovfNetworkNames; }
-        QStringList GetOvfDiskHrefs() const { return this->m_ovfDiskHrefs; }
-        QMap<QString, QStringList> GetOvfDiskHrefsBySystem() const { return this->m_ovfDiskHrefsBySystem; }
-        QMap<QString, QString> GetOvfDiskSrMappings() const { return this->m_ovfDiskSrMappings; }
 
         // OVF routing helpers — queried by anonymous-namespace page subclasses in nextId()
         bool HasOvfEulas() const { return !this->m_ovfEulas.isEmpty(); }
@@ -185,6 +181,17 @@ class ImportWizard : public QWizard
         QStringList m_ovfVirtualSystemNames;
         QStringList m_ovfVirtualSystemIds;
         QStringList m_ovfNetworkNames;
+
+        // A network adapter of one of the VMs; each has a row on the network page
+        struct OvfNic
+        {
+            QString systemId;
+            QString vmName;
+            OvfNetworkAdapter adapter;
+
+            QString Label() const { return this->vmName + " - " + this->adapter.name; }
+        };
+        QList<OvfNic> m_ovfNics;
         QStringList m_ovfEulas;
         bool m_ovfHasManifest;
         bool m_ovfHasSignature;
@@ -198,11 +205,8 @@ class ImportWizard : public QWizard
         qint64 m_diskImageCapacityBytes;
         QString m_diskImageFormatName;
 
-        // OVF per-network mappings: OVF network name → target XenServer network OpaqueRef
-        QMap<QString, QString> m_ovfNetworkMappings;
-
-        // OVF per-network MAC addresses: OVF network name → MAC (empty = auto-generate)
-        QMap<QString, QString> m_ovfMacMappings;
+        // What was chosen for the network adapters of each VM, by the ID of the VM
+        QMap<QString, QList<OvfNetworkMapping>> m_ovfNetworkMappings;
 
         // OVF disk file hrefs from References/File (populated after source-page validation)
         QStringList m_ovfDiskHrefs;
