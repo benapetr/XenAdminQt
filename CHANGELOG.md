@@ -450,7 +450,7 @@ are omitted.
 - Changing or turning off the main password no longer loses saved server and VNC passwords
 - Disk properties: a disk whose size isn't a multiple of 0.01 GB can be renamed and
   changed again
-- The "Use proxy server settings from the system" option works: connections went direct
+- The "Use system proxy settings" option works: connections went direct
 - Fixed a crash when the properties of a VM are closed right after they were opened
 - Properties: after Apply, setting something back to its earlier value is saved, and
   changes that were applied already aren't saved again
