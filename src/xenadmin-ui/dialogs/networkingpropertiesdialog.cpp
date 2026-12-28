@@ -415,41 +415,20 @@ void NetworkingPropertiesDialog::onVerticalTabChanged(int index)
     this->ui->contentPanel->setCurrentWidget(this->m_pages[index]);
 }
 
-bool NetworkingPropertiesDialog::ipAddressSettingsChanged(const QSharedPointer<PIF>& pif1,
-                                                          const QSharedPointer<PIF>& pif2) const
+bool NetworkingPropertiesDialog::managementInterfaceIpChanged(const QVariantMap& oldData, const QVariantMap& newData)
 {
-    if (!pif1 || !pif2)
-        return false;
-    return pif1->IP() != pif2->IP() ||
-           pif1->Netmask() != pif2->Netmask() ||
-           pif1->Gateway() != pif2->Gateway();
-}
+    const QString oldMode = oldData.value("ip_configuration_mode").toString();
+    const QString newMode = newData.value("ip_configuration_mode").toString();
+    const bool newIsDhcp = newMode.compare("DHCP", Qt::CaseInsensitive) == 0;
 
-bool NetworkingPropertiesDialog::managementInterfaceIpChanged(const QSharedPointer<PIF>& oldManagement,
-                                                              const QSharedPointer<PIF>& newManagement) const
-{
-    if (!oldManagement || !newManagement)
-        return false;
+    if (oldMode.compare("DHCP", Qt::CaseInsensitive) == 0 && newIsDhcp)
+        return oldData != newData;
+    if (oldMode.compare("Static", Qt::CaseInsensitive) == 0 && newIsDhcp)
+        return true;
 
-    const QString oldMode = oldManagement->IpConfigurationMode();
-    const QString newMode = newManagement->IpConfigurationMode();
-
-    if (oldMode.compare("DHCP", Qt::CaseInsensitive) == 0)
-    {
-        if (newMode.compare("DHCP", Qt::CaseInsensitive) == 0)
-            return oldManagement->GetData() != newManagement->GetData();
-        if (newMode.compare("Static", Qt::CaseInsensitive) == 0)
-            return ipAddressSettingsChanged(oldManagement, newManagement);
-    }
-    else if (oldMode.compare("Static", Qt::CaseInsensitive) == 0)
-    {
-        if (newMode.compare("Static", Qt::CaseInsensitive) == 0)
-            return ipAddressSettingsChanged(oldManagement, newManagement);
-        if (newMode.compare("DHCP", Qt::CaseInsensitive) == 0)
-            return true;
-    }
-
-    return false;
+    return oldData.value("IP") != newData.value("IP") ||
+           oldData.value("netmask") != newData.value("netmask") ||
+           oldData.value("gateway") != newData.value("gateway");
 }
 
 void NetworkingPropertiesDialog::collateChanges(NetworkingPropertiesPage* page,
@@ -644,33 +623,13 @@ void NetworkingPropertiesDialog::accept()
             return;
         }
 
-        QVariantMap oldData = getPifData(downManagement);
-        QVariantMap newData = getPifData(newManagement);
-        const QString oldMode = oldData.value("ip_configuration_mode").toString();
-        const QString newMode = newData.value("ip_configuration_mode").toString();
-        auto settingsChanged = [&oldData, &newData]()
-        {
-            return oldData.value("IP") != newData.value("IP") ||
-                   oldData.value("netmask") != newData.value("netmask") ||
-                   oldData.value("gateway") != newData.value("gateway");
-        };
-
-        if (oldMode.compare("DHCP", Qt::CaseInsensitive) == 0)
-        {
-            if (newMode.compare("DHCP", Qt::CaseInsensitive) == 0)
-                managementIpChanged = oldData != newData;
-            else if (newMode.compare("Static", Qt::CaseInsensitive) == 0)
-                managementIpChanged = settingsChanged();
-        } else if (oldMode.compare("Static", Qt::CaseInsensitive) == 0)
-        {
-            if (newMode.compare("Static", Qt::CaseInsensitive) == 0)
-                managementIpChanged = settingsChanged();
-            else if (newMode.compare("DHCP", Qt::CaseInsensitive) == 0)
-                managementIpChanged = true;
-        }
+        // Both can be the same interface, so the old settings must not come from the changed data
+        const QVariantMap oldData = downManagement->GetData();
+        const QVariantMap newData = getPifData(newManagement);
+        managementIpChanged = managementInterfaceIpChanged(oldData, newData);
         displayWarning = managementIpChanged ||
                          downManagement->OpaqueRef() != newManagement->OpaqueRef() ||
-                         downManagement->IpConfigurationMode() != newManagement->IpConfigurationMode();
+                         oldData.value("ip_configuration_mode") != newData.value("ip_configuration_mode");
 
         if (downManagement->OpaqueRef() == newManagement->OpaqueRef())
             downManagement.reset();

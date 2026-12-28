@@ -246,6 +246,8 @@ are omitted.
 - Moving the management interface to another network in Configure IP Addresses no longer
   crashes, and it can swap networks with a secondary interface without losing the
   connection to the server before management has moved
+- Changing the IP address, subnet mask, gateway or mode of the management interface asks
+  for confirmation first, as the connection to the server may be lost
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 
