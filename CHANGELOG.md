@@ -444,6 +444,7 @@ are omitted.
   settings
 - New Storage wizard: when several LUNs are selected, each gets a storage repository with
   a name of its own ("name", "name (1)", …) instead of all of them the same name
+- Power On settings: parameters can be added to a custom power-on mode
 
 ## [v0.2.0-beta] - 2026-11-26
 

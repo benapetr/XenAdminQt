@@ -39,6 +39,7 @@
 #include "xenlib/xen/xenobject.h"
 #include <QMessageBox>
 #include <QAbstractButton>
+#include <QApplication>
 #include <QHostAddress>
 #include <QTableWidgetItem>
 #include <QToolTip>
@@ -285,12 +286,8 @@ void HostPowerONEditPage::showSelectedMode()
     this->ui->textCustomMode->setText(this->m_currentMode.customMode);
     this->ui->tableCustomParams->setRowCount(0);
     for (auto it = this->m_currentMode.customConfig.constBegin(); it != this->m_currentMode.customConfig.constEnd(); ++it)
-    {
-        const int row = this->ui->tableCustomParams->rowCount();
-        this->ui->tableCustomParams->insertRow(row);
-        this->ui->tableCustomParams->setItem(row, 0, new QTableWidgetItem(it.key()));
-        this->ui->tableCustomParams->setItem(row, 1, new QTableWidgetItem(it.value()));
-    }
+        this->addCustomParam(it.key(), it.value());
+    this->addCustomParam(QString(), QString()); // For a new one
 
     const QMap<PowerOnMode::Type, QAbstractButton*> buttons{
         {PowerOnMode::Disabled, this->ui->radioDisabled}, {PowerOnMode::WakeOnLAN, this->ui->radioWakeOnLAN},
@@ -305,6 +302,15 @@ void HostPowerONEditPage::showSelectedMode()
     this->updateUIForMode(this->m_currentMode.type);
 
     this->m_programmaticUpdate = false;
+}
+
+void HostPowerONEditPage::addCustomParam(const QString& key, const QString& value)
+{
+    const QSignalBlocker blocker(this->ui->tableCustomParams);
+    const int row = this->ui->tableCustomParams->rowCount();
+    this->ui->tableCustomParams->insertRow(row);
+    this->ui->tableCustomParams->setItem(row, 0, new QTableWidgetItem(key));
+    this->ui->tableCustomParams->setItem(row, 1, new QTableWidgetItem(value));
 }
 
 void HostPowerONEditPage::applyMode()
@@ -420,6 +426,11 @@ bool HostPowerONEditPage::IsValidToSave() const
     if (!this->m_loaded)
         return true;
     
+    // On macOS a click on OK doesn't take the focus, so what is being typed into the table isn't in it yet
+    QWidget* editor = QApplication::focusWidget();
+    if (editor && this->ui->tableCustomParams->isAncestorOf(editor))
+        this->ui->tableCustomParams->setFocus();
+
     // Reset validation state
     HostPowerONEditPage* self = const_cast<HostPowerONEditPage*>(this);
     self->m_validationMessage.clear();
@@ -557,10 +568,12 @@ void HostPowerONEditPage::onTextCustomModeChanged(const QString& text)
 
 void HostPowerONEditPage::onCustomParamsCellChanged(int row, int column)
 {
-    Q_UNUSED(row);
-    Q_UNUSED(column);
-    if (!this->m_programmaticUpdate)
-        this->updateModeFromCustom();
+    if (this->m_programmaticUpdate)
+        return;
+
+    this->updateModeFromCustom();
+    if (row == this->ui->tableCustomParams->rowCount() - 1 && !this->ui->tableCustomParams->item(row, column)->text().isEmpty())
+        this->addCustomParam(QString(), QString());
 }
 
 void HostPowerONEditPage::updateModeFromCredentials()

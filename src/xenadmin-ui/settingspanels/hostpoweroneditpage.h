@@ -106,6 +106,7 @@ class HostPowerONEditPage : public IEditPage
 
         void loadPasswords(int loadRequest);
         void fillHostsTable();
+        void addCustomParam(const QString& key, const QString& value);
         //! In a pool the ones selected in the table, otherwise the only one
         QList<int> selectedHosts() const;
         //! Gives the selected servers what was entered
