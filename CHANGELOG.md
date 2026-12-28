@@ -458,6 +458,8 @@ are omitted.
   unreadable
 - Network properties: an MTU outside 1500-9216 is no longer changed, and the network
   reconnected, by saving something else
+- vApp and snapshot schedule properties no longer offer a folder, tags and custom fields,
+  which these objects can't have
 
 ## [v0.2.0-beta] - 2026-11-26
 

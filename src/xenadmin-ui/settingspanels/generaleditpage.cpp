@@ -161,6 +161,12 @@ void GeneralEditPage::repopulate()
         this->m_originalIQN.clear();
     }
 
+    // C#: vApps and snapshot schedules have neither other_config, where the folder is stored, nor tags
+    const bool hasFolderAndTags = this->m_objectType != XenObjectType::VMAppliance && this->m_objectType != XenObjectType::VMSS;
+    for (QWidget* widget : QList<QWidget*>{this->ui->lblFolder, this->ui->cmbFolder, this->m_changeFolderButton,
+                                           this->ui->lblTags, this->ui->txtTags, this->m_editTagsButton})
+        widget->setVisible(hasFolderAndTags);
+
     // Update title based on object type
     if (this->m_objectType == XenObjectType::VM)
     {
@@ -174,6 +180,12 @@ void GeneralEditPage::repopulate()
     } else if (this->m_objectType == XenObjectType::SR)
     {
         this->ui->labelTitle->setText(tr("Enter a meaningful name and description for this storage repository"));
+    } else if (this->m_objectType == XenObjectType::VMAppliance)
+    {
+        this->ui->labelTitle->setText(tr("Enter the vApp name and an optional description."));
+    } else if (this->m_objectType == XenObjectType::VMSS)
+    {
+        this->ui->labelTitle->setText(tr("Enter the snapshot schedule name and an optional description."));
     } else
     {
         this->ui->labelTitle->setText(tr("Enter a meaningful name and description"));

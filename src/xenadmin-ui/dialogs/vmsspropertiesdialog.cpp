@@ -27,7 +27,6 @@
 
 #include "vmsspropertiesdialog.h"
 #include "../settingspanels/generaleditpage.h"
-#include "../settingspanels/customfieldsdisplaypage.h"
 #include "../settingspanels/vmgroupvmspage.h"
 #include "../settingspanels/policysnapshottypepage.h"
 #include "../settingspanels/policysnapshotfrequencypage.h"
@@ -44,7 +43,6 @@ VMSSPropertiesDialog::VMSSPropertiesDialog(QSharedPointer<VMSS> policy, QWidget*
 void VMSSPropertiesDialog::build()
 {
     this->showTab(new GeneralEditPage());
-    this->showTab(new CustomFieldsDisplayPage());
     this->showTab(new VMGroupVMsPage(VMGroup::Kind::VMSS));
     this->showTab(new PolicySnapshotTypePage());
     this->showTab(new PolicySnapshotFrequencyPage());

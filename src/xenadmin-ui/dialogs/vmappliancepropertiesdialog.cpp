@@ -27,7 +27,6 @@
 
 #include "vmappliancepropertiesdialog.h"
 #include "../settingspanels/generaleditpage.h"
-#include "../settingspanels/customfieldsdisplaypage.h"
 #include "../settingspanels/vmgroupvmspage.h"
 #include "../settingspanels/vmappliancestartorderpage.h"
 #include "ui_verticallytabbeddialog.h"
@@ -44,9 +43,8 @@ VMAppliancePropertiesDialog::VMAppliancePropertiesDialog(QSharedPointer<VMApplia
 
 void VMAppliancePropertiesDialog::build()
 {
-    // C# PropertiesDialog for a VM_appliance: General, Custom Fields, VMs, VM Startup Sequence
+    // C# PropertiesDialog for a VM_appliance: General, VMs, VM Startup Sequence
     this->showTab(new GeneralEditPage());
-    this->showTab(new CustomFieldsDisplayPage());
     this->m_vmsPage = new VMGroupVMsPage(VMGroup::Kind::VMAppliance);
     this->showTab(this->m_vmsPage);
     this->m_startOrderPage = new VMApplianceStartOrderPage();
