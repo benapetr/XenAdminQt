@@ -31,13 +31,18 @@
 #include "xenlib/xen/actions/delegatedasyncoperation.h"
 #include "xenlib/xen/xenapi/xenapi_Secret.h"
 #include "xenlib/xen/apiversion.h"
+#include "xenlib/xen/host.h"
+#include "xenlib/xencache.h"
+#include "xenlib/utils/misc.h"
 #include "xenlib/xen/network/connection.h"
 #include "xenlib/xen/session.h"
 #include "xenlib/xen/xenobject.h"
 #include <QMessageBox>
+#include <QAbstractButton>
 #include <QHostAddress>
 #include <QTableWidgetItem>
 #include <QToolTip>
+#include <algorithm>
 #include <memory>
 
 // PowerOnMode methods are moved to a separate helper since they're shared with action
@@ -128,10 +133,10 @@ HostPowerONEditPage::HostPowerONEditPage(QWidget *parent)
     // Initialize table
     this->ui->tableCustomParams->horizontalHeader()->setStretchLastSection(true);
     
-    // Hide pool-specific UI (single host mode only for now)
-    this->ui->labelPool->setVisible(false);
-    this->ui->hostsWidget->setVisible(false);
-    
+    this->ui->tableHosts->horizontalHeader()->setStretchLastSection(true);
+    connect(this->ui->tableHosts, &QTableWidget::itemSelectionChanged, this, &HostPowerONEditPage::showSelectedMode);
+    connect(this->ui->buttonSelectAll, &QPushButton::clicked, this->ui->tableHosts, &QTableWidget::selectAll);
+
     // Default to disabled mode
     this->ui->radioDisabled->setChecked(true);
     this->updateUIForMode(PowerOnMode::Disabled);
@@ -149,7 +154,11 @@ QString HostPowerONEditPage::GetText() const
 
 QString HostPowerONEditPage::GetSubText() const
 {
-    return powerOnModeFriendlyName(this->m_currentMode);
+    QStringList modes;
+    for (const HostMode& host : this->m_hosts)
+        modes.append(powerOnModeFriendlyName(host.current));
+    modes.removeDuplicates();
+    return modes.size() > 1 ? tr("Mixed") : modes.value(0);
 }
 
 QIcon HostPowerONEditPage::GetImage() const
@@ -163,133 +172,191 @@ void HostPowerONEditPage::SetXenObject(QSharedPointer<XenObject> object,
                                        const QVariantMap& objectDataCopy)
 {
     this->m_object = object;
-    this->m_hostRef.clear();
-    this->m_objectDataBefore.clear();
-    this->m_objectDataCopy.clear();
-    this->m_currentMode = PowerOnMode();
-    this->m_originalMode = PowerOnMode();
+    this->m_hosts.clear();
+    this->m_objectDataBefore = objectDataBefore;
+    this->m_objectDataCopy = objectDataCopy;
     this->m_loaded = false;
     this->setEnabled(true);
     const int loadRequest = ++this->m_loadRequest;
 
-    if (object.isNull() || object->GetObjectType() != XenObjectType::Host)
-        return;
+    const auto addHost = [this](const QString& ref, const QString& name, const QVariantMap& data)
+    {
+        PowerOnMode mode = powerOnModeFromHostData(data.value("power_on_config").toMap(), data.value("power_on_mode").toString());
+        // C# defensively disables iLO on Stockholm+.
+        if (mode.type == PowerOnMode::iLO && !this->ui->radioILO->isVisibleTo(this))
+            mode = PowerOnMode();
+        this->m_hosts.append({ref, name, mode, mode});
+    };
 
-    this->m_hostRef = object->OpaqueRef();
-    this->m_objectDataBefore = objectDataBefore;
-    this->m_objectDataCopy = objectDataCopy;
-    
-    // Load power-on mode from host data
-    QString powerOnModeStr = objectDataCopy.value("power_on_mode").toString();
-    QVariantMap powerOnConfig = objectDataCopy.value("power_on_config").toMap();
-    
-    this->m_originalMode = powerOnModeFromHostData(powerOnConfig, powerOnModeStr);
-    this->m_currentMode = this->m_originalMode;
+    this->ui->radioILO->setVisible(!(this->connection() && this->connection()->GetSession() &&
+                                     this->connection()->GetSession()->ApiVersionMeets(APIVersion::API_2_15)));
 
-    // C# defensively disables iLO on Stockholm+.
-    if (this->connection() && this->connection()->GetSession() &&
-        this->connection()->GetSession()->ApiVersionMeets(APIVersion::API_2_15))
+    const bool isPool = object && object->GetObjectType() == XenObjectType::Pool;
+    if (isPool)
     {
-        this->ui->radioILO->setVisible(false);
-        if (this->m_currentMode.type == PowerOnMode::iLO)
-        {
-            this->m_currentMode.type = PowerOnMode::Disabled;
-            this->m_currentMode.ipAddress.clear();
-            this->m_currentMode.username.clear();
-            this->m_currentMode.password.clear();
-            this->m_currentMode.passwordSecretUuid.clear();
-        }
-        if (this->m_originalMode.type == PowerOnMode::iLO)
-        {
-            this->m_originalMode.type = PowerOnMode::Disabled;
-            this->m_originalMode.ipAddress.clear();
-            this->m_originalMode.username.clear();
-            this->m_originalMode.password.clear();
-            this->m_originalMode.passwordSecretUuid.clear();
-        }
-    } else
+        const QList<QSharedPointer<Host>> hosts = object->GetCache()->GetAll<Host>(XenObjectType::Host);
+        for (const QSharedPointer<Host>& host : hosts)
+            addHost(host->OpaqueRef(), host->GetName(), host->GetData());
+        std::sort(this->m_hosts.begin(), this->m_hosts.end(), [](const HostMode& a, const HostMode& b) { return Misc::NaturalCompare(a.name, b.name) < 0; });
+    } else if (object && object->GetObjectType() == XenObjectType::Host)
     {
-        this->ui->radioILO->setVisible(true);
+        addHost(object->OpaqueRef(), object->GetName(), objectDataCopy);
     }
-    
-    // Update UI to show current mode
-    this->m_programmaticUpdate = true;
-    
-    switch (this->m_currentMode.type)
-    {
-        case PowerOnMode::Disabled:
-            this->ui->radioDisabled->setChecked(true);
-            break;
-        case PowerOnMode::WakeOnLAN:
-            this->ui->radioWakeOnLAN->setChecked(true);
-            break;
-        case PowerOnMode::iLO:
-            this->ui->radioILO->setChecked(true);
-            this->ui->textInterface->setText(this->m_currentMode.ipAddress);
-            this->ui->textUser->setText(this->m_currentMode.username);
-            this->ui->textPassword->setText(this->m_currentMode.password);
-            break;
-        case PowerOnMode::DRAC:
-            this->ui->radioDRAC->setChecked(true);
-            this->ui->textInterface->setText(this->m_currentMode.ipAddress);
-            this->ui->textUser->setText(this->m_currentMode.username);
-            this->ui->textPassword->setText(this->m_currentMode.password);
-            break;
-        case PowerOnMode::Custom:
-            this->ui->radioCustom->setChecked(true);
-            this->ui->textCustomMode->setText(this->m_currentMode.customMode);
-            // Load custom params
-            this->ui->tableCustomParams->setRowCount(0);
-            for (auto it = this->m_currentMode.customConfig.begin(); it != this->m_currentMode.customConfig.end(); ++it)
-            {
-                int row = this->ui->tableCustomParams->rowCount();
-                this->ui->tableCustomParams->insertRow(row);
-                this->ui->tableCustomParams->setItem(row, 0, new QTableWidgetItem(it.key()));
-                this->ui->tableCustomParams->setItem(row, 1, new QTableWidgetItem(it.value()));
-            }
-            break;
-    }
-    
-    this->m_programmaticUpdate = false;
+
+    this->ui->labelServer->setVisible(!isPool);
+    this->ui->labelPool->setVisible(isPool);
+    this->ui->hostsWidget->setVisible(isPool);
+    this->fillHostsTable();
 
     // C# Host.PowerOnMode.Load also reads the password from its secret
-    if (this->m_currentMode.passwordSecretUuid.isEmpty() || !this->connection() || !this->connection()->GetSession())
+    const bool hasPasswords = std::any_of(this->m_hosts.cbegin(), this->m_hosts.cend(), [](const HostMode& host) { return !host.original.passwordSecretUuid.isEmpty(); });
+    if (!hasPasswords || !this->connection() || !this->connection()->GetSession())
     {
-        this->m_loaded = true;
+        this->m_loaded = !this->m_hosts.isEmpty();
         emit this->populated();
         return;
     }
-    this->loadPassword(loadRequest);
+    this->loadPasswords(loadRequest);
 }
 
-void HostPowerONEditPage::loadPassword(int loadRequest)
+void HostPowerONEditPage::fillHostsTable()
 {
-    // C# LoadPowerOnMode: the page stays disabled while a worker thread reads the secret, so
+    // The page is also filled again when the pool changes
+    QStringList selected;
+    for (QTableWidgetItem* item : this->ui->tableHosts->selectedItems())
+        selected.append(item->data(Qt::UserRole).toString());
+
+    {
+        QSignalBlocker blocker(this->ui->tableHosts);
+        this->ui->tableHosts->clearSelection();
+        this->ui->tableHosts->setRowCount(this->m_hosts.size());
+        for (int i = 0; i < this->m_hosts.size(); ++i)
+        {
+            auto* nameItem = new QTableWidgetItem(this->m_hosts.at(i).name);
+            nameItem->setData(Qt::UserRole, this->m_hosts.at(i).hostRef);
+            this->ui->tableHosts->setItem(i, 0, nameItem);
+            this->ui->tableHosts->setItem(i, 1, new QTableWidgetItem(powerOnModeFriendlyName(this->m_hosts.at(i).current)));
+            if (selected.contains(this->m_hosts.at(i).hostRef))
+            {
+                this->ui->tableHosts->item(i, 0)->setSelected(true);
+                this->ui->tableHosts->item(i, 1)->setSelected(true);
+            }
+        }
+        if (this->ui->tableHosts->selectedItems().isEmpty())
+            this->ui->tableHosts->selectRow(0);
+        this->ui->tableHosts->resizeColumnToContents(0);
+    }
+    this->showSelectedMode();
+}
+
+QList<int> HostPowerONEditPage::selectedHosts() const
+{
+    QList<int> hosts;
+    for (int i = 0; i < this->m_hosts.size(); ++i)
+    {
+        if (this->ui->hostsWidget->isHidden() || this->ui->tableHosts->item(i, 0)->isSelected())
+            hosts.append(i);
+    }
+    return hosts;
+}
+
+void HostPowerONEditPage::showSelectedMode()
+{
+    const QList<int> hosts = this->selectedHosts();
+    this->ui->groupBoxMode->setEnabled(!hosts.isEmpty());
+
+    // Servers with different settings show none, and keep theirs until the user chooses one. C# disables them all at once
+    this->m_currentMode = hosts.isEmpty() ? PowerOnMode() : this->m_hosts.at(hosts.first()).current;
+    bool same = !hosts.isEmpty();
+    for (int i : hosts)
+    {
+        const PowerOnMode& mode = this->m_hosts.at(i).current;
+        same = same && !this->hasHostChanged(this->m_currentMode, mode) &&
+               (!mode.password.isEmpty() || mode.passwordSecretUuid == this->m_currentMode.passwordSecretUuid);
+    }
+    if (!same)
+        this->m_currentMode = PowerOnMode();
+
+    this->m_programmaticUpdate = true;
+
+    this->ui->textInterface->setText(this->m_currentMode.ipAddress);
+    this->ui->textUser->setText(this->m_currentMode.username);
+    this->ui->textPassword->setText(this->m_currentMode.password);
+    this->ui->textCustomMode->setText(this->m_currentMode.customMode);
+    this->ui->tableCustomParams->setRowCount(0);
+    for (auto it = this->m_currentMode.customConfig.constBegin(); it != this->m_currentMode.customConfig.constEnd(); ++it)
+    {
+        const int row = this->ui->tableCustomParams->rowCount();
+        this->ui->tableCustomParams->insertRow(row);
+        this->ui->tableCustomParams->setItem(row, 0, new QTableWidgetItem(it.key()));
+        this->ui->tableCustomParams->setItem(row, 1, new QTableWidgetItem(it.value()));
+    }
+
+    const QMap<PowerOnMode::Type, QAbstractButton*> buttons{
+        {PowerOnMode::Disabled, this->ui->radioDisabled}, {PowerOnMode::WakeOnLAN, this->ui->radioWakeOnLAN},
+        {PowerOnMode::iLO, this->ui->radioILO}, {PowerOnMode::DRAC, this->ui->radioDRAC}, {PowerOnMode::Custom, this->ui->radioCustom}};
+    for (QAbstractButton* button : buttons)
+    {
+        // Otherwise the last one can't be unchecked
+        button->setAutoExclusive(false);
+        button->setChecked(same && button == buttons.value(this->m_currentMode.type));
+        button->setAutoExclusive(true);
+    }
+    this->updateUIForMode(this->m_currentMode.type);
+
+    this->m_programmaticUpdate = false;
+}
+
+void HostPowerONEditPage::applyMode()
+{
+    for (int i : this->selectedHosts())
+    {
+        this->m_hosts[i].current = this->m_currentMode;
+        this->ui->tableHosts->item(i, 1)->setText(powerOnModeFriendlyName(this->m_currentMode));
+    }
+}
+
+void HostPowerONEditPage::loadPasswords(int loadRequest)
+{
+    // C# LoadPowerOnMode: the page stays disabled while a worker thread reads the secrets, so
     // that settings can't be changed and saved without the password
     this->setEnabled(false);
 
-    const QString secretUuid = this->m_currentMode.passwordSecretUuid;
-    const auto password = std::make_shared<QString>();
-    auto* op = new DelegatedAsyncOperation(this->connection(), tr("Loading power on settings"), QString(), true,
-                                           [secretUuid, password](DelegatedAsyncOperation* self)
+    QStringList secretUuids;
+    for (const HostMode& host : this->m_hosts)
     {
-        const QString secretRef = XenAPI::Secret::get_by_uuid(self->GetSession(), secretUuid);
-        if (!secretRef.isEmpty())
-            *password = XenAPI::Secret::get_value(self->GetSession(), secretRef);
+        if (!host.original.passwordSecretUuid.isEmpty())
+            secretUuids.append(host.original.passwordSecretUuid);
+    }
+    const auto passwords = std::make_shared<QMap<QString, QString>>();
+    auto* op = new DelegatedAsyncOperation(this->connection(), tr("Loading power on settings"), QString(), true,
+                                           [secretUuids, passwords](DelegatedAsyncOperation* self)
+    {
+        for (const QString& uuid : secretUuids)
+        {
+            // The password stays empty if the secret can't be read
+            try
+            {
+                const QString secretRef = XenAPI::Secret::get_by_uuid(self->GetSession(), uuid);
+                if (!secretRef.isEmpty())
+                    passwords->insert(uuid, XenAPI::Secret::get_value(self->GetSession(), secretRef));
+            } catch (const std::exception&)
+            {
+            }
+        }
     });
 
-    // The password stays empty if the secret can't be read
-    const auto finish = [this, loadRequest, password]()
+    const auto finish = [this, loadRequest, passwords]()
     {
         if (loadRequest != this->m_loadRequest)
             return;
 
-        this->m_originalMode.password = *password;
-        this->m_currentMode.password = *password;
-        this->m_programmaticUpdate = true;
-        if (this->m_currentMode.type == PowerOnMode::iLO || this->m_currentMode.type == PowerOnMode::DRAC)
-            this->ui->textPassword->setText(*password);
-        this->m_programmaticUpdate = false;
+        for (HostMode& host : this->m_hosts)
+        {
+            host.original.password = passwords->value(host.original.passwordSecretUuid);
+            host.current.password = host.original.password;
+        }
+        this->showSelectedMode();
 
         this->setEnabled(true);
         this->m_loaded = true;
@@ -306,7 +373,11 @@ AsyncOperation* HostPowerONEditPage::SaveSettings()
         return nullptr;
     
     QList<QPair<QString, PowerOnMode>> changedHosts;
-    changedHosts.append(qMakePair(this->m_hostRef, this->m_currentMode));
+    for (const HostMode& host : this->m_hosts)
+    {
+        if (this->hasHostChanged(host.original, host.current))
+            changedHosts.append(qMakePair(host.hostRef, host.current));
+    }
     
     return new SavePowerOnSettingsAction(this->connection(), changedHosts, true, this);
 }
@@ -316,7 +387,7 @@ bool HostPowerONEditPage::HasChanged() const
     if (!this->m_loaded)
         return false;
     
-    return this->hasHostChanged(this->m_originalMode, this->m_currentMode);
+    return std::any_of(this->m_hosts.cbegin(), this->m_hosts.cend(), [this](const HostMode& host) { return this->hasHostChanged(host.original, host.current); });
 }
 
 bool HostPowerONEditPage::hasHostChanged(const PowerOnMode& originalMode, const PowerOnMode& currentMode) const
@@ -350,29 +421,34 @@ bool HostPowerONEditPage::IsValidToSave() const
         return true;
     
     // Reset validation state
-    const_cast<HostPowerONEditPage*>(this)->m_validationMessage.clear();
-    const_cast<HostPowerONEditPage*>(this)->m_validationWidget = nullptr;
-    
-    if (this->m_currentMode.type == PowerOnMode::iLO || this->m_currentMode.type == PowerOnMode::DRAC)
+    HostPowerONEditPage* self = const_cast<HostPowerONEditPage*>(this);
+    self->m_validationMessage.clear();
+    self->m_validationWidget = nullptr;
+    self->m_validationHost = -1;
+
+    for (int i = 0; i < this->m_hosts.size(); ++i)
     {
-        // Validate IP address
+        const PowerOnMode& mode = this->m_hosts.at(i).current;
         // Matches C# StringUtility.IsIPAddress() check
-        QHostAddress addr(this->m_currentMode.ipAddress);
-        if (addr.isNull())
+        if ((mode.type == PowerOnMode::iLO || mode.type == PowerOnMode::DRAC) && QHostAddress(mode.ipAddress).isNull())
         {
-            const_cast<HostPowerONEditPage*>(this)->m_validationMessage = tr("Invalid IP address");
-            const_cast<HostPowerONEditPage*>(this)->m_validationWidget = this->ui->textInterface;
-            return false;
+            self->m_validationMessage = tr("Invalid IP address");
+            self->m_validationWidget = this->ui->textInterface;
+        } else if (mode.type == PowerOnMode::Custom && mode.customMode.trimmed().isEmpty())
+        {
+            self->m_validationMessage = tr("Please specify a custom power-on mode");
+            self->m_validationWidget = this->ui->textCustomMode;
+        } else
+        {
+            continue;
         }
-    }
-    
-    if (this->m_currentMode.type == PowerOnMode::Custom && this->m_currentMode.customMode.trimmed().isEmpty())
-    {
-        const_cast<HostPowerONEditPage*>(this)->m_validationMessage = tr("Please specify a custom power-on mode");
-        const_cast<HostPowerONEditPage*>(this)->m_validationWidget = this->ui->textCustomMode;
+
+        self->m_validationHost = i;
+        if (this->m_hosts.size() > 1)
+            self->m_validationMessage.prepend(this->m_hosts.at(i).name + ": ");
         return false;
     }
-    
+
     return true;
 }
 
@@ -392,6 +468,7 @@ void HostPowerONEditPage::onRadioDisabledToggled(bool checked)
         return;
     
     this->m_currentMode.type = PowerOnMode::Disabled;
+    this->applyMode();
 }
 
 void HostPowerONEditPage::onRadioWakeOnLANToggled(bool checked)
@@ -405,6 +482,7 @@ void HostPowerONEditPage::onRadioWakeOnLANToggled(bool checked)
         return;
     
     this->m_currentMode.type = PowerOnMode::WakeOnLAN;
+    this->applyMode();
 }
 
 void HostPowerONEditPage::onRadioILOToggled(bool checked)
@@ -496,6 +574,7 @@ void HostPowerONEditPage::updateModeFromCredentials()
             this->m_currentMode.password = newPassword;
             this->m_currentMode.passwordSecretUuid.clear();
         }
+        this->applyMode();
     }
 }
 
@@ -526,6 +605,7 @@ void HostPowerONEditPage::updateModeFromCustom()
                 }
             }
         }
+        this->applyMode();
     }
 }
 
@@ -560,6 +640,8 @@ void HostPowerONEditPage::ShowLocalValidationMessages()
     // Matches C# HelpersGUI.ShowBalloonMessage(ctrl, _invalidParamToolTip)
     if (this->m_validationWidget && !this->m_validationMessage.isEmpty())
     {
+        if (!this->ui->hostsWidget->isHidden())
+            this->ui->tableHosts->selectRow(this->m_validationHost);
         QToolTip::showText(
             this->m_validationWidget->mapToGlobal(QPoint(0, this->m_validationWidget->height())),
             this->m_validationMessage,

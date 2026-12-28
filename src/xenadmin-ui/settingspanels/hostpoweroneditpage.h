@@ -93,9 +93,23 @@ class HostPowerONEditPage : public IEditPage
         void onTextPasswordChanged(const QString& text);
         void onTextCustomModeChanged(const QString& text);
         void onCustomParamsCellChanged(int row, int column);
+        void showSelectedMode();
 
     private:
-        void loadPassword(int loadRequest);
+        struct HostMode
+        {
+            QString hostRef;
+            QString name;
+            PowerOnMode original;
+            PowerOnMode current;
+        };
+
+        void loadPasswords(int loadRequest);
+        void fillHostsTable();
+        //! In a pool the ones selected in the table, otherwise the only one
+        QList<int> selectedHosts() const;
+        //! Gives the selected servers what was entered
+        void applyMode();
         void updateModeFromCredentials();
         void updateModeFromCustom();
         bool hasHostChanged(const PowerOnMode& originalMode, const PowerOnMode& currentMode) const;
@@ -103,12 +117,11 @@ class HostPowerONEditPage : public IEditPage
 
         Ui::HostPowerONEditPage *ui;
 
-        QString m_hostRef;
+        QList<HostMode> m_hosts;
         QVariantMap m_objectDataBefore;
         QVariantMap m_objectDataCopy;
 
-        PowerOnMode m_currentMode;
-        PowerOnMode m_originalMode;
+        PowerOnMode m_currentMode; //!< What is entered
 
         bool m_programmaticUpdate;
         bool m_loaded;
@@ -117,6 +130,7 @@ class HostPowerONEditPage : public IEditPage
         // Validation
         QString m_validationMessage;
         QWidget* m_validationWidget;
+        int m_validationHost = -1;
 };
 
 #endif // HOSTPOWERONEDITPAGE_H

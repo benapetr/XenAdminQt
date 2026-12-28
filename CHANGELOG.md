@@ -440,6 +440,8 @@ are omitted.
 - "Reattach existing SR" needs a selected storage, and what was found is forgotten when
   the server or path changes
 - When some of several LUNs fail, Finish tries only those again
+- The Power On tab of the pool properties lists the servers of the pool and saves their
+  settings
 
 ## [v0.2.0-beta] - 2026-11-26
 
