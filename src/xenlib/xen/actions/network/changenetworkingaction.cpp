@@ -233,6 +233,11 @@ void ChangeNetworkingAction::bringUpOnHosts(const PifConfiguration& configuratio
 {
     NetworkingActionHelpers::forSomeHosts(this, configuration.pifRef, thisHost, true, hi,
                                           [this, configuration](AsyncOperation*, const QString& existingPifRef, int h) {
+                                              if (configuration.keepAddress)
+                                              {
+                                                  this->changeDns(configuration.dns, existingPifRef, h);
+                                                  return;
+                                              }
                                               QList<QSharedPointer<PBD>> gfs2Pbds;
                                               this->disableClustering(existingPifRef, gfs2Pbds);
                                               this->bringUp(configuration, existingPifRef, h);
@@ -250,6 +255,19 @@ void ChangeNetworkingAction::bringDownOnHosts(const QString& pifRef, bool thisHo
                                               NetworkingActionHelpers::bringDown(action, existingPifRef, h);
                                               this->enableClustering(existingPifRef, gfs2Pbds);
                                           });
+}
+
+void ChangeNetworkingAction::changeDns(const QString& dns, const QString& existingPifRef, int hi)
+{
+    // There is no call for the DNS servers alone, so what this server has now is sent along
+    QSharedPointer<PIF> pif = this->GetConnection()->GetCache()->ResolveObject<PIF>(existingPifRef);
+    if (pif && pif->IpConfigurationMode().compare("Static", Qt::CaseInsensitive) == 0) // DHCP brings its own DNS servers
+    {
+        PifConfiguration configuration = PifConfiguration::FromRecord(existingPifRef, pif->GetData());
+        configuration.dns = dns;
+        NetworkingActionHelpers::reconfigureIP(this, configuration, existingPifRef, hi);
+    }
+    this->SetPercentComplete(hi);
 }
 
 void ChangeNetworkingAction::bringUp(PifConfiguration configuration, const QString& existingPifRef, int hi)

@@ -481,17 +481,20 @@ void NetworkingPropertiesDialog::collateChanges(NetworkingPropertiesPage* page,
 
     QVariantMap newData = pif->GetData();
 
-    if (page->IsDhcp())
+    if (page->ModifiesIP())
     {
-        newData["ip_configuration_mode"] = "DHCP";
+        newData["ip_configuration_mode"] = page->IsDhcp() ? "DHCP" : "Static";
+        if (!page->IsDhcp())
+        {
+            newData["IP"] = page->IPAddress();
+            newData["netmask"] = page->Netmask();
+            newData["gateway"] = page->Gateway();
+        }
     }
-    else
-    {
-        newData["ip_configuration_mode"] = "Static";
-        newData["IP"] = page->IPAddress();
-        newData["netmask"] = page->Netmask();
-        newData["gateway"] = page->Gateway();
 
+    // The page of a secondary interface has no DNS servers to change
+    if (!page->IsDhcp() && (page->ModifiesIP() || page->Type() != NetworkingPropertiesPage::PageType::Secondary))
+    {
         QStringList dns;
         if (!page->PreferredDNS().isEmpty())
             dns.append(page->PreferredDNS());
@@ -684,11 +687,21 @@ void NetworkingPropertiesDialog::accept()
         std::reverse(newPifs.begin(), newPifs.end());
         std::reverse(downPifs.begin(), downPifs.end());
 
+        QStringList keepAddressRefs;
+        for (NetworkingPropertiesPage* page : this->m_pages)
+        {
+            if (!page->ModifiesIP())
+                keepAddressRefs.append(page->Pif()->OpaqueRef());
+        }
+
         QList<PifConfiguration> configurations;
         for (const auto& pair : newPifs)
         {
-            if (pair.first)
-                configurations.append(PifConfiguration::FromRecord(pair.first->OpaqueRef(), getPifData(pair.first)));
+            if (!pair.first)
+                continue;
+            PifConfiguration configuration = PifConfiguration::FromRecord(pair.first->OpaqueRef(), getPifData(pair.first));
+            configuration.keepAddress = keepAddressRefs.contains(configuration.pifRef);
+            configurations.append(configuration);
         }
 
         QStringList disableRefs;

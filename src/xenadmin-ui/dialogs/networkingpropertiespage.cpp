@@ -51,6 +51,7 @@ NetworkingPropertiesPage::NetworkingPropertiesPage(PageType type, QWidget* paren
     connect(this->ui->preferredDnsTextBox, &QLineEdit::textChanged, this, &NetworkingPropertiesPage::onSomethingChanged);
     connect(this->ui->alternateDns1TextBox, &QLineEdit::textChanged, this, &NetworkingPropertiesPage::onSomethingChanged);
     connect(this->ui->alternateDns2TextBox, &QLineEdit::textChanged, this, &NetworkingPropertiesPage::onSomethingChanged);
+    connect(this->ui->modifyIpCheckBox, &QCheckBox::toggled, this, &NetworkingPropertiesPage::onModifyIpToggled);
     connect(this->ui->deleteButton, &QPushButton::clicked, this, &NetworkingPropertiesPage::DeleteButtonClicked);
 
     this->refreshButtons();
@@ -139,14 +140,7 @@ void NetworkingPropertiesPage::LoadFromPif(const QSharedPointer<PIF>& pif)
     if (!pif || !pif->IsValid())
         return;
 
-    const QString ipMode = pif->IpConfigurationMode();
-    const bool isDhcp = ipMode.compare("DHCP", Qt::CaseInsensitive) == 0;
-    this->ui->dhcpRadioButton->setChecked(isDhcp);
-    this->ui->staticRadioButton->setChecked(!isDhcp);
-
-    this->ui->ipAddressTextBox->setText(pif->IP());
-    this->ui->subnetTextBox->setText(pif->Netmask());
-    this->ui->gatewayTextBox->setText(pif->Gateway());
+    this->loadIpSettings(pif);
 
     const QStringList dnsList = pif->DNS().split(',', Qt::SkipEmptyParts);
     this->ui->preferredDnsTextBox->setText(dnsList.value(0).trimmed());
@@ -154,6 +148,17 @@ void NetworkingPropertiesPage::LoadFromPif(const QSharedPointer<PIF>& pif)
     this->ui->alternateDns2TextBox->setText(dnsList.value(2).trimmed());
 
     this->refreshButtons();
+}
+
+void NetworkingPropertiesPage::loadIpSettings(const QSharedPointer<PIF>& pif)
+{
+    const bool isDhcp = pif->IpConfigurationMode().compare("DHCP", Qt::CaseInsensitive) == 0;
+    this->ui->dhcpRadioButton->setChecked(isDhcp);
+    this->ui->staticRadioButton->setChecked(!isDhcp);
+
+    this->ui->ipAddressTextBox->setText(pif->IP());
+    this->ui->subnetTextBox->setText(pif->Netmask());
+    this->ui->gatewayTextBox->setText(pif->Gateway());
 }
 
 void NetworkingPropertiesPage::SetSelectedNetworkRef(const QString& ref)
@@ -332,6 +337,25 @@ bool NetworkingPropertiesPage::IsDhcp() const
     return this->ui->dhcpRadioButton->isChecked();
 }
 
+bool NetworkingPropertiesPage::isNetworkChanged() const
+{
+    return this->m_pif && this->SelectedNetworkRef() != this->m_pif->GetNetworkRef();
+}
+
+bool NetworkingPropertiesPage::ModifiesIP() const
+{
+    // A new interface, or one on another network, needs addresses in any case
+    return !this->m_pool || !this->m_pif || this->isNetworkChanged() || this->ui->modifyIpCheckBox->isChecked();
+}
+
+void NetworkingPropertiesPage::onModifyIpToggled(bool checked)
+{
+    // Show what stays in use, not what was entered before
+    if (!checked && this->m_pif && this->m_pif->IsValid())
+        this->loadIpSettings(this->m_pif);
+    this->refreshButtons();
+}
+
 void NetworkingPropertiesPage::onSomethingChanged()
 {
     this->refreshButtons();
@@ -342,6 +366,8 @@ void NetworkingPropertiesPage::onNetworkComboChanged()
     if (this->m_squelchNetworkComboChange)
         return;
 
+    if (this->isNetworkChanged())
+        this->ui->modifyIpCheckBox->setChecked(true);
     this->refreshButtons();
 
     this->m_triggeringChange = true;
@@ -403,7 +429,18 @@ void NetworkingPropertiesPage::refreshButtons()
 
     ui->staticSettingsWidget->setEnabled(ui->staticRadioButton->isChecked());
 
-    const bool ipOk = ui->dhcpRadioButton->isChecked() ||
+    // In a pool the addresses of all servers are given out anew, which must not happen by just changing a DNS server
+    const bool modifiesIp = this->ModifiesIP();
+    const bool canKeepIp = this->m_pool && this->m_pif;
+    this->ui->modifyIpCheckBox->setVisible(canKeepIp);
+    this->ui->modifyIpCheckBox->setEnabled(!this->isNetworkChanged());
+    this->ui->panelModifyIpWarning->setVisible(canKeepIp && modifiesIp && this->ui->staticRadioButton->isChecked());
+    for (QWidget* widget : std::initializer_list<QWidget*>{this->ui->dhcpRadioButton, this->ui->staticRadioButton, this->ui->ipAddressLabel,
+                                                           this->ui->ipAddressTextBox, this->ui->rangeEndLabel, this->ui->subnetLabel,
+                                                           this->ui->subnetTextBox, this->ui->gatewayLabel, this->ui->gatewayTextBox})
+        widget->setEnabled(modifiesIp);
+
+    const bool ipOk = !modifiesIp || ui->dhcpRadioButton->isChecked() ||
         (isValidIPAddress(IPAddress()) && isValidNetmask(Netmask()) && isOptionalIPAddress(Gateway()));
     const bool dnsOk = isSecondary || (isOptionalIPAddress(PreferredDNS()) &&
         isOptionalIPAddress(AlternateDNS1()) && isOptionalIPAddress(AlternateDNS2()));
@@ -494,6 +531,7 @@ void NetworkingPropertiesPage::disableControls(const QString& message)
     this->ui->networkLabel->setEnabled(false);
     this->ui->networkComboBox->setEnabled(false);
     this->ui->ipSettingsLabel->setEnabled(false);
+    this->ui->modifyIpCheckBox->setEnabled(false);
     this->ui->dhcpRadioButton->setEnabled(false);
     this->ui->staticRadioButton->setEnabled(false);
     this->ui->staticSettingsWidget->setEnabled(false);

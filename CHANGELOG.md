@@ -253,6 +253,9 @@ are omitted.
   and the other servers to different addresses
 - If the server refuses to move the management interface of a pool, or the move is
   cancelled, it is no longer moved server by server instead, which could cut servers off
+- Configure IP Addresses of a pool leaves the addresses of the servers alone unless
+  "Modify IP settings of all servers" is checked, so the DNS servers can be changed
+  without giving the servers new addresses
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

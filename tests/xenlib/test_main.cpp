@@ -5149,11 +5149,12 @@ private slots:
     void secondaryInterfacesCanBeRenamedAndChanged_data()
     {
         QTest::addColumn<bool>("isPool");
-        QTest::addColumn<QString>("newName"); // Empty: change the address instead
+        QTest::addColumn<QString>("newName"); // Empty: change the address instead, DNS: only the DNS servers
         QTest::newRow("rename, server") << false << "backup";
         QTest::newRow("rename, pool") << true << "backup";
         QTest::newRow("new address, server") << false << "";
         QTest::newRow("new address, pool") << true << "";
+        QTest::newRow("only DNS, pool") << true << "DNS";
     }
 
     void secondaryInterfacesCanBeRenamedAndChanged()
@@ -5162,6 +5163,7 @@ private slots:
             QSKIP("TLS backend unavailable");
         QFETCH(bool, isPool);
         QFETCH(QString, newName);
+        const bool onlyDns = newName == "DNS";
 
         // Like a real server, this one doesn't add a key that is already there
         QMutex mutex;
@@ -5210,15 +5212,25 @@ private slots:
             cache->Update(XenObjectType::PIF, "OpaqueRef:pif" + n, {{"uuid", "pif" + n}, {"device", "eth1"}, {"host", "OpaqueRef:host" + n},
                 {"network", "OpaqueRef:net"}, {"ip_configuration_mode", "None"}, {"IP", ""}, {"netmask", ""},
                 {"currently_attached", true}, {"other_config", QVariantMap{{"management_purpose", "storage"}}}});
+            if (onlyDns) // Addresses with gaps, and a server that uses DHCP
+            {
+                QVariantMap record = cache->ResolveObjectData(XenObjectType::PIF, "OpaqueRef:pif" + n);
+                record["ip_configuration_mode"] = n == "3" ? "DHCP" : "Static";
+                record["IP"] = n == "1" ? "10.0.0.9" : "10.0.0.2" + n;
+                record["netmask"] = "255.255.0.0";
+                record["gateway"] = "10.0.0.25" + n;
+                cache->Update(XenObjectType::PIF, "OpaqueRef:pif" + n, record);
+            }
         }
         const QSharedPointer<PIF> pif = cache->ResolveObject<PIF>("OpaqueRef:pif1");
         const QSharedPointer<Pool> pool = isPool ? cache->ResolveObject<Pool>("OpaqueRef:pool") : QSharedPointer<Pool>();
 
         // The cache only has the old settings, and they must not get into the call
-        const PifConfiguration configuration = PifConfiguration::FromRecord("OpaqueRef:pif1", {{"ip_configuration_mode", "Static"}, {"IP", "10.0.0.9"},
+        PifConfiguration configuration = PifConfiguration::FromRecord("OpaqueRef:pif1", {{"ip_configuration_mode", "Static"}, {"IP", "10.0.0.9"},
             {"netmask", "255.255.255.0"}, {"gateway", "10.0.0.1"}, {"DNS", "10.0.0.2"}, {"other_config", QVariantMap{{"management_purpose", "data"}}}});
+        configuration.keepAddress = onlyDns;
         std::unique_ptr<AsyncOperation> action;
-        if (newName.isEmpty())
+        if (newName.isEmpty() || onlyDns)
             action.reset(new ChangeNetworkingAction(&connection, pool, cache->ResolveObject<Host>("OpaqueRef:host1"), {configuration}, {}, "", "", false));
         else
             action.reset(new SetSecondaryManagementPurposeAction(&connection, pool, {{pif, newName}}));
@@ -5228,8 +5240,8 @@ private slots:
         QCOMPARE(action->GetErrorMessage(), QString());
         QCOMPARE(action->GetState(), AsyncOperation::Completed);
 
-        QMap<QString, QString> expected{{"OpaqueRef:pif1", newName.isEmpty() ? QString("data") : newName}};
-        if (isPool)
+        QMap<QString, QString> expected{{"OpaqueRef:pif1", newName.isEmpty() ? QString("data") : onlyDns ? QString("storage") : newName}};
+        if (isPool && !onlyDns)
         {
             const QString name = expected.first();
             expected.insert("OpaqueRef:pif2", name);
@@ -5255,6 +5267,8 @@ private slots:
         }
         if (newName.isEmpty())
             wanted.append("OpaqueRef:pif1 Static 10.0.0.9 255.255.255.0 10.0.0.1 10.0.0.2");
+        if (onlyDns)
+            wanted = QStringList{"OpaqueRef:pif2 Static 10.0.0.22 255.255.0.0 10.0.0.252 10.0.0.2", "OpaqueRef:pif1 Static 10.0.0.9 255.255.0.0 10.0.0.251 10.0.0.2"};
         QCOMPARE(settings, wanted);
     }
 

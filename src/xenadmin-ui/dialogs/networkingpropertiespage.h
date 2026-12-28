@@ -87,6 +87,8 @@ class NetworkingPropertiesPage : public QWidget
         QString AlternateDNS1() const;
         QString AlternateDNS2() const;
         bool IsDhcp() const;
+        //! False if the addresses, or DHCP, have to stay as they are on each server. In a pool the user has to ask for a change.
+        bool ModifiesIP() const;
 
     signals:
         void ValidChanged();
@@ -98,9 +100,12 @@ class NetworkingPropertiesPage : public QWidget
         void onNetworkComboChanged();
         void onPurposeChanged();
         void onIPAddressChanged();
+        void onModifyIpToggled(bool checked);
 
     private:
         void refreshButtons();
+        void loadIpSettings(const QSharedPointer<PIF>& pif);
+        bool isNetworkChanged() const;
         void setDnsControlsVisible(bool visible);
         QString findOtherPurpose(const QString& networkRef) const;
         bool isOptionalIPAddress(const QString& value) const;

@@ -56,6 +56,7 @@ struct PifConfiguration
     QString gateway;
     QString dns;
     QString managementPurpose; //!< Empty for the primary management interface
+    bool keepAddress = false;  //!< Change only the DNS servers, each server keeps the address it has
 
     static PifConfiguration FromRecord(const QString& pifRef, const QVariantMap& record);
 };

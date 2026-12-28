@@ -108,13 +108,46 @@
       </widget>
      </item>
      <item row="5" column="0" colspan="3">
+      <widget class="QCheckBox" name="modifyIpCheckBox">
+       <property name="text">
+        <string>Modify IP settings of all servers</string>
+       </property>
+      </widget>
+     </item>
+     <item row="6" column="0" colspan="3">
+      <widget class="QFrame" name="panelModifyIpWarning">
+       <property name="frameShape">
+        <enum>QFrame::Shape::StyledPanel</enum>
+       </property>
+       <layout class="QHBoxLayout" name="modifyIpWarningLayout" stretch="0,1">
+        <item>
+         <widget class="QLabel" name="modifyIpWarningIcon">
+          <property name="pixmap">
+           <pixmap resource="../resources.qrc">:/icons/alert_16.png</pixmap>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QLabel" name="modifyIpWarningText">
+          <property name="text">
+           <string>The servers will get consecutive addresses from this range, starting with the coordinator. If there are gaps between their current addresses, their addresses will change.</string>
+          </property>
+          <property name="wordWrap">
+           <bool>true</bool>
+          </property>
+         </widget>
+        </item>
+       </layout>
+      </widget>
+     </item>
+     <item row="7" column="0" colspan="3">
       <widget class="QRadioButton" name="dhcpRadioButton">
        <property name="text">
         <string>Obtain an IP address automatically (DHCP)</string>
        </property>
       </widget>
      </item>
-     <item row="6" column="0" colspan="3">
+     <item row="8" column="0" colspan="3">
       <widget class="QRadioButton" name="staticRadioButton">
        <property name="text">
         <string>Use the following IP address</string>
@@ -124,7 +157,7 @@
        </property>
       </widget>
      </item>
-     <item row="7" column="0" colspan="3">
+     <item row="9" column="0" colspan="3">
       <widget class="QWidget" name="staticSettingsWidget" native="true">
        <layout class="QGridLayout" name="staticSettingsLayout">
         <item row="0" column="0">
@@ -197,7 +230,7 @@
        </layout>
       </widget>
      </item>
-     <item row="8" column="0" colspan="3">
+     <item row="10" column="0" colspan="3">
       <widget class="QFrame" name="infoPanel">
        <property name="frameShape">
         <enum>QFrame::Shape::StyledPanel</enum>
@@ -223,7 +256,7 @@
        </layout>
       </widget>
      </item>
-     <item row="9" column="2">
+     <item row="11" column="2">
       <widget class="QPushButton" name="deleteButton">
        <property name="text">
         <string>Remove IP address</string>

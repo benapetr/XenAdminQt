@@ -99,6 +99,9 @@ class ChangeNetworkingAction : public AsyncOperation
         //! Bring a PIF down on appropriate hosts, see bringUpOnHosts()
         void bringDownOnHosts(const QString& pifRef, bool thisHost, int hi);
 
+        //! Set the DNS servers of a PIF with a static address, everything else stays as it is on that host
+        void changeDns(const QString& dns, const QString& existingPifRef, int hi);
+
         /**
          * @brief Bring up a PIF with IP configuration
          * @param configuration The new settings; in a pool, the address is the start of a range
