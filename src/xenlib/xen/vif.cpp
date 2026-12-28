@@ -35,6 +35,21 @@ VIF::VIF(XenConnection* connection, const QString& opaqueRef, QObject* parent) :
 {
 }
 
+int VIF::GetDeviceId(const QSharedPointer<VM>& vm)
+{
+    QStringList used;
+    if (vm)
+    {
+        for (const QSharedPointer<VIF>& vif : vm->GetVIFs())
+            used.append(vif->GetDevice());
+    }
+
+    int device = 0;
+    while (used.contains(QString::number(device)))
+        ++device;
+    return device;
+}
+
 QStringList VIF::AllowedOperations() const
 {
     return this->stringListProperty("allowed_operations");

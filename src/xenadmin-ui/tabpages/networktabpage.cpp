@@ -1129,28 +1129,12 @@ void NetworkTabPage::onAddNetwork()
             return;
         }
 
-        // Find next available device ID
-        int deviceId = 0;
-        QSet<int> usedDevices;
-        for (int row = 0; row < this->ui->networksTable->rowCount(); ++row)
-        {
-            QTableWidgetItem* item = this->ui->networksTable->item(row, 0);
-            if (item)
-            {
-                int device = item->text().toInt();
-                usedDevices.insert(device);
-            }
-        }
-
-        while (usedDevices.contains(deviceId))
-            deviceId++;
-
         QSharedPointer<VM> vm = qSharedPointerDynamicCast<VM>(this->m_object);
         if (!vm || !vm->IsValid())
             return;
 
         // Show VIFDialog
-        VIFDialog dialog(vm, deviceId, this);
+        VIFDialog dialog(vm, VIF::GetDeviceId(vm), this);
         if (dialog.exec() == QDialog::Accepted)
         {
             QVariantMap vifSettings = dialog.getVifSettings();

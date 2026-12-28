@@ -261,6 +261,8 @@ are omitted.
 - Pressing OK in Configure IP Addresses no longer removes the IP address of an interface
   that the dialog didn't show, because its network is hidden
 - NICs that both have a name as secondary interfaces can be bonded
+- A network interface added to a VM is proposed as the first free device, it used to be
+  always device 1, which the server refused if the VM had one
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

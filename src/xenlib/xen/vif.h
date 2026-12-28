@@ -59,6 +59,9 @@ class XENLIB_EXPORT VIF : public XenObject
         explicit VIF(XenConnection* connection, const QString& opaqueRef, QObject* parent = nullptr);
         ~VIF() override = default;
 
+        //! The lowest device number that no interface of the VM has (C# VIF.GetDeviceId)
+        static int GetDeviceId(const QSharedPointer<VM>& vm);
+
         //! Get allowed VIF operations (first published in XenServer 4.0)
         QStringList AllowedOperations() const;
 

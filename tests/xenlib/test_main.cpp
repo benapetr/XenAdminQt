@@ -2,6 +2,7 @@
 #include "xenlib/xensearch/propertyaccessorhelper.h"
 #include "xenlib/xen/pool.h"
 #include "xenlib/xencache.h"
+#include "xenlib/xen/vif.h"
 #include "xenlib/xen/vm.h"
 #include "xenlib/xen/vdi.h"
 #include "xenlib/xen/sr.h"
@@ -5271,6 +5272,23 @@ private slots:
         if (onlyDns)
             wanted = QStringList{"OpaqueRef:pif2 Static 10.0.0.22 255.255.0.0 10.0.0.252 10.0.0.2", "OpaqueRef:pif1 Static 10.0.0.9 255.255.0.0 10.0.0.251 10.0.0.2"};
         QCOMPARE(settings, wanted);
+    }
+
+    void newInterfaceGetsAFreeDevice()
+    {
+        XenConnection connection;
+        XenCache* cache = connection.GetCache();
+        auto next = [cache](const QStringList& devices)
+        {
+            for (const QString& device : devices)
+                cache->Update(XenObjectType::VIF, "vif" + device, {{"uuid", "vif" + device}, {"device", device}});
+            cache->Update(XenObjectType::VM, "vm", {{"uuid", "vm"}, {"VIFs", devices.isEmpty() ? QStringList() : ("vif" + devices.join(",vif")).split(',')}});
+            return VIF::GetDeviceId(cache->ResolveObject<VM>("vm"));
+        };
+        QCOMPARE(next({}), 0);
+        QCOMPARE(next({"0", "1"}), 2);
+        QCOMPARE(next({"0", "2"}), 1);
+        QCOMPARE(next({"1", "10"}), 0);
     }
 
     void namedInterfacesCanBeBonded_data()
