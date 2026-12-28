@@ -1,6 +1,7 @@
 #include <QtTest>
 #include "xenadmin-ui/ConsoleView/sshcommand.h"
 #include "xenlib/xencache.h"
+#include "xenlib/utils/encryption.h"
 #include "xenlib/xen/vif.h"
 #include "xenlib/xen/vm.h"
 #include "xenlib/xen/network/connection.h"
@@ -434,6 +435,11 @@ private slots:
         QVERIFY(check(two, one)); // Changed
         settings.SetMainKey(QByteArray());
         QVERIFY(check(one, two)); // Changed while locked
+
+        // One that macOS decrypts with the wrong key too, to something else
+        const QString encrypted = "KKaGfSGH/vVFFmgHiz404kJN1aei5yqd0eUpUEAmvN0=,Nmn4GL7OJZHb9aDICvH6+Q==";
+        QCOMPARE(EncryptionUtils::DecryptStringWithKey(encrypted, one), secret);
+        QCOMPARE(EncryptionUtils::DecryptStringWithKey(encrypted, two), QString());
 
         // With another key the passwords are unknown, not the encrypted text
         settings.SetVNCPassword("vm-lost", &secret);

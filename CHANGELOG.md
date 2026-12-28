@@ -454,6 +454,8 @@ are omitted.
 - Fixed a crash when the properties of a VM are closed right after they were opened
 - Properties: after Apply, setting something back to its earlier value is saved, and
   changes that were applied already aren't saved again
+- macOS: a saved password that was encrypted with another key is always recognized as
+  unreadable
 
 ## [v0.2.0-beta] - 2026-11-26
 

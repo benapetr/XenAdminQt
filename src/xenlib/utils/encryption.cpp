@@ -619,17 +619,22 @@ QString EncryptionUtils::DecryptStringWithKey(const QString& cipherText64, const
     size_t dataOutMoved = 0;
     QByteArray clearBytes(cipherBytes.size() + kCCBlockSizeAES128, '\0');
     
-    CCCryptorStatus status = CCCrypt(kCCDecrypt, kCCAlgorithmAES, kCCOptionPKCS7Padding,
+    CCCryptorStatus status = CCCrypt(kCCDecrypt, kCCAlgorithmAES, 0,
                                      keyBytes.constData(), 32, 
                                      saltBytes.constData(),
                                      cipherBytes.constData(), cipherBytes.size(),
                                      clearBytes.data(), clearBytes.size(), &dataOutMoved);
     
-    // With a wrong key it succeeds too, but doesn't remove the padding, which is never empty
-    if (status != kCCSuccess || dataOutMoved >= static_cast<size_t>(cipherBytes.size()))
+    if (status != kCCSuccess)
         return QString();
-    
+
     clearBytes.resize(dataOutMoved);
+
+    // CommonCrypto doesn't tell when the padding is wrong, which it is with a wrong key
+    const int padding = clearBytes.isEmpty() ? 0 : static_cast<unsigned char>(clearBytes.back());
+    if (padding < 1 || padding > kCCBlockSizeAES128 || !clearBytes.endsWith(QByteArray(padding, static_cast<char>(padding))))
+        return QString();
+    clearBytes.chop(padding);
     
 #else
     // Linux/Unix: OpenSSL
