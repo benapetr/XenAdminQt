@@ -5,6 +5,7 @@
 #include "xenlib/xen/vif.h"
 #include "xenlib/xen/vm.h"
 #include "xenlib/xen/vdi.h"
+#include "xenlib/xen/actions/vm/createcddriveaction.h"
 #include "xenlib/xen/sr.h"
 #include "xenlib/xen/resourcereport.h"
 #include "xenlib/metricupdater.h"
@@ -2865,6 +2866,62 @@ private slots:
         QCOMPARE(owned, QStringList("OpaqueRef:created-vdi"));
         QCOMPARE(notOwned, QStringList("OpaqueRef:template-vdi"));
         QCOMPARE(destroyed, fails ? QStringList("OpaqueRef:created-vdi") : QStringList());
+    }
+
+    void newDvdDriveReportsFailure_data()
+    {
+        QTest::addColumn<bool>("refused");
+        QTest::newRow("created") << false;
+        QTest::newRow("refused") << true;
+    }
+
+    void newDvdDriveReportsFailure()
+    {
+        if (!QSslSocket::supportsSsl())
+            QSKIP("TLS backend unavailable");
+        QFETCH(bool, refused);
+        TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"),
+                                   QFINDTESTDATA("transport-testdata/server-key.pem"), {TransportTestServer::Login});
+        server.setKeepAlive();
+        server.setHandler([refused](const QString& method, const QJsonArray&, QJsonValue& answer)
+        {
+            if (method == "session.login_with_password")
+                return false;
+            if (method == "VM.get_allowed_VBD_devices")
+                answer = QJsonArray{"1", "3"};
+            else if (method == "VBD.create" && refused)
+                answer = QJsonObject{{"api_error", QJsonArray{"DEVICE_ALREADY_EXISTS", "3"}}};
+            else if (method == "VBD.create")
+                answer = "OpaqueRef:dvd";
+            else if (method == "VBD.get_allowed_operations")
+                answer = QJsonArray();
+            else
+                answer = "";
+            return true;
+        });
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected() && connection.IsConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+        const auto noSession = qScopeGuard([&connection]() { connection.SetSession(nullptr); });
+        connection.GetCache()->Update(XenObjectType::VM, "OpaqueRef:vm", QVariantMap{{"name_label", "vm"}, {"power_state", "Halted"}, {"HVM_boot_policy", "BIOS order"}});
+
+        CreateCdDriveAction action(connection.GetCache()->ResolveObject<VM>("OpaqueRef:vm"));
+        QSignalSpy completed(&action, &AsyncOperation::completed);
+        // As in the application, the work is done on a thread other than that of the action
+        QThread* worker = QThread::create([&action, &session]() { action.RunSync(&session); });
+        worker->start();
+        QVERIFY(worker->wait(10000));
+        delete worker;
+        QCOMPARE(action.HasError(), refused);
+        QCOMPARE(action.IsCompleted(), !refused);
+        QCoreApplication::processEvents();
+        QCOMPARE(completed.count(), refused ? 0 : 1);
     }
 
     void snapshotDiskIsRecognisedWithoutItsOriginal()

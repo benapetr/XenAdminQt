@@ -153,27 +153,22 @@ void CreateCdDriveAction::run()
     vbdRecord["mode"] = "RO";
 
     // Use VbdCreateAndPlugAction to create and plug the drive
-    VbdCreateAndPlugAction* createAction = new VbdCreateAndPlugAction(
-        this->vm_,
-        vbdRecord,
-        tr("DVD Drive"),
-        true,  // suppress progress notifications (we handle them)
-        this
-    );
+    VbdCreateAndPlugAction createAction(this->vm_,
+                                        vbdRecord,
+                                        tr("DVD Drive"),
+                                        true); // suppress progress notifications (we handle them)
 
     // Forward showUserInstruction signal
-    connect(createAction, &VbdCreateAndPlugAction::showUserInstruction,
-            this, &CreateCdDriveAction::showUserInstruction);
-
-    // Handle completion
-    connect(createAction, &AsyncOperation::completed, this, [this]() {
-        this->SetDescription(tr("DVD drive created successfully"));
-    });
-
-    connect(createAction, &AsyncOperation::failed, this, [this](const QString& error) {
-        this->setError(error);
-    });
+    connect(&createAction, &VbdCreateAndPlugAction::showUserInstruction,
+            this, &CreateCdDriveAction::showUserInstruction, Qt::DirectConnection);
 
     // Run synchronously (blocking this thread, but we're on a worker thread)
-    createAction->RunSync(this->GetSession());
+    createAction.RunSync(session);
+    if (createAction.HasError())
+    {
+        this->setError(createAction.GetErrorMessage(), createAction.GetErrorDetails());
+        return;
+    }
+
+    this->SetDescription(tr("DVD drive created successfully"));
 }
