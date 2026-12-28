@@ -189,7 +189,7 @@ void CustomTreeView::keyPressEvent(QKeyEvent* event)
         {
             const Qt::CheckState nextState = node->State() == Qt::Checked ? Qt::Unchecked : Qt::Checked;
             node->SetState(nextState);
-            this->syncNodeState(node);
+            this->syncCheckStates();
             emit ItemCheckChanged(node);
             return;
         }
@@ -212,7 +212,7 @@ void CustomTreeView::onItemChanged(QTreeWidgetItem* item, int column)
         return;
 
     node->SetState(newState);
-    this->syncNodeState(node);
+    this->syncCheckStates();
     emit ItemCheckChanged(node);
 }
 
@@ -290,29 +290,17 @@ QTreeWidgetItem* CustomTreeView::createItemForNode(CustomTreeNode* node, QTreeWi
     return item;
 }
 
-void CustomTreeView::syncNodeState(CustomTreeNode* node)
+void CustomTreeView::syncCheckStates()
 {
-    if (!node)
+    if (!this->m_showCheckboxes)
         return;
 
     this->m_ignoreItemChanges = true;
 
-    QList<CustomTreeNode*> stack;
-    stack.append(node);
-
-    while (!stack.isEmpty())
+    for (auto it = this->m_itemMap.constBegin(); it != this->m_itemMap.constEnd(); ++it)
     {
-        CustomTreeNode* current = stack.takeLast();
-        QTreeWidgetItem* item = this->m_itemMap.value(current);
-        if (item && this->m_showCheckboxes && !current->HideCheckbox)
-            item->setCheckState(0, current->State());
-
-        if (current->ParentNode)
-            stack.append(current->ParentNode);
-
-        for (CustomTreeNode* child : current->ChildNodes)
-            if (child)
-                stack.append(child);
+        if (!it.key()->HideCheckbox)
+            it.value()->setCheckState(0, it.key()->State());
     }
 
     this->m_ignoreItemChanges = false;

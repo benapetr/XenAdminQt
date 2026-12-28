@@ -15,6 +15,7 @@
 #include "dialogs/newcustomfielddialog.h"
 #include "dialogs/actionprogressdialog.h"
 #include "dialogs/vifdialog.h"
+#include "controls/customtreeview.h"
 #include "settingspanels/networkgeneraleditpage.h"
 #include "settingspanels/perfmonalerteditpage.h"
 #include "xenlib/xen/actions/delegatedasyncoperation.h"
@@ -1381,6 +1382,34 @@ private slots:
         add.show();
         QCOMPARE(add.getVifSettings().value("other_config"), QVariant(QVariantMap()));
         QVERIFY(!add.getVifSettings().contains("locking_mode"));
+    }
+
+    void checkedNodesOfTheTreeAreShownAtOnce()
+    {
+        CustomTreeNode parent, child, other;
+        CustomTreeView tree;
+        tree.SetShowCheckboxes(true);
+        tree.AddNode(&parent);
+        tree.AddNode(&other);
+        tree.AddChildNode(&parent, &child);
+        QSignalSpy changed(&tree, &CustomTreeView::ItemCheckChanged);
+
+        QTreeWidgetItem* parentItem = nullptr;
+        for (int i = 0; i < tree.topLevelItemCount(); ++i)
+        {
+            if (tree.topLevelItem(i)->childCount() == 1)
+                parentItem = tree.topLevelItem(i);
+        }
+        QVERIFY(parentItem);
+        parentItem->child(0)->setCheckState(0, Qt::Checked); // Used to never return
+        QCOMPARE(parentItem->checkState(0), Qt::Checked);
+        QCOMPARE(parent.State(), Qt::Checked);
+        QCOMPARE(other.State(), Qt::Unchecked);
+
+        tree.setCurrentItem(parentItem);
+        QTest::keyClick(&tree, Qt::Key_Space);
+        QCOMPARE(parentItem->child(0)->checkState(0), Qt::Unchecked);
+        QCOMPARE(changed.count(), 2);
     }
 
     void alertsAreSavedFromAnyPageOfTheDialog()

@@ -94,7 +94,8 @@ class CustomTreeView : public QTreeWidget
     private:
         void rebuildItems();
         QTreeWidgetItem* createItemForNode(CustomTreeNode* node, QTreeWidgetItem* parent);
-        void syncNodeState(CustomTreeNode* node);
+        //! A changed node can change its parents and children too
+        void syncCheckStates();
         CustomTreeNode* nodeFromItem(QTreeWidgetItem* item) const;
 
         QList<CustomTreeNode*> m_nodes;

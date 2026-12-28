@@ -327,6 +327,7 @@ are omitted.
 - Power On was never available for a server that had been shut down
 - Editing a network interface of a running VM didn't say when the change needs a restart
   of the VM
+- Ticking a server in the New Pool dialog froze the application
 
 ## [v0.2.0-beta] - 2026-11-26
 
