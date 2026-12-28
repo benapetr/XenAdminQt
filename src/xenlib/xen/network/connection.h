@@ -106,6 +106,7 @@ class XENLIB_EXPORT XenConnection : public QObject
         //! Asks for other credentials. Gets the ones that were refused and replaces them. Returns false if the user cancelled.
         using PasswordPrompt = std::function<bool(QString* username, QString* password)>;
 
+        //! userCancelled: the user refused the certificate or cancelled the prompt, so there is nothing to report
         XenAPI::Session* GetNewSession(const QString& hostname,
                                   int port,
                                   const QString& username,
@@ -114,7 +115,8 @@ class XENLIB_EXPORT XenConnection : public QObject
                                   const PasswordPrompt& promptForNewPassword = PasswordPrompt(),
                                   QString* outError = nullptr,
                                   QString* redirectHostname = nullptr,
-                                  const std::function<bool()>& cancelled = {});
+                                  const std::function<bool()>& cancelled = {},
+                                  bool* userCancelled = nullptr);
 
         void BeginConnect(bool initiateCoordinatorSearch, const PasswordPrompt& promptForNewPassword = PasswordPrompt());
         void EndConnect(bool clearCache = true, bool exiting = false);

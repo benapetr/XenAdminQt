@@ -105,6 +105,9 @@ namespace Xen
             // Last observed TCP/TLS state; a connected socket can still fail on I/O.
             bool IsTransportConnected() const;
 
+            //! The last attempt failed because the user, or a check, refused the server's certificate
+            bool IsCertificateRejected() const;
+
             /**
              * @brief Queue an API request to be processed by the worker thread
              *

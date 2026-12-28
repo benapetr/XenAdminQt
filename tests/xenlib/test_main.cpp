@@ -6269,6 +6269,47 @@ private slots:
         QCOMPARE(questions.load(), 3);
     }
 
+    void refusedCertificateEndsTheAttempt()
+    {
+        TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"),
+                                   QFINDTESTDATA("transport-testdata/server-key.pem"), {TransportTestServer::Login});
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+
+        XenCertificateManager* certificates = XenCertificateManager::instance();
+        const QHash<QString, QString> known = certificates->GetKnownServers();
+        certificates->SetKnownServers({});
+        std::atomic<int> questions{0};
+        certificates->SetPromptHandler([&questions](XenCertificateManager::CertificatePrompt, const QSslCertificate&, const QString&, bool)
+        {
+            ++questions;
+            return XenCertificateManager::PromptResult();
+        });
+        const auto restore = qScopeGuard([&]()
+        {
+            certificates->SetPromptHandler(nullptr);
+            certificates->SetKnownServers(known);
+        });
+
+        XenConnection connection;
+        connection.SetHostname("127.0.0.1");
+        connection.SetPort(port);
+        connection.SetUsername("root");
+        connection.SetPassword("test");
+        QSignalSpy results(&connection, &XenConnection::ConnectionResult);
+        QSignalSpy closed(&connection, &XenConnection::ConnectionClosed);
+        connection.BeginConnect(false);
+        QTRY_VERIFY_WITH_TIMEOUT(!connection.InProgress(), 10000);
+        QCOMPARE(questions.load(), 1);
+        QCOMPARE(results.count(), 0); // The user knows, so there is no message
+        QCOMPARE(closed.count(), 1);
+
+        // Trying again asks again
+        connection.BeginConnect(false);
+        QTRY_VERIFY_WITH_TIMEOUT(!connection.InProgress(), 10000);
+        QCOMPARE(questions.load(), 2);
+    }
+
     void removedConnectionOutlivesItsConnectThread_data()
     {
         QTest::addColumn<bool>("destroyAtOnce");

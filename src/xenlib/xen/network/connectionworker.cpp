@@ -220,6 +220,11 @@ namespace Xen
         return this->m_transportConnected.loadAcquire() != 0;
     }
 
+    bool ConnectionWorker::IsCertificateRejected() const
+    {
+        return this->m_certificateRejected.loadAcquire() != 0;
+    }
+
     void ConnectionWorker::setTransportConnected(bool connected)
     {
         if (this->m_transportConnected.fetchAndStoreOrdered(connected ? 1 : 0) != (connected ? 1 : 0))

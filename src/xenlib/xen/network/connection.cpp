@@ -380,7 +380,8 @@ Session* XenConnection::GetNewSession(const QString& hostname,
                                          const PasswordPrompt& promptForNewPassword,
                                          QString* outError,
                                          QString* redirectHostname,
-                                         const std::function<bool()>& cancelled)
+                                         const std::function<bool()>& cancelled,
+                                         bool* userCancelled)
 {
     static const int kMaxAttempts = 3;
     static const int kDelayMs = 250;
@@ -409,6 +410,17 @@ Session* XenConnection::GetNewSession(const QString& hostname,
 
         if (!newConn->WaitForTransport(cancelled))
         {
+            if (newConn->d->worker && newConn->d->worker->IsCertificateRejected())
+            {
+                // C# WebExceptionStatus.TrustFailure: asking again would only annoy
+                if (outError)
+                    *outError = tr("The security certificate of %1 was not accepted").arg(hostname);
+                if (userCancelled)
+                    *userCancelled = true;
+                delete newConn;
+                return nullptr;
+            }
+
             if (outError)
                 *outError = "Failed to establish transport connection";
             delete newConn;
@@ -462,6 +474,8 @@ Session* XenConnection::GetNewSession(const QString& hostname,
 
             if (outError)
                 *outError = "Authentication cancelled";
+            if (userCancelled)
+                *userCancelled = true;
             delete newConn;
             return nullptr;
         }
@@ -1172,17 +1186,15 @@ bool XenConnection::connectWorkerThread(const QSharedPointer<ConnectTask>& task,
     if (task->Cancelled)
         return false;
 
-    bool promptCancelled = false;
+    bool userCancelled = false;
     PasswordPrompt prompt;
     if (this->d->promptForNewPassword)
     {
-        prompt = [ask = this->d->promptForNewPassword, task, &promptCancelled](QString* username, QString* password) {
+        prompt = [ask = this->d->promptForNewPassword, task](QString* username, QString* password) {
             // C# PromptLock: after Connect All, ask for one server at a time
             static QMutex promptMutex;
             QMutexLocker locker(&promptMutex);
-            const bool answered = !task->Cancelled && ask(username, password);
-            promptCancelled = !answered;
-            return answered;
+            return !task->Cancelled && ask(username, password);
         };
     }
 
@@ -1196,7 +1208,8 @@ bool XenConnection::connectWorkerThread(const QSharedPointer<ConnectTask>& task,
                                            prompt,
                                            &error,
                                            &redirectHost,
-                                           [task]() { return task->Cancelled.load(); });
+                                           [task]() { return task->Cancelled.load(); },
+                                           &userCancelled);
 
     if (task->Cancelled)
     {
@@ -1213,7 +1226,7 @@ bool XenConnection::connectWorkerThread(const QSharedPointer<ConnectTask>& task,
     if (!session)
     {
         *reason = !error.isEmpty() ? error : QString("Connection failed");
-        if (promptCancelled)
+        if (userCancelled)
         {
             // C# CancelledException: the user knows, there is nothing to report
             QMetaObject::invokeMethod(this, [this, task]() {
