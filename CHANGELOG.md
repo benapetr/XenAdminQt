@@ -278,6 +278,9 @@ are omitted.
   which the server refuses
 - Creating a VM with fewer vCPUs than its template has failed
 - If the server refused to create a DVD drive, the action was still reported as successful
+- Local storage was created as shared storage, so in a pool every server was asked to
+  attach a disk that only one of them has. The summary of the New Storage wizard now also
+  names the server on which it is created
 
 ## [v0.2.0-beta] - 2026-11-26
 

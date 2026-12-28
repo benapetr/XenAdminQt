@@ -64,6 +64,7 @@ class XENLIB_EXPORT SrCreateAction : public AsyncOperation
          * @param srDescription SR description
          * @param srType SR type (e.g., "nfs", "lvmoiscsi", "ext", "iso")
          * @param srContentType Content type (e.g., "user", "iso")
+         * @param shared Whether the whole pool uses the SR. False for storage inside the host
          * @param deviceConfig Device configuration map (server, serverpath, target, etc.)
          * @param smConfig SM-specific configuration map (optional)
          * @param parent Parent object
@@ -74,6 +75,7 @@ class XENLIB_EXPORT SrCreateAction : public AsyncOperation
                                 const QString& srDescription,
                                 const QString& srType,
                                 const QString& srContentType,
+                                bool shared,
                                 const QVariantMap& deviceConfig,
                                 const QVariantMap& smConfig = QVariantMap(),
                                 QObject* parent = nullptr);

@@ -2274,6 +2274,7 @@ AsyncOperation* NewSRWizard::createActionFromPlan(const PlannedAction& plan) con
                                       plan.srDescription,
                                       plan.srType,
                                       plan.contentType,
+                                      this->m_selectedSRType != SRType::LocalStorage,
                                       plan.deviceConfig,
                                       plan.smConfig,
                                       const_cast<NewSRWizard*>(this));
@@ -2373,6 +2374,11 @@ void NewSRWizard::updateSummary()
             }
             break;
         case SRType::LocalStorage:
+            if (const QSharedPointer<Pool> pool = this->m_connection->GetCache()->GetPoolOfOne())
+            {
+                if (const QSharedPointer<Host> coordinator = pool->GetMasterHost())
+                    stream << QString("<b>Server:</b> %1<br>").arg(coordinator->GetName().toHtmlEscaped());
+            }
             stream << QString("<b>Device/Path:</b> %1<br>").arg(this->m_localPath);
             stream << QString("<b>Filesystem:</b> %1<br>").arg(this->m_localFilesystem);
             break;

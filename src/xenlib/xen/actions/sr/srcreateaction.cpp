@@ -46,6 +46,7 @@ SrCreateAction::SrCreateAction(XenConnection* connection,
                                const QString& srDescription,
                                const QString& srType,
                                const QString& srContentType,
+                               bool shared,
                                const QVariantMap& deviceConfig,
                                const QVariantMap& smConfig,
                                QObject* parent)
@@ -53,8 +54,7 @@ SrCreateAction::SrCreateAction(XenConnection* connection,
                      QString("Creating %1 SR '%2'").arg(srType).arg(srName),
                      QString("Creating %1 storage repository...").arg(srType),
                      parent),
-      m_host(host), m_srName(srName), m_srDescription(srDescription), m_srType(srType), m_srContentType(srContentType), m_srIsShared(true) // Always true now (was conditional on pool license)
-      ,
+      m_host(host), m_srName(srName), m_srDescription(srDescription), m_srType(srType), m_srContentType(srContentType), m_srIsShared(shared),
       m_deviceConfig(deviceConfig), m_smConfig(smConfig)
 {
     // Set applies-to context
