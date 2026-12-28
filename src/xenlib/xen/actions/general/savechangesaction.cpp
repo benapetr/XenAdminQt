@@ -31,12 +31,12 @@
 #include "../../xenapi/xenapi_Pool.h"
 #include "../../xenapi/xenapi_SR.h"
 #include "../../xenapi/xenapi_Network.h"
+#include "../../xenapi/xenapi_Object.h"
 #include "../../xenapi/xenapi_VDI.h"
 #include "xenlib/xen/jsonrpcclient.h"
 #include "xenlib/xen/session.h"
 #include "xenlib/xen/xenobject.h"
 #include <QtGlobal>
-#include <QSet>
 #include <stdexcept>
 #include "../../xenapi/vm_appliance.h"
 #include "../../xenapi/xenapi_VMSS.h"
@@ -80,12 +80,17 @@ void SaveChangesAction::addChangesToRoleCheck()
     else if (this->m_objectType == XenObjectType::VMSS)
         fields << "type" << "retained_snapshots" << "frequency" << "schedule";
     else if (this->m_objectType == XenObjectType::Host)
-        fields << "other_config" << "logging";
+        fields << "logging";
 
     for (const QString& field : std::as_const(fields))
     {
         if (changed(field))
             this->AddApiMethodToRoleCheck(QString("%1.set_%2").arg(objectType, field));
+    }
+    if (this->m_objectType == XenObjectType::Host && changed("other_config"))
+    {
+        this->AddApiMethodToRoleCheck("host.remove_from_other_config");
+        this->AddApiMethodToRoleCheck("host.add_to_other_config");
     }
 }
 
@@ -278,36 +283,21 @@ void SaveChangesAction::run()
                 XenAPI::VM::set_HVM_shadow_multiplier(session, this->m_objectRef, newMultiplier);
                 this->throwIfJsonError("VM.set_HVM_shadow_multiplier");
             }
-        } else
+        }
+
+        // 6. host other_config. Only the changed keys, so that what others changed meanwhile stays
+        if (this->m_objectType == XenObjectType::Host)
         {
-            // Keep existing behavior for host other_config key-level updates.
-            const QList<QString> oldKeys = oldOtherConfig.keys();
-            const QList<QString> newKeys = newOtherConfig.keys();
-            QSet<QString> allKeys(oldKeys.begin(), oldKeys.end());
-            allKeys.unite(QSet<QString>(newKeys.begin(), newKeys.end()));
-
-            for (const QString& key : allKeys)
+            QStringList keys = oldOtherConfig.keys() + newOtherConfig.keys();
+            keys.removeDuplicates();
+            for (const QString& key : std::as_const(keys))
             {
-                const QString oldValue = oldOtherConfig.value(key).toString();
-                const QString newValue = newOtherConfig.value(key).toString();
-
-                if (oldValue == newValue)
+                if (oldOtherConfig.value(key).toString() == newOtherConfig.value(key).toString())
                     continue;
-
-                if (newValue.isEmpty() && oldOtherConfig.contains(key))
-                    continue;
-
-                if (this->m_objectType == XenObjectType::Host)
-                {
-                    QVariantMap otherConfig = this->m_objectDataCopy.value("other_config").toMap();
-                    if (newValue.isEmpty())
-                        otherConfig.remove(key);
-                    else
-                        otherConfig[key] = newValue;
-
-                    XenAPI::Host::set_other_config(session, this->m_objectRef, otherConfig);
-                    this->throwIfJsonError("Host.set_other_config");
-                }
+                if (newOtherConfig.contains(key))
+                    XenAPI::Object::set_in_other_config(session, "host", this->m_objectRef, key, newOtherConfig.value(key).toString());
+                else
+                    XenAPI::Object::remove_from_other_config(session, "host", this->m_objectRef, key);
             }
         }
 

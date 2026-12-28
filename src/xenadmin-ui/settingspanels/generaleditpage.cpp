@@ -222,7 +222,7 @@ AsyncOperation* GeneralEditPage::SaveSettings()
     {
         // IQN is stored in other_config["iscsi_iqn"]
         QVariantMap otherConfig = this->m_objectDataCopy.value("other_config").toMap();
-        otherConfig["iscsi_iqn"] = this->ui->txtIQN->text();
+        otherConfig["iscsi_iqn"] = this->ui->txtIQN->text().trimmed();
         this->m_objectDataCopy["other_config"] = otherConfig;
     }
 
@@ -253,20 +253,17 @@ bool GeneralEditPage::IsValidToSave() const
     }
 
     // IQN validation for hosts
-    if (this->m_objectType == XenObjectType::Host && this->ui->lblIQN->isVisibleTo(this))
-    {
-        QString iqn = this->ui->txtIQN->text().trimmed();
-        if (!iqn.isEmpty())
-        {
-            // Basic IQN format validation: must start with "iqn." or "eui." or "naa."
-            if (!iqn.startsWith("iqn.") && !iqn.startsWith("eui.") && !iqn.startsWith("naa."))
-            {
-                return false;
-            }
-        }
-    }
+    return this->isIqnValid();
+}
 
-    return true;
+bool GeneralEditPage::isIqnValid() const
+{
+    // C#: one that was set in another way can stay. The server refuses an empty one.
+    if (!this->iqnChanged())
+        return true;
+
+    const QString iqn = this->ui->txtIQN->text().trimmed();
+    return iqn.startsWith("iqn.") || iqn.startsWith("eui.") || iqn.startsWith("naa.");
 }
 
 void GeneralEditPage::ShowLocalValidationMessages()
@@ -285,14 +282,10 @@ void GeneralEditPage::ShowLocalValidationMessages()
         return;
     }
 
-    if (this->m_objectType == XenObjectType::Host && this->ui->lblIQN->isVisibleTo(this))
+    if (!this->isIqnValid())
     {
-        QString iqn = this->ui->txtIQN->text().trimmed();
-        if (!iqn.isEmpty() && !iqn.startsWith("iqn.") && !iqn.startsWith("eui.") && !iqn.startsWith("naa."))
-        {
-            showBalloon(this->ui->txtIQN,
-                        tr("Please enter a valid IQN, e.g. iqn.2007-11.com.example.subdomain:optional-domain-specific-string"));
-        }
+        showBalloon(this->ui->txtIQN,
+                    tr("Please enter a valid IQN, e.g. iqn.2007-11.com.example.subdomain:optional-domain-specific-string"));
     }
 }
 

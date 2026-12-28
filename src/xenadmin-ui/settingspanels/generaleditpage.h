@@ -110,6 +110,7 @@ class GeneralEditPage : public IEditPage
         bool folderChanged() const;
         bool tagsChanged() const;
         bool iqnChanged() const;
+        bool isIqnValid() const;
 
         Ui::GeneralEditPage* ui;
 

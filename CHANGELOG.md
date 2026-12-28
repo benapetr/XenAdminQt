@@ -461,6 +461,8 @@ are omitted.
 - vApp and snapshot schedule properties no longer offer a folder, tags and custom fields,
   which these objects can't have
 - VM properties: the link on the High Availability page opens the HA settings of the pool
+- Server properties: an empty iSCSI IQN is refused with a message, instead of being
+  ignored
 
 ## [v0.2.0-beta] - 2026-11-26
 
