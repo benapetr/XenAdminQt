@@ -364,6 +364,8 @@ are omitted.
 - An open VM console no longer disconnects and reconnects each time the server refreshes
   the VM. It reconnects only when the VM really has another console, for example after a
   reboot.
+- Full screen consoles no longer trap the mouse and keyboard: the bar at the top with the
+  exit button can be used, and the main window reacts to the mouse again afterwards.
 
 ## [v0.2.0-beta] - 2026-11-26
 

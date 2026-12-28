@@ -465,21 +465,11 @@ void XSVNCScreen::setKeyboardAndMouseCapture(bool enabled)
         QWidget* consoleWidget = this->_remoteConsole->ConsoleControl();
         if (consoleWidget)
         {
-            // Qt equivalent of TabStop - control whether widget can receive focus
-            consoleWidget->setFocusPolicy(enabled ? Qt::StrongFocus : Qt::NoFocus);
-
+            // TabStop: a click still gives it the keyboard. No grabMouse(): the console would also get the clicks
+            // on everything around it, such as the button that leaves full screen.
+            consoleWidget->setFocusPolicy(enabled ? Qt::StrongFocus : Qt::ClickFocus);
             if (enabled)
-            {
-                // Grab keyboard and mouse input when capturing
                 consoleWidget->setFocus(Qt::OtherFocusReason);
-                consoleWidget->grabKeyboard();
-                consoleWidget->grabMouse();
-            } else
-            {
-                // Release keyboard and mouse input when uncapturing
-                consoleWidget->releaseKeyboard();
-                consoleWidget->releaseMouse();
-            }
         }
     }
 }
