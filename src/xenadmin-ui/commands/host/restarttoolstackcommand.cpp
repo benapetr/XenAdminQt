@@ -56,17 +56,14 @@ bool RestartToolstackCommand::CanRun() const
 void RestartToolstackCommand::Run()
 {
     const QList<QSharedPointer<Host>> hosts = this->getHosts();
-    QList<AsyncOperation*> actions;
+    QList<QSharedPointer<Host>> liveHosts;
     QHash<QSharedPointer<XenObject>, QString> cantRunReasons;
-    QString firstRunnableHostName;
 
     for (const QSharedPointer<Host>& host : hosts)
     {
         if (host && host->IsLive())
         {
-            if (firstRunnableHostName.isEmpty())
-                firstRunnableHostName = host->GetName();
-            actions.append(new RestartToolstackAction(host, nullptr));
+            liveHosts.append(host);
         } else if (host)
         {
             cantRunReasons.insert(host, tr("Server is not live."));
@@ -76,26 +73,25 @@ void RestartToolstackCommand::Run()
     if (!cantRunReasons.isEmpty())
     {
         CommandErrorDialog::DialogMode mode =
-            actions.isEmpty() ? CommandErrorDialog::DialogMode::Close
-                              : CommandErrorDialog::DialogMode::OKCancel;
+            liveHosts.isEmpty() ? CommandErrorDialog::DialogMode::Close
+                                : CommandErrorDialog::DialogMode::OKCancel;
         CommandErrorDialog dialog(tr("Restart Toolstack"),
                                   tr("Some servers cannot restart the toolstack."),
                                   cantRunReasons,
                                   mode,
                                   MainWindow::instance());
-        if (dialog.exec() != QDialog::Accepted || actions.isEmpty())
+        if (dialog.exec() != QDialog::Accepted || liveHosts.isEmpty())
             return;
     }
 
-    if (actions.isEmpty())
+    if (liveHosts.isEmpty())
         return;
 
-    const int count = actions.count();
     const QString confirmTitle = "Restart Toolstack";
-    const QString confirmText = count == 1
+    const QString confirmText = liveHosts.size() == 1
         ? QString("Are you sure you want to restart the toolstack on '%1'?\n\n"
                   "The management interface will restart. This may take a minute.")
-              .arg(firstRunnableHostName)
+              .arg(liveHosts.first()->GetName())
         : "Are you sure you want to restart the toolstack on the selected hosts?\n\n"
           "The management interface will restart. This may take a minute.";
 
@@ -103,6 +99,11 @@ void RestartToolstackCommand::Run()
 
     if (ret != QMessageBox::Yes)
         return;
+
+    // Not earlier: an operation is in the history from its creation, and unfinished until it has run
+    QList<AsyncOperation*> actions;
+    for (const QSharedPointer<Host>& host : liveHosts)
+        actions.append(new RestartToolstackAction(host, nullptr));
 
     this->RunMultipleActions(actions,
                              QString(),

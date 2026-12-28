@@ -306,6 +306,8 @@ are omitted.
 - Disconnecting from a server warned about running tasks and waited for 6 seconds if any
   operation on it had failed or was cancelled before. After adding several servers to a
   pool at once, their own connections stayed in the list
+- Answering No to the question of Restart Toolstack left operations in progress that never
+  ended, and disconnecting from the server warned about them
 
 ## [v0.2.0-beta] - 2026-11-26
 
