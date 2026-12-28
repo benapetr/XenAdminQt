@@ -208,12 +208,19 @@ void VBDEditPage::SetAllowedDevices(const QStringList& allowedDevices)
     if (!this->m_vm || !this->m_vbd)
         return;
 
-    QStringList devices = allowedDevices;
-
+    this->m_allowedDevices = allowedDevices;
     // Never allow DVD drive unless already in use (C# logic).
-    devices.removeAll("3");
+    this->m_allowedDevices.removeAll("3");
+    this->m_allowedDevicesKnown = true;
+    this->fillPositions();
+    emit populated();
+}
 
-    const QList<QSharedPointer<VBD>> vbds = this->m_vm->GetVBDs();
+void VBDEditPage::fillPositions()
+{
+    // Until the server has answered there is only the current position, so that saving doesn't change it
+    QStringList devices = this->m_allowedDevices;
+    const QList<QSharedPointer<VBD>> vbds = this->m_vm && this->m_allowedDevicesKnown ? this->m_vm->GetVBDs() : QList<QSharedPointer<VBD>>();
     for (const QSharedPointer<VBD>& vbd : vbds)
     {
         if (!vbd || !vbd->IsValid())
@@ -272,10 +279,9 @@ void VBDEditPage::SetAllowedDevices(const QStringList& allowedDevices)
     if (index >= 0)
         this->ui->positionComboBox->setCurrentIndex(index);
 
-    this->ui->positionComboBox->setEnabled(true);
+    this->ui->positionComboBox->setEnabled(this->m_allowedDevicesKnown);
     this->ui->positionComboBox->blockSignals(false);
     this->updateSubText();
-    emit populated();
 }
 
 void VBDEditPage::onInputsChanged()
@@ -315,8 +321,7 @@ void VBDEditPage::repopulate()
 
     this->ui->priorityGroup->setVisible(showPriority);
 
-    this->ui->positionComboBox->setEnabled(false);
-    this->updateSubText();
+    this->fillPositions();
 }
 
 void VBDEditPage::updateSubText()

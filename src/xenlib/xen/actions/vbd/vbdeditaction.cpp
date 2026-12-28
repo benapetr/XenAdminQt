@@ -67,6 +67,12 @@ void VbdEditAction::run()
         return;
     }
 
+    if (this->changeDevicePosition_ && this->devicePosition_.isEmpty())
+    {
+        this->setError(tr("The new position of the disk is not known."));
+        return;
+    }
+
     try
     {
         // Get VBD current settings via XenAPI

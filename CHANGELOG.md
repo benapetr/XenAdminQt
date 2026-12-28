@@ -387,6 +387,8 @@ are omitted.
   while its pool is selected.
 - Fixed a crash when the properties of a disk are closed while the program still looks up
   its possible positions. The lookup no longer opens a separate window.
+- Saving the properties of a disk before its possible positions are known no longer
+  unplugs the disk from a running VM. This also happened when only the name was changed.
 
 ## [v0.2.0-beta] - 2026-11-26
 

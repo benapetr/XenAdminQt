@@ -61,6 +61,7 @@
 #include "xenlib/xen/actions/vm/vmmoveaction.h"
 #include "xenlib/xen/actions/vdi/creatediskaction.h"
 #include "xenlib/xen/actions/vbd/vbdcreateandplugaction.h"
+#include "xenlib/xen/actions/vbd/vbdeditaction.h"
 #include "xenlib/xen/actions/vdi/migratevirtualdiskaction.h"
 #include "xenlib/xen/actions/vm/exportapplianceaction.h"
 #include "xenlib/xen/actions/vm/vmimportactionbase.h"
@@ -2881,6 +2882,60 @@ private slots:
         ChangeHostAutostartAction refused(cache->ResolveObject<Host>("OpaqueRef:host"), false);
         refused.RunSync(&session);
         QVERIFY(refused.HasError());
+    }
+
+    // An unknown position must not unplug the disk of a running VM
+    void diskPositionMustBeKnown()
+    {
+        TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"), QFINDTESTDATA("transport-testdata/server-key.pem"), {TransportTestServer::Login});
+        server.setKeepAlive();
+        server.setHandler([](const QString& method, const QJsonArray&, QJsonValue& answer)
+        {
+            if (method == "VM.get_power_state")
+                answer = "Running";
+            else if (method == "VBD.get_currently_attached")
+                answer = true;
+            else if (method == "VBD.get_allowed_operations")
+                answer = QJsonArray{"unplug"};
+            else if (method == "VBD.get_mode")
+                answer = "RW";
+            else if (method == "VBD.get_qos_algorithm_params")
+                answer = QJsonObject();
+            else if (method.startsWith("VBD."))
+                answer = "";
+            else
+                return false;
+            return true;
+        });
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected() && connection.IsConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        const auto changes = [&server]()
+        {
+            QStringList methods;
+            for (const QJsonObject& request : server.recordedRequests())
+            {
+                const QString method = request.value("method").toString();
+                if (method == "VBD.unplug" || method == "VBD.set_userdevice")
+                    methods.append(method);
+            }
+            return methods;
+        };
+
+        VbdEditAction unknown("OpaqueRef:vbd", "RW", 0, true, QString(), QString(), true);
+        unknown.RunSync(&session);
+        QVERIFY(unknown.HasError());
+        QCOMPARE(changes(), QStringList());
+
+        VbdEditAction known("OpaqueRef:vbd", "RW", 0, true, QString(), "2", true);
+        known.RunSync(&session);
+        QVERIFY(!known.HasError());
+        QCOMPARE(changes(), (QStringList{"VBD.unplug", "VBD.set_userdevice"}));
     }
 
     // Removing the network of a physical NIC would make the servers forget the NIC

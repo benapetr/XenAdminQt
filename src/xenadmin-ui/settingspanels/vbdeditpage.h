@@ -74,6 +74,7 @@ class VBDEditPage : public IEditPage
 
     private:
         void repopulate();
+        void fillPositions();
         void updateSubText();
         QString selectedDevicePosition() const;
         QSharedPointer<VBD> findOtherVbdWithPosition(const QString& position) const;
@@ -85,6 +86,8 @@ class VBDEditPage : public IEditPage
         QSharedPointer<SR> m_sr;
         QSharedPointer<VM> m_vm;
         bool m_validToSave;
+        QStringList m_allowedDevices;
+        bool m_allowedDevicesKnown = false;
         QString m_subText;
 };
 
