@@ -3005,6 +3005,59 @@ private slots:
         QCOMPARE(maxNow, max);
     }
 
+    // Each setting is written with the whole map that it is in, which must not undo another one
+    void newVmKeepsAllItsBootSettings()
+    {
+        if (!QSslSocket::supportsSsl())
+            QSKIP("TLS backend unavailable");
+        TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"),
+                                   QFINDTESTDATA("transport-testdata/server-key.pem"), {TransportTestServer::Login});
+        server.setKeepAlive();
+        QMutex mutex;
+        QJsonObject platform{{"viridian", "true"}};
+        QJsonObject bootParams{{"order", "dc"}, {"kept", "yes"}};
+        server.setHandler([&](const QString& method, const QJsonArray& params, QJsonValue& answer)
+        {
+            const QMutexLocker locker(&mutex);
+            answer = "";
+            if (method == "session.login_with_password")
+                return false;
+            if (method == "Async.VM.clone")
+                answer = "task:OpaqueRef:new";
+            else if (method.startsWith("Async."))
+                answer = "task:";
+            else if (method == "task.get_record")
+                answer = QJsonObject{{"status", "success"}, {"progress", 1.0}, {"result", params.at(1).toString().mid(5)}};
+            else if (method == "VM.get_record")
+                answer = QJsonObject{{"platform", platform}, {"HVM_boot_params", bootParams}, {"HVM_boot_policy", "BIOS order"}};
+            else if (method == "VM.set_platform")
+                platform = params.at(2).toObject();
+            else if (method == "VM.set_HVM_boot_params")
+                bootParams = params.at(2).toObject();
+            return true;
+        });
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected() && connection.IsConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+        const auto noSession = qScopeGuard([&connection]() { connection.SetSession(nullptr); });
+        connection.GetCache()->Update(XenObjectType::VM, "OpaqueRef:template", QVariantMap{{"name_label", "template"}, {"is_a_template", true}});
+        connection.GetCache()->Update(XenObjectType::VM, "OpaqueRef:new", QVariantMap{{"name_label", "new"}});
+
+        CreateVMAction action(&connection, "OpaqueRef:template", "new", "", CreateVMAction::InstallMethod::Network, "", "", "",
+                              CreateVMAction::BootMode::SecureUefi, "", 0, 0, 0, 0, 0, 2, {}, {}, false, true, {}, false);
+        action.RunSync(&session);
+        QVERIFY2(!action.HasError(), qPrintable(action.GetErrorMessage()));
+        const QMutexLocker locker(&mutex);
+        QCOMPARE(platform, (QJsonObject{{"viridian", "true"}, {"cores-per-socket", "2"}, {"secureboot", "true"}}));
+        QCOMPARE(bootParams, (QJsonObject{{"order", "ndc"}, {"kept", "yes"}, {"firmware", "uefi"}}));
+    }
+
     void protectedVmStart_data()
     {
         QTest::addColumn<bool>("haEnabled");

@@ -241,12 +241,12 @@ void CreateVMAction::run()
         if (this->m_vcpusAtStartup > 0 && !fewerVcpus)
             XenAPI::VM::set_VCPUs_at_startup(session, newVmRef, this->m_vcpusAtStartup);
 
+        // Several settings go into each of these maps, so that they are changed here and written once
+        QVariantMap platform = vmRecord.value("platform").toMap();
+        QVariantMap bootParams = vmRecord.value("HVM_boot_params").toMap();
+
         if (this->m_coresPerSocket > 0)
-        {
-            QVariantMap platform = vmRecord.value("platform").toMap();
             platform["cores-per-socket"] = QString::number(this->m_coresPerSocket);
-            XenAPI::VM::set_platform(session, newVmRef, platform);
-        }
 
         // Not if it is what the clone has already: VM operators may not call this
         if (this->m_changeMemory && this->m_memoryStaticMaxMb > 0 && this->m_memoryDynamicMinMb > 0 && this->m_memoryDynamicMaxMb > 0)
@@ -266,24 +266,21 @@ void CreateVMAction::run()
         }
 
         if (isHvm && (this->m_disks.isEmpty() || this->m_installMethod == InstallMethod::Network))
-        {
-            QVariantMap bootParams = vmRecord.value("HVM_boot_params").toMap();
-            XenAPI::VM::set_HVM_boot_params(session, newVmRef, getBootParamsForNetworkFirst(bootParams));
-        }
+            bootParams = getBootParamsForNetworkFirst(bootParams);
 
         if (!isHvm && !this->m_pvArgs.isEmpty())
         {
             XenAPI::VM::set_PV_args(session, newVmRef, this->m_pvArgs);
         } else if (isHvm && this->m_bootMode != BootMode::Auto)
         {
-            QVariantMap bootParams = vmRecord.value("HVM_boot_params").toMap();
             bootParams["firmware"] = (this->m_bootMode == BootMode::Bios) ? "bios" : "uefi";
-            XenAPI::VM::set_HVM_boot_params(session, newVmRef, bootParams);
-
-            QVariantMap platform = vmRecord.value("platform").toMap();
             platform["secureboot"] = (this->m_bootMode == BootMode::SecureUefi) ? "true" : "false";
-            XenAPI::VM::set_platform(session, newVmRef, platform);
         }
+
+        if (platform != vmRecord.value("platform").toMap())
+            XenAPI::VM::set_platform(session, newVmRef, platform);
+        if (bootParams != vmRecord.value("HVM_boot_params").toMap())
+            XenAPI::VM::set_HVM_boot_params(session, newVmRef, bootParams);
 
         this->SetDescription(QString("Configuring CD/DVD drive"));
         vmRecord = XenAPI::VM::get_record(session, newVmRef);

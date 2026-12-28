@@ -289,6 +289,7 @@ are omitted.
 - The local storage page of the New Storage wizard no longer has a "Browse" button and an
   "Available Space" line. They showed the files and the free space of the user's computer,
   not of the server
+- Choosing a boot mode for a new VM undid network boot and the number of cores per socket
 
 ## [v0.2.0-beta] - 2026-11-26
 
