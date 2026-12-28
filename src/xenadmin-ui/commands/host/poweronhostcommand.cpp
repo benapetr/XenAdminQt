@@ -125,9 +125,8 @@ bool PowerOnHostCommand::canPowerOn(const QSharedPointer<Host>& host) const
     if (!host)
         return false;
 
-    // Check if host is not live (not running)
-    // Note: PowerOn uses enabled field, not live field (different from isHostLive base class)
-    if (!host->IsEnabled())
+    // A server has to be disabled before it can be shut down, so IsEnabled() says nothing here
+    if (host->IsLive())
         return false;
 
     // Check if power_on is in allowed_operations

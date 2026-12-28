@@ -324,6 +324,7 @@ are omitted.
   Storage wizard showed the error twice
 - Editing a VM's network interface dropped its locking mode, allowed IP addresses and
   other_config, so a locked interface was no longer protected against address spoofing
+- Power On was never available for a server that had been shut down
 
 ## [v0.2.0-beta] - 2026-11-26
 
