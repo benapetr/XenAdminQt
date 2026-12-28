@@ -189,10 +189,10 @@ void DeleteVirtualDiskCommand::Run()
 
     if (actions.size() == 1)
     {
-        actions.first()->RunAsync();
+        actions.first()->RunAsync(true);
         return;
     }
-    this->RunMultipleActions(actions, tr("Delete Virtual Disks"), tr("Deleting virtual disks..."), tr("Completed"), true, true);
+    this->RunMultipleActions(actions, tr("Delete Virtual Disks"), tr("Deleting virtual disks..."), tr("Completed"), true);
 }
 
 QString DeleteVirtualDiskCommand::MenuText() const

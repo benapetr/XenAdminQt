@@ -179,11 +179,10 @@ void RemoveHostFromPoolCommand::Run()
                 HiddenObjects::Show(hostRef);
         }, Qt::QueuedConnection);
 
-        connect(action, &AsyncOperation::completed, this, [action, newConnection, hostname, port]()
+        connect(action, &AsyncOperation::completed, this, [newConnection, hostname, port]()
         {
             if (newConnection)
                 RemoveHostFromPoolCommand::scheduleReconnect(MainWindow::instance(), newConnection, hostname, port);
-            action->deleteLater();
         });
 
         const auto dropNewConnection = [newConnection]()

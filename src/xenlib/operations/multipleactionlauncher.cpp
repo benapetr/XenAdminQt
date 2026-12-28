@@ -53,6 +53,11 @@ void MultipleActionLauncher::Run()
                     operationsByConnection[op->GetConnection()] = QList<AsyncOperation*>();
                 }
                 operationsByConnection[op->GetConnection()].append(op);
+            } else
+            {
+                // Never going to run
+                op->Skip();
+                op->deleteLater();
             }
         } else
         {
@@ -68,7 +73,7 @@ void MultipleActionLauncher::Run()
         if (ops.size() == 1)
         {
             // Single operation - run directly
-            ops.first()->RunAsync();
+            ops.first()->RunAsync(true);
         } else
         {
             // Multiple operations - use MultipleOperation or ParallelOperation
@@ -84,7 +89,7 @@ void MultipleActionLauncher::Run()
                     false, // showSubOperationDetails
                     ParallelAction::DEFAULT_MAX_PARALLEL_OPERATIONS,
                     this->parent());
-                parallel->RunAsync();
+                parallel->RunAsync(true);
             } else
             {
                 MultipleAction* multiple = new MultipleAction(
@@ -97,7 +102,7 @@ void MultipleActionLauncher::Run()
                     false, // showSubOperationDetails
                     false, // stopOnFirstException
                     this->parent());
-                multiple->RunAsync();
+                multiple->RunAsync(true);
             }
         }
     }
@@ -106,7 +111,7 @@ void MultipleActionLauncher::Run()
     if (operationsWithNoConnection.size() == 1)
     {
         // Single operation - run directly
-        operationsWithNoConnection.first()->RunAsync();
+        operationsWithNoConnection.first()->RunAsync(true);
     } else if (operationsWithNoConnection.size() > 1)
     {
         // Multiple operations - use MultipleOperation or ParallelOperation
@@ -122,7 +127,7 @@ void MultipleActionLauncher::Run()
                 false,   // showSubOperationDetails
                 ParallelAction::DEFAULT_MAX_PARALLEL_OPERATIONS,
                 this->parent());
-            parallel->RunAsync();
+            parallel->RunAsync(true);
         } else
         {
             MultipleAction* multiple = new MultipleAction(
@@ -135,7 +140,7 @@ void MultipleActionLauncher::Run()
                 false, // showSubOperationDetails
                 false, // stopOnFirstException
                 this->parent());
-            multiple->RunAsync();
+            multiple->RunAsync(true);
         }
     }
 }

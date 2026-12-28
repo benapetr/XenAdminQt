@@ -134,44 +134,36 @@ void NewTemplateFromSnapshotCommand::Run()
     // Connect completion signal
     connect(action, &AsyncOperation::completed, MainWindow::instance(), [=]()
     {
-        if (action->GetState() == AsyncOperation::Completed)
+        // C# action_Completed: mark the new template as "instant" (other_config:instant=true,
+        // see VM::IsInstantTemplate). The clone action doesn't wait for the template to reach
+        // the cache, so this works on the ref rather than through SetVMOtherConfigAction.
+        const QString templateRef = action->GetResult();
+        if (!templateRef.isEmpty())
         {
-            // C# action_Completed: mark the new template as "instant" (other_config:instant=true,
-            // see VM::IsInstantTemplate). The clone action doesn't wait for the template to reach
-            // the cache, so this works on the ref rather than through SetVMOtherConfigAction.
-            const QString templateRef = action->GetResult();
-            if (!templateRef.isEmpty())
-            {
-                auto* markInstant = new DelegatedAsyncOperation(
-                    conn,
-                    tr("Updating VM configuration"),
-                    tr("Updating VM configuration..."),
-                    true,
-                    [templateRef](DelegatedAsyncOperation* operation)
-                    {
-                        // add_to_other_config fails on an existing key, and the clone may
-                        // have inherited one from the snapshot; removing a missing key is fine
-                        XenAPI::VM::remove_from_other_config(operation->GetSession(), templateRef, "instant");
-                        XenAPI::VM::add_to_other_config(operation->GetSession(), templateRef, "instant", "true");
-                    },
-                    MainWindow::instance());
-                markInstant->AddApiMethodToRoleCheck("VM.remove_from_other_config", "instant");
-                markInstant->AddApiMethodToRoleCheck("VM.add_to_other_config", "instant");
-                markInstant->RunAsync(true);
-            }
-
-            MainWindow::instance()->ShowStatusMessage(
-                tr("Template '%1' created from snapshot").arg(templateName), 5000);
-        } else if (action->GetState() == AsyncOperation::Failed)
-        {
-            QMessageBox::critical(MainWindow::instance(), tr("Error"), tr("Failed to create template from snapshot:\n%1").arg(action->GetErrorMessage()));
+            auto* markInstant = new DelegatedAsyncOperation(
+                conn,
+                tr("Updating VM configuration"),
+                tr("Updating VM configuration..."),
+                true,
+                [templateRef](DelegatedAsyncOperation* operation)
+                {
+                    // add_to_other_config fails on an existing key, and the clone may
+                    // have inherited one from the snapshot; removing a missing key is fine
+                    XenAPI::VM::remove_from_other_config(operation->GetSession(), templateRef, "instant");
+                    XenAPI::VM::add_to_other_config(operation->GetSession(), templateRef, "instant", "true");
+                },
+                MainWindow::instance());
+            markInstant->AddApiMethodToRoleCheck("VM.remove_from_other_config", "instant");
+            markInstant->AddApiMethodToRoleCheck("VM.add_to_other_config", "instant");
+            markInstant->RunAsync(true);
         }
 
-        action->deleteLater();
+        MainWindow::instance()->ShowStatusMessage(
+            tr("Template '%1' created from snapshot").arg(templateName), 5000);
     });
 
     // Run action asynchronously
-    action->RunAsync();
+    action->RunAsync(true);
 }
 
 QString NewTemplateFromSnapshotCommand::MenuText() const

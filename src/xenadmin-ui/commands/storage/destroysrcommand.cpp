@@ -96,26 +96,14 @@ void DestroySRCommand::Run()
         return;
     }
 
-    // Connect completion signal for cleanup and status update
-    connect(action, &AsyncOperation::completed, mainWindow, [srName, action, mainWindow]()
+    // Show the success in the status bar; failures are shown by OperationManager (also in the history)
+    connect(action, &AsyncOperation::completed, mainWindow, [srName, mainWindow]()
     {
-        if (action->GetState() == AsyncOperation::Completed && !action->IsFailed())
-        {
-            if (mainWindow)
-                mainWindow->ShowStatusMessage(QString("Successfully destroyed SR '%1'").arg(srName), 5000);
-        } else
-        {
-            QMessageBox::warning(
-                mainWindow,
-                "Destroy SR Failed",
-                QString("Failed to destroy SR '%1'.\n\n%2").arg(srName, action->GetErrorMessage()));
-        }
-        // Auto-delete when complete
-        action->deleteLater();
-    }, Qt::QueuedConnection);
+        mainWindow->ShowStatusMessage(QString("Successfully destroyed SR '%1'").arg(srName), 5000);
+    });
 
     // Run action asynchronously
-    action->RunAsync();
+    action->RunAsync(true);
 }
 
 QString DestroySRCommand::MenuText() const

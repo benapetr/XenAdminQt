@@ -221,20 +221,11 @@ void VappShutDownCommand::Run()
                         continue;
 
                     ShutDownApplianceAction* action = new ShutDownApplianceAction(connection, appliance->OpaqueRef(), MainWindow::instance());
-                    connect(action, &AsyncOperation::completed, action, [=]()
+                    connect(action, &AsyncOperation::completed, MainWindow::instance(), [=]()
                     {
-                        if (action->GetState() == AsyncOperation::Completed)
-                        {
-                            MainWindow::instance()->ShowStatusMessage(
-                                tr("vApp '%1' shut down successfully").arg(appliance->GetName()), 5000);
-                        } else if (action->GetState() == AsyncOperation::Failed)
-                        {
-                            QMessageBox::critical(MainWindow::instance(), tr("Error"), tr("Failed to shut down vApp '%1':\n%2").arg(appliance->GetName(), action->GetErrorMessage()));
-                        }
-
-                        action->deleteLater();
+                        MainWindow::instance()->ShowStatusMessage(tr("vApp '%1' shut down successfully").arg(appliance->GetName()), 5000);
                     });
-                    action->RunAsync();
+                    action->RunAsync(true);
                 }
                 return;
             }
@@ -288,20 +279,9 @@ void VappShutDownCommand::Run()
                 ShutDownApplianceAction* action = new ShutDownApplianceAction(connection, applianceRef, MainWindow::instance());
                 connect(action, &AsyncOperation::completed, MainWindow::instance(), [=]()
                 {
-                    if (action->GetState() == AsyncOperation::Completed)
-                    {
-                        MainWindow::instance()->ShowStatusMessage(
-                            tr("vApp '%1' shut down successfully").arg(appliance->GetName()), 5000);
-                    } else if (action->GetState() == AsyncOperation::Failed)
-                    {
-                        QMessageBox::critical(MainWindow::instance(), tr("Error"),
-                                              tr("Failed to shut down vApp '%1':\n%2")
-                                                  .arg(appliance->GetName(), action->GetErrorMessage()));
-                    }
-
-                    action->deleteLater();
+                    MainWindow::instance()->ShowStatusMessage(tr("vApp '%1' shut down successfully").arg(appliance->GetName()), 5000);
                 });
-                action->RunAsync();
+                action->RunAsync(true);
                 return;
             }
         }
@@ -382,23 +362,14 @@ void VappShutDownCommand::Run()
     // Create and start action (uses clean shutdown by default)
     ShutDownApplianceAction* action = new ShutDownApplianceAction(connection, applianceRef, MainWindow::instance());
 
-    // Connect completion signal for cleanup and feedback
+    // Show the success in the status bar; failures are shown by OperationManager (also in the history)
     connect(action, &AsyncOperation::completed, MainWindow::instance(), [=]()
     {
-        if (action->GetState() == AsyncOperation::Completed)
-        {
-            MainWindow::instance()->ShowStatusMessage(tr("vApp '%1' shut down successfully").arg(appName), 5000);
-        } else if (action->GetState() == AsyncOperation::Failed)
-        {
-            QMessageBox::critical(MainWindow::instance(), tr("Error"), tr("Failed to shut down vApp '%1':\n%2").arg(appName, action->GetErrorMessage()));
-        }
-
-        // Auto-delete when complete
-        action->deleteLater();
+        MainWindow::instance()->ShowStatusMessage(tr("vApp '%1' shut down successfully").arg(appName), 5000);
     });
 
     // Run action asynchronously
-    action->RunAsync();
+    action->RunAsync(true);
 }
 
 QString VappShutDownCommand::MenuText() const

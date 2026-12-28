@@ -196,28 +196,12 @@ void DetachSRCommand::Run()
         DetachSrAction* action = new DetachSrAction(conn, srRef, srName, false, nullptr);
 
         QPointer<MainWindow> mainWindow = MainWindow::instance();
-        connect(action, &AsyncOperation::completed, mainWindow, [mainWindow, srName, action]()
+        connect(action, &AsyncOperation::completed, mainWindow, [mainWindow, srName]()
         {
-            if (!mainWindow)
-            {
-                action->deleteLater();
-                return;
-            }
+            mainWindow->ShowStatusMessage(QString("Successfully detached SR '%1'").arg(srName), 5000);
+        });
 
-            if (action->GetState() == AsyncOperation::Completed && !action->IsFailed())
-            {
-                mainWindow->ShowStatusMessage(QString("Successfully detached SR '%1'").arg(srName), 5000);
-            } else
-            {
-                QMessageBox::warning(
-                    mainWindow,
-                    "Detach SR Failed",
-                    QString("Failed to detach SR '%1'").arg(srName));
-            }
-            action->deleteLater();
-        }, Qt::QueuedConnection);
-
-        action->RunAsync();
+        action->RunAsync(true);
         return;
     }
 

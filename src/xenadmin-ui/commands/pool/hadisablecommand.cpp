@@ -72,7 +72,7 @@ void HADisableCommand::Run()
         return;
 
     DisableHAAction* action = new DisableHAAction(pool);
-    this->RunMultipleActions({action}, tr("Disabling High Availability"), tr("Disabling HA on pool '%1'...").arg(poolName), tr("High Availability disabled for pool '%1'.").arg(poolName), false, true);
+    this->RunMultipleActions({action}, tr("Disabling High Availability"), tr("Disabling HA on pool '%1'...").arg(poolName), tr("High Availability disabled for pool '%1'.").arg(poolName), false);
 }
 
 QString HADisableCommand::MenuText() const

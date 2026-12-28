@@ -243,13 +243,8 @@ QList<QSharedPointer<XenObject>> Command::getSelectedObjects() const
     return {};
 }
 
-void Command::RunMultipleActions(const QList<AsyncOperation*>& actions, const QString& title, const QString& startDescription, const QString& endDescription, bool runActionsInParallel, bool auto_delete)
+void Command::RunMultipleActions(const QList<AsyncOperation*>& actions, const QString& title, const QString& startDescription, const QString& endDescription, bool runActionsInParallel)
 {
-    if (auto_delete)
-    {
-        foreach (AsyncOperation *ac, actions)
-            ac->SetAutodelete();
-    }
     MultipleActionLauncher launcher(actions, title, startDescription, endDescription, runActionsInParallel, nullptr);
     launcher.Run();
 }

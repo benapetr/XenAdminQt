@@ -147,7 +147,6 @@ void TakeSnapshotCommand::executeSnapshotOperation(const QString& name, const QS
     if (!MainWindow::instance())
     {
         qWarning() << "TakeSnapshotCommand: No main window available";
-        emit snapshotCompleted(false);
         return;
     }
 
@@ -160,7 +159,6 @@ void TakeSnapshotCommand::executeSnapshotOperation(const QString& name, const QS
     {
         qWarning() << "TakeSnapshotCommand: Not connected";
         QMessageBox::critical(MainWindow::instance(), tr("Snapshot Error"), tr("Not connected to XenServer."));
-        emit snapshotCompleted(false);
         return;
     }
 
@@ -216,27 +214,7 @@ void TakeSnapshotCommand::executeSnapshotOperation(const QString& name, const QS
     VMSnapshotCreateAction* action = new VMSnapshotCreateAction(vm, name, description, actionType, screenshot, MainWindow::instance());
     action->SetMakeExportable(makeExportable);
 
-    // Connect completion signal for cleanup and status update
-    QPointer<TakeSnapshotCommand> self(this);
-    connect(action, &AsyncOperation::completed, action, [self, action]()
-    {
-        bool success = (action->GetState() == AsyncOperation::Completed && !action->IsFailed());
-        if (success)
-        {
-            qDebug() << "TakeSnapshotCommand: Snapshot created successfully";
-            // Cache will be automatically refreshed via event polling
-            // No message box - matches C# behavior (success shown in history/status bar)
-        } else
-        {
-            qWarning() << "TakeSnapshotCommand: Failed to create snapshot";
-        }
-        if (self)
-            emit self->snapshotCompleted(success);
-        // Auto-delete when complete (matches C# GC behavior)
-        action->deleteLater();
-    });
-
     // Run action asynchronously (matches C# pattern - no modal dialog)
     // Progress shown in status bar via OperationManager signals
-    action->RunAsync();
+    action->RunAsync(true);
 }

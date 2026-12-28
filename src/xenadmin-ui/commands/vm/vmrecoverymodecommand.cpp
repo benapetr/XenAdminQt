@@ -58,7 +58,7 @@ void VMRecoveryModeCommand::Run()
     HVMBootAction* action = new HVMBootAction(vm, MainWindow::instance());
 
     // Run action asynchronously
-    action->RunAsync();
+    action->RunAsync(true);
 }
 
 QString VMRecoveryModeCommand::MenuText() const

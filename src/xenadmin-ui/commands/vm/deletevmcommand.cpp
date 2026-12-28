@@ -252,18 +252,11 @@ void DeleteVMCommand::runDeleteFlow(const QList<QSharedPointer<VM>>& selected, b
         QPointer<MainWindow> mw = MainWindow::instance();
         const QString vmName = deletableVms.first()->GetName();
 
-        connect(action, &AsyncOperation::completed, mw, [action, mw, vmName]()
+        connect(action, &AsyncOperation::completed, mw, [mw, vmName]()
         {
-            if (mw)
-            {
-                if (action->GetState() == AsyncOperation::Completed && !action->IsFailed())
-                    mw->ShowStatusMessage(QString("VM '%1' deleted successfully").arg(vmName), 5000);
-                else
-                    mw->ShowStatusMessage(QString("Failed to delete VM '%1'").arg(vmName), 5000);
-            }
-            action->deleteLater();
+            mw->ShowStatusMessage(QString("VM '%1' deleted successfully").arg(vmName), 5000);
         });
-        action->RunAsync();
+        action->RunAsync(true);
     } else
     {
         XenConnection* connection = deletableVms.first() ? deletableVms.first()->GetConnection() : nullptr;

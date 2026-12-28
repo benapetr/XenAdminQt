@@ -132,22 +132,14 @@ void DeletePoolCommand::Run()
         return;
     }
 
-    // Connect completion signal for cleanup and status update
-    connect(action, &AsyncOperation::completed, mainWindow, [poolName, action, mainWindow]()
+    // Show the success in the status bar; failures are shown by OperationManager (also in the history)
+    connect(action, &AsyncOperation::completed, mainWindow, [poolName, mainWindow]()
     {
-        if (action->GetState() == AsyncOperation::Completed && !action->IsFailed())
-        {
-            mainWindow->ShowStatusMessage(QString("Successfully deleted pool '%1'").arg(poolName), 5000);
-        } else
-        {
-            QMessageBox::warning(mainWindow, "Delete Pool Failed", QString("Failed to delete pool '%1'.\n\n%2").arg(poolName, action->GetErrorMessage()));
-        }
-        // Auto-delete when complete
-        action->deleteLater();
-    }, Qt::QueuedConnection);
+        mainWindow->ShowStatusMessage(QString("Successfully deleted pool '%1'").arg(poolName), 5000);
+    });
 
     // Run action asynchronously
-    action->RunAsync();
+    action->RunAsync(true);
 }
 
 QString DeletePoolCommand::MenuText() const

@@ -46,6 +46,8 @@
  * This ensures operations are synchronous per connection but asynchronous
  * across connections.
  *
+ * The launcher takes ownership: the operations are deleted when they are done, however they end.
+ *
  * Usage:
  *   QList<AsyncOperation*> ops = { op1, op2, op3, ... };
  *   MultipleActionLauncher launcher(ops, "Bulk Operation", "Starting...",

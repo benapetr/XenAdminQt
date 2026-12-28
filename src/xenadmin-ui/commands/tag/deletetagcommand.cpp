@@ -88,7 +88,6 @@ void DeleteTagCommand::Run()
                              QObject::tr("Delete Tags"),
                              QObject::tr("Deleting tags..."),
                              QObject::tr("Tags deleted"),
-                             true,
                              true);
 }
 

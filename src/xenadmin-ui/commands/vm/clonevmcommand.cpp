@@ -111,26 +111,15 @@ void CloneVMCommand::Run()
             return;
         }
 
-        // Connect completion signal for cleanup and status update
-        connect(action, &AsyncOperation::completed, mainWindow, [vmName, cloneName, action, mainWindow]()
+        // Show the success in the status bar; failures are shown by OperationManager (also in the history)
+        connect(action, &AsyncOperation::completed, mainWindow, [vmName, cloneName, mainWindow]()
         {
-            if (action->GetState() == AsyncOperation::Completed && !action->IsFailed())
-            {
-                if (mainWindow)
-                    mainWindow->ShowStatusMessage(QString("VM '%1' cloned successfully as '%2'").arg(vmName, cloneName), 5000);
-                // Cache will be automatically refreshed via event polling
-            } else
-            {
-                if (mainWindow)
-                    mainWindow->ShowStatusMessage(QString("Failed to clone VM '%1'").arg(vmName), 5000);
-            }
-            // Auto-delete when complete (matches C# GC behavior)
-            action->deleteLater();
-        }, Qt::QueuedConnection);
+            mainWindow->ShowStatusMessage(QString("VM '%1' cloned successfully as '%2'").arg(vmName, cloneName), 5000);
+        });
 
         // Run action asynchronously (matches C# pattern - no modal dialog)
         // Progress shown in status bar via OperationManager signals
-        action->RunAsync();
+        action->RunAsync(true);
     }
 }
 

@@ -172,25 +172,9 @@ void DeleteSnapshotCommand::deleteSnapshot()
         // Action handles task polling, history tracking, and automatic cache refresh
         VMSnapshotDeleteAction* action = new VMSnapshotDeleteAction(snapshot, MainWindow::instance());
 
-        // Connect completion signal for cleanup and status update
-        connect(action, &AsyncOperation::completed, action, [snapshotRef, action]()
-        {
-            bool success = (action->GetState() == AsyncOperation::Completed && !action->IsFailed());
-            if (success)
-            {
-                qDebug() << "DeleteSnapshotCommand: Snapshot deleted successfully:" << snapshotRef;
-                // Cache will be automatically refreshed via event polling
-            } else
-            {
-                qWarning() << "DeleteSnapshotCommand: Failed to delete snapshot:" << snapshotRef;
-            }
-            // Auto-delete when complete (matches C# GC behavior)
-            action->deleteLater();
-        });
-
         // Run action asynchronously (matches C# pattern - no modal dialog)
         // Progress shown in status bar via OperationManager signals
-        action->RunAsync();
+        action->RunAsync(true);
     }
 }
 

@@ -226,23 +226,10 @@ void DetachVirtualDiskCommand::Run()
             continue;
         }
 
-        connect(action, &AsyncOperation::completed, mainWindow, [vdiName, vmName, action, mainWindow]() {
-            if (action->GetState() == AsyncOperation::Completed && !action->IsFailed())
-            {
-                if (mainWindow)
-                    mainWindow->ShowStatusMessage(
-                    QString("Successfully detached virtual disk '%1' from VM '%2'").arg(vdiName, vmName),
-                    5000);
-            } else
-            {
-                if (mainWindow)
-                    mainWindow->ShowStatusMessage(
-                    QString("Failed to detach virtual disk '%1' from VM '%2'").arg(vdiName, vmName),
-                    5000);
-            }
-            // Auto-delete when complete
-            action->deleteLater();
-        }, Qt::QueuedConnection);
+        connect(action, &AsyncOperation::completed, mainWindow, [vdiName, vmName, mainWindow]()
+        {
+            mainWindow->ShowStatusMessage(QString("Successfully detached virtual disk '%1' from VM '%2'").arg(vdiName, vmName), 5000);
+        });
 
         actions.append(action);
     }
@@ -260,6 +247,6 @@ void DetachVirtualDiskCommand::Run()
     // Run actions asynchronously
     for (AsyncOperation* action : actions)
     {
-        action->RunAsync();
+        action->RunAsync(true);
     }
 }

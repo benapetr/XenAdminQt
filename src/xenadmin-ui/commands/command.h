@@ -172,9 +172,9 @@ class Command : public QObject
         QList<QSharedPointer<XenObject>> getSelectedObjects() const;
 
         /**
-         * @brief Run multiple actions similar to C# RunMultipleActions
+         * @brief Run multiple actions similar to C# RunMultipleActions. They are deleted when they are done.
          */
-        void RunMultipleActions(const QList<AsyncOperation*>& actions, const QString& title, const QString& startDescription, const QString& endDescription, bool runActionsInParallel, bool auto_delete = false);
+        void RunMultipleActions(const QList<AsyncOperation*>& actions, const QString& title, const QString& startDescription, const QString& endDescription, bool runActionsInParallel);
 
     private:
         MainWindow* m_mainWindow;

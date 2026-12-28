@@ -106,30 +106,21 @@ void TrimSRCommand::Run()
         return;
     }
 
-    // Connect completion signal for cleanup and status update
-    connect(action, &AsyncOperation::completed, mainWindow, [srName, action, mainWindow]()
+    // Show the success in the status bar; failures are shown by OperationManager (also in the history)
+    connect(action, &AsyncOperation::completed, mainWindow, [srName, mainWindow]()
     {
-        if (action->GetState() == AsyncOperation::Completed && !action->IsFailed())
-        {
-            if (mainWindow)
-                mainWindow->ShowStatusMessage(QString("Successfully trimmed SR '%1'").arg(srName), 5000);
+        mainWindow->ShowStatusMessage(QString("Successfully trimmed SR '%1'").arg(srName), 5000);
 
-            QMessageBox::information(
-                mainWindow,
-                "Trim Completed",
-                QString("Successfully reclaimed freed space from storage repository '%1'.\n\n"
-                        "The storage has been trimmed and space returned to the underlying storage.")
-                    .arg(srName));
-        } else
-        {
-            QMessageBox::warning(mainWindow, "Trim Failed", QString("Failed to trim SR '%1'.\n\n%2").arg(srName, action->GetErrorMessage()));
-        }
-        // Auto-delete when complete
-        action->deleteLater();
-    }, Qt::QueuedConnection);
+        QMessageBox::information(
+            mainWindow,
+            "Trim Completed",
+            QString("Successfully reclaimed freed space from storage repository '%1'.\n\n"
+                    "The storage has been trimmed and space returned to the underlying storage.")
+                .arg(srName));
+    });
 
     // Run action asynchronously
-    action->RunAsync();
+    action->RunAsync(true);
 }
 
 QString TrimSRCommand::MenuText() const

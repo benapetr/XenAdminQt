@@ -87,7 +87,7 @@ void RenameFolderCommand::Run()
         ? FoldersManager::PATH_SEPARATOR + newName
         : FoldersManager::AppendPath(parentPath, newName);
 
-    this->RunMultipleActions(FolderAction::MoveEverywhere({{oldPath, newPath}}), QObject::tr("Rename Folder"), QObject::tr("Renaming folder..."), QObject::tr("Folder renamed"), true, true);
+    this->RunMultipleActions(FolderAction::MoveEverywhere({{oldPath, newPath}}), QObject::tr("Rename Folder"), QObject::tr("Renaming folder..."), QObject::tr("Folder renamed"), true);
 }
 
 QString RenameFolderCommand::MenuText() const

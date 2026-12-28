@@ -80,7 +80,6 @@ void RenameTagCommand::Run()
                              QObject::tr("Rename Tag"),
                              QObject::tr("Renaming tag..."),
                              QObject::tr("Tag renamed"),
-                             true,
                              true);
 }
 

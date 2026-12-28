@@ -171,9 +171,9 @@ void DeactivateVBDCommand::Run()
 
     if (actions.size() == 1)
     {
-        actions.first()->RunAsync();
+        actions.first()->RunAsync(true);
         return;
     }
 
-    this->RunMultipleActions(actions, QObject::tr("Deactivate Virtual Disks"), QObject::tr("Deactivating virtual disks..."), QObject::tr("Completed"), true, true);
+    this->RunMultipleActions(actions, QObject::tr("Deactivate Virtual Disks"), QObject::tr("Deactivating virtual disks..."), QObject::tr("Completed"), true);
 }

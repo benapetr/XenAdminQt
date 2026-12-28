@@ -299,7 +299,7 @@ bool StartVMCommand::RunForVm(QSharedPointer<VM> vm)
             false,
             false,
             MainWindow::instance());
-        multi->RunAsync();
+        multi->RunAsync(true);
         return true;
     }
 

@@ -303,6 +303,9 @@ are omitted.
   although the dialog said so, and they could then not join
 - XenAdmin could crash when it was closed, because threads of ended connections were still
   running. They also kept waiting for events for up to half a minute after disconnecting
+- Disconnecting from a server warned about running tasks and waited for 6 seconds if any
+  operation on it had failed or was cancelled before. After adding several servers to a
+  pool at once, their own connections stayed in the list
 
 ## [v0.2.0-beta] - 2026-11-26
 

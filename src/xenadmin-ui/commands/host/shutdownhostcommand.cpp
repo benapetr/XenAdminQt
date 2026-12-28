@@ -99,7 +99,7 @@ void ShutdownHostCommand::Run()
     for (const QSharedPointer<Host>& host : runnable)
         actions.append(new ShutdownHostAction(host, HostNtolPrompt::ForOperation(HostNtolPrompt::Operation::ShutDown, host), nullptr));
 
-    this->RunMultipleActions(actions, QString(), tr("Shutting down servers"), tr("Servers shut down"), true, true);
+    this->RunMultipleActions(actions, QString(), tr("Shutting down servers"), tr("Servers shut down"), true);
 }
 
 QString ShutdownHostCommand::MenuText() const

@@ -65,7 +65,7 @@ void RemoveFromFolderCommand::Run()
         actions.append(new GeneralEditPageAction(obj, obj->GetFolderPath(), QString(), obj->GetTags(), obj->GetTags(), false, this->mainWindow(), true));
     }
 
-    this->RunMultipleActions(actions, QObject::tr("Remove From Folder"), QObject::tr("Removing selected items from folder..."), QObject::tr("Items removed from folder"), true, true);
+    this->RunMultipleActions(actions, QObject::tr("Remove From Folder"), QObject::tr("Removing selected items from folder..."), QObject::tr("Items removed from folder"), true);
 }
 
 QString RemoveFromFolderCommand::MenuText() const

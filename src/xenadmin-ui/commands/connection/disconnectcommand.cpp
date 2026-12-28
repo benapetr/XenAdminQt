@@ -38,7 +38,7 @@
 
 namespace
 {
-    bool allActionsFinished(XenConnection* connection)
+    bool allActionsFinished(XenConnection* connection, bool treatCancellingAsFinished)
     {
         const QList<OperationManager::OperationRecord*>& records = OperationManager::instance()->GetRecords();
         for (OperationManager::OperationRecord* record : records)
@@ -50,8 +50,9 @@ namespace
                 continue;
             if (operation->GetConnection() != connection)
                 continue;
-            if (record->state != AsyncOperation::Completed)
-                return false;
+            if (record->IsFinished() || (treatCancellingAsFinished && operation->IsCancelRequested()))
+                continue;
+            return false;
         }
         return true;
     }
@@ -87,7 +88,7 @@ namespace
         timer.start();
         while (timer.elapsed() < 6000)
         {
-            if (allActionsFinished(connection))
+            if (allActionsFinished(connection, false))
                 break;
             QCoreApplication::processEvents(QEventLoop::AllEvents, 200);
         }
@@ -127,7 +128,7 @@ bool DisconnectCommand::confirmDisconnect() const
     if (!m_connection)
         return false;
 
-    if (!allActionsFinished(m_connection))
+    if (!allActionsFinished(m_connection, true))
     {
         CloseXenCenterWarningDialog dlg(false, m_connection, MainWindow::instance());
         if (dlg.exec() != QDialog::Accepted)

@@ -87,26 +87,12 @@ void PowerOnHostCommand::Run()
 
         HostPowerOnAction* action = new HostPowerOnAction(host, nullptr);
 
-        connect(action, &AsyncOperation::completed, MainWindow::instance(), [hostName, action]()
+        connect(action, &AsyncOperation::completed, MainWindow::instance(), [hostName]()
         {
-            if (!MainWindow::instance())
-            {
-                action->deleteLater();
-                return;
-            }
-
-            if (action->GetState() == AsyncOperation::Completed && !action->IsFailed())
-            {
-                MainWindow::instance()->ShowStatusMessage(QString("Host '%1' power on initiated successfully").arg(hostName), 5000);
-            } else
-            {
-                QMessageBox::warning(MainWindow::instance(), "Power On Host Failed", QString("Failed to power on host '%1'. Check the error log for details.").arg(hostName));
-                MainWindow::instance()->ShowStatusMessage("Host power on failed", 5000);
-            }
-            action->deleteLater();
+            MainWindow::instance()->ShowStatusMessage(QString("Host '%1' power on initiated successfully").arg(hostName), 5000);
         });
 
-        action->RunAsync();
+        action->RunAsync(true);
     }
 }
 

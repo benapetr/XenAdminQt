@@ -197,5 +197,5 @@ void ActivateVBDCommand::Run()
         return;
     }
 
-    this->RunMultipleActions(actions, QObject::tr("Activate Virtual Disks"), QObject::tr("Activating virtual disks..."), QObject::tr("Completed"), true, true);
+    this->RunMultipleActions(actions, QObject::tr("Activate Virtual Disks"), QObject::tr("Activating virtual disks..."), QObject::tr("Completed"), true);
 }

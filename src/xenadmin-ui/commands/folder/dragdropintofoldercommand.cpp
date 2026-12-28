@@ -114,7 +114,7 @@ void DragDropIntoFolderCommand::Run()
 
     if (!actions.isEmpty())
     {
-        this->RunMultipleActions(actions, QObject::tr("Move To Folder"), QObject::tr("Moving objects to folder..."), QObject::tr("Objects moved to folder"), true, true);
+        this->RunMultipleActions(actions, QObject::tr("Move To Folder"), QObject::tr("Moving objects to folder..."), QObject::tr("Objects moved to folder"), true);
     }
 }
 

@@ -68,7 +68,7 @@ void DeleteFolderCommand::Run()
         return;
     }
 
-    this->RunMultipleActions(FolderAction::DeleteEverywhere(paths), QObject::tr("Delete Folders"), QObject::tr("Deleting selected folders..."), QObject::tr("Folder deletion complete"), true, true);
+    this->RunMultipleActions(FolderAction::DeleteEverywhere(paths), QObject::tr("Delete Folders"), QObject::tr("Deleting selected folders..."), QObject::tr("Folder deletion complete"), true);
 }
 
 QString DeleteFolderCommand::MenuText() const

@@ -98,6 +98,7 @@
 #include "xenlib/xen/actions/general/perfmondefinitionaction.h"
 #include "xenlib/folders/foldersmanager.h"
 #include "xenlib/operations/multipleaction.h"
+#include "xenlib/operations/multipleactionlauncher.h"
 #include "xenlib/operations/operationmanager.h"
 #include "xenlib/operations/parallelaction.h"
 #include "xenlib/alerts/leafcoalescealert.h"
@@ -3815,6 +3816,47 @@ private slots:
         DelegatedAsyncOperation orphan(static_cast<XenConnection*>(nullptr), "Orphan", "", true, succeed);
         orphan.RunSync();
         QCOMPARE(orphan.GetState(), AsyncOperation::Failed);
+    }
+
+    void launchedOperationsAreDeletedHoweverTheyEnd()
+    {
+        const auto succeed = [](DelegatedAsyncOperation*) {};
+        const auto fail = [](DelegatedAsyncOperation*) { throw std::runtime_error("failed"); };
+        const auto cancel = [](DelegatedAsyncOperation*) { throw AsyncOperation::CancelledException(); };
+        QList<QPointer<AsyncOperation>> launched;
+        const auto launch = [&launched](const QList<AsyncOperation*>& operations, bool parallel)
+        {
+            for (AsyncOperation* operation : operations)
+                launched.append(operation);
+            MultipleActionLauncher(operations, "Group", "", "Done", parallel).Run();
+        };
+        const auto allDeleted = [&launched]()
+        {
+            return std::all_of(launched.cbegin(), launched.cend(), [](const QPointer<AsyncOperation>& operation) { return operation.isNull(); });
+        };
+
+        const int before = OperationManager::instance()->GetRecords().size();
+        for (const auto& work : QList<std::function<void(DelegatedAsyncOperation*)>>{succeed, fail, cancel})
+        {
+            launch({new DelegatedAsyncOperation("alone", "", work)}, true);
+            for (bool parallel : {false, true})
+                launch({new DelegatedAsyncOperation("a", "", work), new DelegatedAsyncOperation("b", "", succeed)}, parallel);
+        }
+        QTRY_VERIFY(allDeleted());
+
+        // Those of a server that is no longer connected never run, but they must not look unfinished either
+        XenConnection disconnected;
+        AsyncOperation::OperationState state = AsyncOperation::NotStarted;
+        auto* skipped = new DelegatedAsyncOperation(&disconnected, "skipped", "", succeed);
+        connect(skipped, &AsyncOperation::stateChanged, this, [&state](AsyncOperation::OperationState newState) { state = newState; });
+        launch({skipped}, true);
+        QCOMPARE(state, AsyncOperation::Cancelled);
+        QTRY_VERIFY(allDeleted());
+
+        // Neither the operations nor the groups are left
+        const QList<OperationManager::OperationRecord*>& records = OperationManager::instance()->GetRecords();
+        QVERIFY(records.size() > before);
+        QTRY_VERIFY(std::all_of(records.cbegin() + before, records.cend(), [](const OperationManager::OperationRecord* record) { return record->operation.isNull(); }));
     }
 
     void groupActionHonoursSuppressHistory()

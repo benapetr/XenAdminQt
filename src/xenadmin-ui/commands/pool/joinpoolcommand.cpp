@@ -171,7 +171,7 @@ void JoinPoolCommand::Run()
     auto* action = new JoinPoolAsyncAction(hostConnection, masterAddress, username, password, this->mainWindow());
     action->SetHost(host);
 
-    this->RunMultipleActions({ action }, QObject::tr("Join Resource Pool"),  QObject::tr("Joining resource pool..."), QObject::tr("Joined"), true, true);
+    this->RunMultipleActions({ action }, QObject::tr("Join Resource Pool"),  QObject::tr("Joining resource pool..."), QObject::tr("Joined"), true);
 }
 
 QString JoinPoolCommand::MenuText() const

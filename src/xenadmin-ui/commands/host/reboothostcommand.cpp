@@ -147,7 +147,7 @@ void RebootHostCommand::Run()
     for (const QSharedPointer<Host>& host : runnable)
         actions.append(new RebootHostAction(host, HostNtolPrompt::ForOperation(HostNtolPrompt::Operation::Reboot, host), nullptr));
 
-    this->RunMultipleActions(actions, QString(), tr("Rebooting servers"), tr("Servers rebooted"), true, true);
+    this->RunMultipleActions(actions, QString(), tr("Rebooting servers"), tr("Servers rebooted"), true);
 }
 
 QString RebootHostCommand::MenuText() const

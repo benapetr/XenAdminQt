@@ -48,7 +48,6 @@ class TakeSnapshotCommand : public VMCommand
 
     signals:
         void snapshotStarted();
-        void snapshotCompleted(bool success);
 
     private:
         // Check if VM supports snapshot operations

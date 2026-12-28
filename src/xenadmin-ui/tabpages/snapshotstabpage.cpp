@@ -437,8 +437,7 @@ void SnapshotsTabPage::onDeleteSnapshot()
         }
 
         VMSnapshotDeleteAction* action = new VMSnapshotDeleteAction(snapshot, this);
-        connect(action, &AsyncOperation::completed, action, &QObject::deleteLater);
-        action->RunAsync();
+        action->RunAsync(true);
     }
 }
 

@@ -89,7 +89,6 @@ void ConvertVMToTemplateCommand::Run()
                                  tr("Templatizing VM '%1'").arg(vmName),
                                  tr("Converting VM to template..."),
                                  tr("VM converted to template"),
-                                 true,
                                  true);
     }
 }
