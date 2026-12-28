@@ -29,8 +29,10 @@
 #define DISABLECHANGEDBLOCKTRACKINGCOMMAND_H
 
 #include "vmcommand.h"
+#include <QPair>
 
 class MainWindow;
+class VDI;
 
 /**
  * @brief Command to disable Changed Block Tracking (CBT) for VM disks
@@ -102,11 +104,8 @@ class DisableChangedBlockTrackingCommand : public VMCommand
          */
         bool isCbtLicensed(const QString& connRef) const;
 
-        /**
-         * @brief Check if VM has at least one VDI with CBT enabled
-         * @return true if any VDI has cbt_enabled == true
-         */
-        bool hasVdiWithCbtEnabled() const;
+        //! The disks of the selected VMs that have CBT, each with the VM it was found at
+        QList<QPair<QSharedPointer<VM>, QSharedPointer<VDI>>> disksWithCbt() const;
 };
 
 #endif // DISABLECHANGEDBLOCKTRACKINGCOMMAND_H

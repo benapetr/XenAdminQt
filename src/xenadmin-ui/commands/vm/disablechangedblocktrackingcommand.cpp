@@ -35,7 +35,7 @@
 #include "xenlib/xen/vdi.h"
 #include "../../mainwindow.h"
 #include <QMessageBox>
-#include <QVariantList>
+#include <QSet>
 
 DisableChangedBlockTrackingCommand::DisableChangedBlockTrackingCommand(MainWindow* mainWindow, QObject* parent) : VMCommand(mainWindow, parent)
 {
@@ -43,34 +43,31 @@ DisableChangedBlockTrackingCommand::DisableChangedBlockTrackingCommand(MainWindo
 
 bool DisableChangedBlockTrackingCommand::CanRun() const
 {
-    QSharedPointer<VM> vm = this->getVM();
-    if (!vm)
-        return false;
-
-    if (vm->IsTemplate())
-        return false;
-
-    // Check if CBT is licensed
     if (!this->isCbtLicensed(QString()))
         return false;
 
-    // VM must have a VDI with CBT enabled
-    return this->hasVdiWithCbtEnabled();
+    const QList<QSharedPointer<VM>> vms = this->getVMs();
+    for (const QSharedPointer<VM>& vm : vms)
+    {
+        if (vm->GetConnection() != vms.first()->GetConnection())
+            return false;
+    }
+
+    // At least one of the VMs must have such a disk
+    return !this->disksWithCbt().isEmpty();
 }
 
 void DisableChangedBlockTrackingCommand::Run()
 {
-    QSharedPointer<VM> vm = this->getVM();
-    if (!vm)
+    const QList<QSharedPointer<VM>> vms = this->getVMs();
+    if (vms.isEmpty())
         return;
 
-    QString vmRef = vm->OpaqueRef();
-    QString vmName = vm->GetName();
-
-    // Show confirmation dialog
-    QString message = tr("Are you sure you want to disable Changed Block Tracking for VM '%1'?\n\n"
-                         "This will prevent incremental backups from working until CBT is re-enabled.")
-                          .arg(vmName);
+    const QString message = vms.size() == 1
+        ? tr("Are you sure you want to disable Changed Block Tracking for VM '%1'?\n\n"
+             "This will prevent incremental backups from working until CBT is re-enabled.").arg(vms.first()->GetName())
+        : tr("Are you sure you want to disable Changed Block Tracking for the selected VMs?\n\n"
+             "This will prevent incremental backups from working until CBT is re-enabled.");
 
     QMessageBox::StandardButton reply = QMessageBox::question(
         MainWindow::instance(),
@@ -80,40 +77,19 @@ void DisableChangedBlockTrackingCommand::Run()
         QMessageBox::No);
 
     if (reply != QMessageBox::Yes)
-    {
         return;
-    }
 
-    // Get GetConnection
-    XenConnection* conn = vm->GetConnection();
+    XenConnection* conn = vms.first()->GetConnection();
     if (!conn || !conn->IsConnected())
     {
         QMessageBox::warning(MainWindow::instance(), tr("Not Connected"), tr("Not connected to XenServer"));
         return;
     }
 
-    // Collect all actions for VDIs with CBT enabled
     QList<AsyncOperation*> actions;
-
-    // Get all VBDs for this VM
-    const QList<QSharedPointer<VBD>> vbds = vm->GetVBDs();
-    for (const QSharedPointer<VBD>& vbd : vbds)
-    {
-        if (!vbd || !vbd->IsValid())
-            continue;
-
-        QSharedPointer<VDI> vdi = vbd->GetVDI();
-        if (!vdi || !vdi->IsValid())
-            continue;
-
-        // Check if CBT is enabled on this VDI
-        if (vdi->IsCBTEnabled())
-        {
-            // Create action to disable CBT
-            VDIDisableCbtAction* action = new VDIDisableCbtAction(conn, vmName, vdi->OpaqueRef(), nullptr);
-            actions.append(action);
-        }
-    }
+    const QList<QPair<QSharedPointer<VM>, QSharedPointer<VDI>>> disks = this->disksWithCbt();
+    for (const auto& disk : disks)
+        actions.append(new VDIDisableCbtAction(conn, disk.first->GetName(), disk.second->OpaqueRef(), nullptr));
 
     if (actions.isEmpty())
     {
@@ -121,24 +97,17 @@ void DisableChangedBlockTrackingCommand::Run()
         return;
     }
 
-    // Execute actions
     if (actions.count() == 1)
     {
-        // Single action - register and run
         actions.first()->RunAsync(true);
     } else
     {
-        // Multiple actions - use ParallelAction
         ParallelAction* parallelOp = new ParallelAction(
-            "Disable changed block tracking",
-            "Disabling changed block tracking",
-            "Disabled changed block tracking",
+            tr("Disable Changed Block Tracking"),
+            tr("Disabling Changed Block Tracking for selected VMs"),
+            tr("Disabled Changed Block Tracking for selected VMs"),
             actions,
-            conn,
-            false, // suppressHistory
-            false, // runInParallel
-            0,     // timeout
-            nullptr);
+            conn);
         parallelOp->RunAsync(true);
     }
 }
@@ -157,27 +126,25 @@ bool DisableChangedBlockTrackingCommand::isCbtLicensed(const QString& connRef) c
     return true;
 }
 
-bool DisableChangedBlockTrackingCommand::hasVdiWithCbtEnabled() const
+QList<QPair<QSharedPointer<VM>, QSharedPointer<VDI>>> DisableChangedBlockTrackingCommand::disksWithCbt() const
 {
-    QSharedPointer<VM> vm = this->getVM();
-    if (!vm)
-        return false;
-
-    // Get all VBDs for this VM
-    const QList<QSharedPointer<VBD>> vbds = vm->GetVBDs();
-    for (const QSharedPointer<VBD>& vbd : vbds)
+    QList<QPair<QSharedPointer<VM>, QSharedPointer<VDI>>> disks;
+    QSet<QString> found; // VMs may share a disk
+    const QList<QSharedPointer<VM>> vms = this->getVMs();
+    for (const QSharedPointer<VM>& vm : vms)
     {
-        if (!vbd || !vbd->IsValid())
+        if (vm->IsTemplate())
             continue;
 
-        QSharedPointer<VDI> vdi = vbd->GetVDI();
-        if (!vdi || !vdi->IsValid())
-            continue;
-
-        // Check if CBT is enabled
-        if (vdi->IsCBTEnabled())
-            return true;
+        const QList<QSharedPointer<VBD>> vbds = vm->GetVBDs();
+        for (const QSharedPointer<VBD>& vbd : vbds)
+        {
+            const QSharedPointer<VDI> vdi = vbd ? vbd->GetVDI() : QSharedPointer<VDI>();
+            if (!vdi || !vdi->IsValid() || !vdi->IsCBTEnabled() || found.contains(vdi->OpaqueRef()))
+                continue;
+            found.insert(vdi->OpaqueRef());
+            disks.append(qMakePair(vm, vdi));
+        }
     }
-
-    return false;
+    return disks;
 }

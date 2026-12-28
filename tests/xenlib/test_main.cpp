@@ -3958,6 +3958,12 @@ private slots:
             QCOMPARE(succeeds->GetDescription(), QString("Done"));
             QCOMPARE(ran.load(), 3);
 
+            const auto noWorkers = group({member("a", succeed), member("b", succeed)}, 0); // Uses one all the same
+            run(*noWorkers);
+            QCOMPARE(noWorkers->GetState(), AsyncOperation::Completed);
+            QCOMPARE(ran.load(), 5);
+            ran = 3;
+
             const auto oneFails = group({member("a", succeed), member("b", fail), member("c", succeed)}, 2);
             run(*oneFails);
             QCOMPARE(oneFails->GetState(), AsyncOperation::Failed);

@@ -391,6 +391,8 @@ are omitted.
   unplugs the disk from a running VM. This also happened when only the name was changed.
 - The tabs of the selected object no longer disappear when another server disconnects or
   can't be reached.
+- VM > Disable Changed Block Tracking hung for ever on a VM with more than one such disk,
+  and with several VMs selected it only handled the first
 
 ## [v0.2.0-beta] - 2026-11-26
 

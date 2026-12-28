@@ -45,7 +45,8 @@ ParallelAction::ParallelAction(const QString& title,
                         subOperations, suppressHistory, showSubOperationDetails,
                         false, parent) // stopOnFirstException = false for parallel
       ,
-      m_queueWithNoConnection(nullptr), m_maxParallelOperations(maxParallelOperations), m_totalOperationsCount(0), m_completedOperationsCount(0)
+      m_queueWithNoConnection(nullptr), m_maxParallelOperations(qMax(1, maxParallelOperations)) // Without a worker the group would never end
+      , m_totalOperationsCount(0), m_completedOperationsCount(0)
 {
     // Organize operations by connection
     if (connection == nullptr)
