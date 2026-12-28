@@ -507,18 +507,18 @@ void VMHAEditPage::startVmAgilityCheck()
         return;
     }
 
+    // The page can be gone before the thread is done
     QPointer<VMHAEditPage> self(this);
-    QThread* thread = QThread::create([self]() {
-        if (!self)
-            return;
-
+    XenConnection* connection = this->connection();
+    const QString vmRef = this->m_vmRef;
+    QThread* thread = QThread::create([self, connection, vmRef]() {
         bool isAgile = false;
-        XenAPI::Session* session = XenAPI::Session::DuplicateSession(self->connection()->GetSession(), nullptr);
+        XenAPI::Session* session = XenAPI::Session::DuplicateSession(connection->GetSession(), nullptr);
         if (session)
         {
             try
             {
-                XenAPI::VM::assert_agile(session, self->m_vmRef);
+                XenAPI::VM::assert_agile(session, vmRef);
                 isAgile = true;
             }
             catch (const std::exception&)
@@ -560,13 +560,11 @@ void VMHAEditPage::startNtolUpdate()
     QString poolRef = this->m_poolRef;
 
     QPointer<VMHAEditPage> self(this);
-    QThread* thread = QThread::create([self, requestId, ntolConfig, poolRef]() {
-        if (!self)
-            return;
-
+    XenConnection* connection = this->connection();
+    QThread* thread = QThread::create([self, connection, requestId, ntolConfig, poolRef]() {
         qint64 ntolMax = -1;
         bool ok = false;
-        XenAPI::Session* session = XenAPI::Session::DuplicateSession(self->connection()->GetSession(), nullptr);
+        XenAPI::Session* session = XenAPI::Session::DuplicateSession(connection->GetSession(), nullptr);
         if (session)
         {
             try
