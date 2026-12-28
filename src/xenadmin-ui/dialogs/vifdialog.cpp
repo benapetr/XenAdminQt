@@ -98,6 +98,14 @@ VIFDialog::VIFDialog(QSharedPointer<VIF> vif, QWidget* parent)
         this->m_existingVif["qos_algorithm_type"] = this->m_vif->QosAlgorithmType();
         this->m_existingVif["qos_algorithm_params"] = this->m_vif->QosAlgorithmParams();
         this->m_existingVif["VM"] = this->m_vif->GetVMRef();
+
+        // The VIF is destroyed and created again, so whatever is missing here is lost (C# newVif.UpdateFrom(ExistingVif))
+        const QVariantMap data = this->m_vif->GetData();
+        for (const char* key : {"other_config", "locking_mode", "ipv4_allowed", "ipv6_allowed"})
+        {
+            if (data.contains(key))
+                this->m_existingVif[key] = data.value(key);
+        }
         this->m_vmRef = this->m_vif->GetVMRef();
         this->m_deviceId = this->m_vif->GetDevice().toInt();
     }
@@ -268,9 +276,10 @@ QVariantMap VIFDialog::getVifSettings() const
         vif["MTU"] = 1500; // Default MTU
     }
 
-    // Set other_config as empty map (required by XenServer API)
+    // Required by XenServer API, a new VIF has an empty one
     // C# VIF class has default: new Dictionary<string, string>() {} (VIF.cs line 1241)
-    vif["other_config"] = QVariantMap();
+    if (!vif.contains("other_config"))
+        vif["other_config"] = QVariantMap();
 
     // QoS settings - MUST set both qos_algorithm_type and qos_algorithm_params
     // C# VIFDialog.cs NewVif() method (lines 209-223)

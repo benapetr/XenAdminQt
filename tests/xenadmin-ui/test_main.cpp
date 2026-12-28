@@ -1,6 +1,7 @@
 #include <QtTest>
 #include "xenadmin-ui/ConsoleView/sshcommand.h"
 #include "xenlib/xencache.h"
+#include "xenlib/xen/vif.h"
 #include "xenlib/xen/vm.h"
 #include "xenlib/xen/network/connection.h"
 #include "iconmanager.h"
@@ -13,6 +14,7 @@
 #include "settingspanels/customfieldsdisplaypage.h"
 #include "dialogs/newcustomfielddialog.h"
 #include "dialogs/actionprogressdialog.h"
+#include "dialogs/vifdialog.h"
 #include "settingspanels/networkgeneraleditpage.h"
 #include "settingspanels/perfmonalerteditpage.h"
 #include "xenlib/xen/actions/delegatedasyncoperation.h"
@@ -1348,6 +1350,37 @@ private slots:
         text.show();
         QTest::keyClick(&text, Qt::Key_Escape);
         QVERIFY(!text.isVisible());
+    }
+
+    void editedVifKeepsWhatTheDialogDoesNotShow()
+    {
+        XenConnection connection;
+        XenCache* cache = connection.GetCache();
+        const QVariantMap kept{{"locking_mode", "locked"},
+                               {"ipv4_allowed", QVariantList{"10.0.0.5"}},
+                               {"ipv6_allowed", QVariantList{"fe80::5"}},
+                               {"other_config", QVariantMap{{"ethtool-gso", "off"}}}};
+        QVariantMap record{{"uuid", "vif"}, {"VM", "OpaqueRef:vm"}, {"network", "OpaqueRef:net"}, {"device", "2"},
+                           {"MAC", "aa:bb:cc:dd:ee:ff"}, {"qos_algorithm_type", ""}, {"qos_algorithm_params", QVariantMap()}};
+        for (auto it = kept.constBegin(); it != kept.constEnd(); ++it)
+            record.insert(it.key(), it.value());
+        cache->Update(XenObjectType::VM, "OpaqueRef:vm", QVariantMap{{"uuid", "vm"}});
+        cache->Update(XenObjectType::Network, "OpaqueRef:net", QVariantMap{{"uuid", "net"}, {"name_label", "net"}});
+        cache->Update(XenObjectType::VIF, "OpaqueRef:vif", record);
+
+        VIFDialog edit(cache->ResolveObject<VIF>("OpaqueRef:vif"));
+        edit.show();
+        edit.findChild<QSpinBox*>("spinBoxQoS")->setValue(2000);
+        const QVariantMap edited = edit.getVifSettings();
+        for (auto it = kept.constBegin(); it != kept.constEnd(); ++it)
+            QCOMPARE(edited.value(it.key()), it.value());
+        QCOMPARE(edited.value("device").toString(), QString("2"));
+        QCOMPARE(edited.value("qos_algorithm_params").toMap().value("kbps").toString(), QString("2000"));
+
+        VIFDialog add(cache->ResolveObject<VM>("OpaqueRef:vm"), 0);
+        add.show();
+        QCOMPARE(add.getVifSettings().value("other_config"), QVariant(QVariantMap()));
+        QVERIFY(!add.getVifSettings().contains("locking_mode"));
     }
 
     void alertsAreSavedFromAnyPageOfTheDialog()

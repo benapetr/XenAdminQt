@@ -29,6 +29,7 @@ SOURCES += \
     ../../src/xenadmin-ui/tabpages/basetabpage.cpp \
     ../../src/xenadmin-ui/tabpages/adtabpage.cpp \
     ../../src/xenadmin-ui/dialogs/actionprogressdialog.cpp \
+    ../../src/xenadmin-ui/dialogs/vifdialog.cpp \
     ../../src/xenadmin-ui/dialogs/adpasswordprompt.cpp \
     ../../src/xenadmin-ui/dialogs/roleselectiondialog.cpp \
     ../../src/xenadmin-ui/dialogs/rbacwarningpage.cpp \
@@ -69,6 +70,7 @@ HEADERS += \
     ../../src/xenadmin-ui/tabpages/basetabpage.h \
     ../../src/xenadmin-ui/tabpages/adtabpage.h \
     ../../src/xenadmin-ui/dialogs/actionprogressdialog.h \
+    ../../src/xenadmin-ui/dialogs/vifdialog.h \
     ../../src/xenadmin-ui/dialogs/adpasswordprompt.h \
     ../../src/xenadmin-ui/dialogs/roleselectiondialog.h \
     ../../src/xenadmin-ui/dialogs/rbacwarningpage.h \
@@ -96,6 +98,7 @@ FORMS += \
     ../../src/xenadmin-ui/settingspanels/vmappliancestartorderpage.ui \
     ../../src/xenadmin-ui/tabpages/adtabpage.ui \
     ../../src/xenadmin-ui/dialogs/actionprogressdialog.ui \
+    ../../src/xenadmin-ui/dialogs/vifdialog.ui \
     ../../src/xenadmin-ui/dialogs/adpasswordprompt.ui \
     ../../src/xenadmin-ui/dialogs/roleselectiondialog.ui \
     ../../src/xenadmin-ui/dialogs/resolvingsubjectsdialog.ui \
