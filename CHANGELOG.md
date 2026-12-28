@@ -405,6 +405,8 @@ are omitted.
   an ISO library or the local storage of another server, and not on the default one
 - Migrating a VM to another pool suggested an arbitrary network for each of its
   interfaces, and offered networks the target server can't use
+- The New Pool dialog went back to the first server as the coordinator whenever a server
+  connected or changed its state, and made the chosen one a member
 
 ## [v0.2.0-beta] - 2026-11-26
 

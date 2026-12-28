@@ -294,6 +294,8 @@ void NewPoolDialog::getAllCurrentConnections()
 
 void NewPoolDialog::addConnectionsToComboBox()
 {
+    // Filling the list must not choose the first server
+    const QSignalBlocker blocker(this->ui->comboBoxCoordinator);
     this->ui->comboBoxCoordinator->clear();
 
     ConnectionWrapperWithMoreStuff* coordinator = nullptr;
