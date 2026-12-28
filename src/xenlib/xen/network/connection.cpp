@@ -446,7 +446,10 @@ Session* XenConnection::GetNewSession(const QString& hostname,
         }
 
         const QString lastError = session->GetLastError();
-        if (!isElevated && promptForNewPassword && !(cancelled && cancelled())) // The dialog that asks may be gone
+        const QStringList failure = session->GetLastErrorDescription();
+        const QString code = failure.value(0);
+        if (code == Failure::SESSION_AUTHENTICATION_FAILED && !isElevated && promptForNewPassword
+            && !(cancelled && cancelled())) // The dialog that asks may be gone
         {
             QString newPassword;
             if (promptForNewPassword(currentPassword, &newPassword))
@@ -468,9 +471,14 @@ Session* XenConnection::GetNewSession(const QString& hostname,
         if (outError)
             *outError = lastError.isEmpty() ? "Authentication failed" : lastError;
 
-        this->d->lastFailureDescription = session->GetLastErrorDescription();
+        this->d->lastFailureDescription = failure;
 
         delete newConn;
+
+        // Trying these again changes nothing, and wrong passwords may lock the account
+        if (code == Failure::SESSION_AUTHENTICATION_FAILED || code == Failure::RBAC_PERMISSION_DENIED ||
+            code == Failure::HOST_UNKNOWN_TO_MASTER)
+            break;
         QThread::msleep(kDelayMs);
     }
 

@@ -6499,6 +6499,68 @@ private slots:
         QVERIFY2(timer.elapsed() < 3000, qPrintable(QString::number(timer.elapsed())));
     }
 
+    void onlyAWrongPasswordIsAskedForAgain_data()
+    {
+        QTest::addColumn<QString>("error");
+        QTest::addColumn<bool>("prompt");
+        QTest::addColumn<int>("questions");
+        QTest::addColumn<int>("logins");
+        QTest::newRow("wrong password") << "SESSION_AUTHENTICATION_FAILED" << true << 1 << 1;
+        QTest::newRow("wrong password, nobody to ask") << "SESSION_AUTHENTICATION_FAILED" << false << 0 << 1;
+        QTest::newRow("no role") << "RBAC_PERMISSION_DENIED" << true << 0 << 1;
+        QTest::newRow("still booting") << "HOST_STILL_BOOTING" << true << 0 << 3;
+    }
+
+    void onlyAWrongPasswordIsAskedForAgain()
+    {
+        QFETCH(QString, error);
+        QFETCH(bool, prompt);
+        QFETCH(int, questions);
+        QFETCH(int, logins);
+
+        std::atomic<int> asked{0}, tried{0};
+        TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"), QFINDTESTDATA("transport-testdata/server-key.pem"), {});
+        server.setHandler([&](const QString& method, const QJsonArray&, QJsonValue& answer)
+        {
+            answer = QJsonValue(QJsonValue::Null);
+            if (method == "session.login_with_password")
+            {
+                ++tried;
+                answer = QJsonObject{{"api_error", QJsonArray{error}}};
+            }
+            return true;
+        });
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        connection.SetHostname("127.0.0.1");
+        connection.SetPort(port);
+        connection.SetUsername("root");
+        connection.SetPassword("test");
+        QSignalSpy results(&connection, &XenConnection::ConnectionResult);
+        QSignalSpy closed(&connection, &XenConnection::ConnectionClosed);
+
+        // Whoever is asked cancels
+        connection.BeginConnect(false, prompt ? XenConnection::PasswordPrompt([&asked](const QString&, QString*)
+        {
+            ++asked;
+            return false;
+        }) : XenConnection::PasswordPrompt());
+        QTRY_VERIFY_WITH_TIMEOUT(!connection.InProgress(), 20000);
+        QCOMPARE(asked.load(), questions);
+        QCOMPARE(tried.load(), logins);
+        if (questions > 0)
+        {
+            QCOMPARE(closed.count(), 1);
+            QCOMPARE(results.count(), 0);
+        } else
+        {
+            QCOMPARE(results.count(), 1);
+            QCOMPARE(results.first().at(0).toBool(), false);
+            QCOMPARE(connection.GetLastFailureDescription().value(0), error);
+        }
+    }
+
     void lostCoordinatorIsSearchedOnTheOtherMembers()
     {
         FakePool pool(QFINDTESTDATA("transport-testdata/server-cert.pem"), QFINDTESTDATA("transport-testdata/server-key.pem"));

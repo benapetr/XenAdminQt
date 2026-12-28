@@ -344,6 +344,9 @@ are omitted.
 - The Organization and Saved Searches buttons open their menu wherever they are clicked,
   as in XenCenter; only the small arrow did, and the rest of the button just selected it
   without changing the tree
+- Connecting asks for another password only when the user name or password is wrong. Other
+  reasons, such as a user without a role or a server that is still booting, are shown
+  instead, and a wrong password is no longer sent three times when nobody can be asked
 
 ## [v0.2.0-beta] - 2026-11-26
 
