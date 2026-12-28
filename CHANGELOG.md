@@ -330,6 +330,8 @@ are omitted.
 - Ticking a server in the New Pool dialog froze the application
 - The application could crash when search results were refreshed or opened after their
   server was disconnected or the object was deleted
+- Events of virtual machines that were deleted since didn't say which VM they were about.
+  They now show its name, and the details of an event show the UUID if the object is gone
 
 ## [v0.2.0-beta] - 2026-11-26
 

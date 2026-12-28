@@ -43,6 +43,7 @@
 #include "../xencache.h"
 #include "../xen/friendlynames.h"
 #include "../utils/misc.h"
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QRegularExpression>
 #include <QSet>
@@ -84,6 +85,14 @@ namespace
         return QString();
     }
 
+    // The server starts the text of VM events with "VM 'name' (uuid: ...)", which is all that is left of a deleted VM
+    QString nameFromBody(const QString& body, const QString& uuid)
+    {
+        const QString start = QStringLiteral("VM '");
+        const int end = body.indexOf(QStringLiteral("' (uuid: %1)").arg(uuid));
+        return end > 0 && body.startsWith(start) ? body.mid(start.size(), end - start.size()) : QString();
+    }
+
     QString fmt(const QString& format, const QStringList& args)
     {
         return FriendlyNames::Format(format, args);
@@ -108,7 +117,7 @@ QString MessageAlert::GetTitle() const
         const bool isHost = xenObject && xenObject->GetObjectType() == XenObjectType::Host;
         if (!isHost || isPool(xenObject->GetConnection()))
         {
-            const QString name = xenObject ? xenObject->GetName() : QString();
+            const QString name = xenObject ? xenObject->GetName() : nameFromBody(this->GetMessageBody(), this->GetObjUUID());
             if (!name.isEmpty())
                 title = QStringLiteral("%1: %2").arg(name, title);
         }
@@ -199,6 +208,11 @@ QString MessageAlert::GetDescription() const
             return fmt(Message::FriendlyBody(type), {objectName});
         }
         // PVS_PROXY_NO_CACHE_SR_AVAILABLE is not ported (PVS is out of scope), so it uses the body
+    } else if (!this->GetObjUUID().isEmpty() && !body.contains(this->GetObjUUID()))
+    {
+        // Nothing else says what the message is about
+        const QString uuid = QCoreApplication::translate("MessageAlert", "UUID: %1").arg(this->GetObjUUID());
+        return body.isEmpty() ? uuid : body + QLatin1Char('\n') + uuid;
     }
 
     return body;

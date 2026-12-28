@@ -2467,7 +2467,19 @@ private slots:
         // Unknown message type and unresolved object: raw name and body
         auto unknown = make("SOMETHING_NEW", "VM", "missing-uuid", "raw body");
         QCOMPARE(unknown->GetTitle(), QString("SOMETHING_NEW"));
-        QCOMPARE(unknown->GetDescription(), QString("raw body"));
+        QCOMPARE(unknown->GetDescription(), QString("raw body\nUUID: missing-uuid"));
+
+        // The VM was deleted: its name comes from the text of the server
+        const QString unpaused = Message::FriendlyName("VM_UNPAUSED");
+        auto deleted = make("VM_UNPAUSED", "VM", "gone", "VM 'it's (a) VM' (uuid: gone) unpaused");
+        QCOMPARE(deleted->GetTitle(), "it's (a) VM: " + unpaused);
+        QCOMPARE(deleted->GetDescription(), QString("VM 'it's (a) VM' (uuid: gone) unpaused"));
+        // A text about something else doesn't name it, and an empty one leaves only the UUID
+        QCOMPARE(make("VM_UNPAUSED", "VM", "gone", "VM 'other' (uuid: other) unpaused")->GetTitle(), unpaused);
+        QCOMPARE(make("HA_PROTECTED_VM_RESTART_FAILED", "VM", "gone", "")->GetDescription(), QString("UUID: gone"));
+        // A VM that still exists is shown with the name it has now
+        cache->Update(XenObjectType::VM, "OpaqueRef:vm", QVariantMap{{"uuid", "vm-uuid"}, {"name_label", "renamed"}});
+        QCOMPARE(make("VM_UNPAUSED", "VM", "vm-uuid", "VM 'old' (uuid: vm-uuid) unpaused")->GetTitle(), "renamed: " + unpaused);
     }
     void attachDiskEligibility_data()
     {
