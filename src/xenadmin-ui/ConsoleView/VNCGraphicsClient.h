@@ -30,6 +30,7 @@
 
 #include <QWidget>
 #include <QCursor>
+#include <QPointer>
 #include <QTcpSocket>
 #include <QImage>
 #include <QPainter>
@@ -173,6 +174,8 @@ class VNCGraphicsClient : public QWidget, public IRemoteConsole
         //! Physical key of the event as a QEMU "QNum" scan code (set 1; extended keys | 0x80),
         //! or 0 if unknown on this platform. C# gets this from a Windows keyboard hook.
         static quint32 physicalScanCode(const QKeyEvent* event);
+        //! Gives the key to the console's own shortcuts. True if it was one, so the guest doesn't get it.
+        bool handleShortcut(const QKeyEvent* event, Qt::Key mappedKey, bool down);
         //! Send the key as a scan code if possible; false if the caller should use keysyms
         bool sendPhysicalKey(const QKeyEvent* event, Qt::Key mappedKey, bool down);
         //! C# OnLostFocus: release every key still held so nothing stays pressed in the guest
@@ -297,7 +300,7 @@ class VNCGraphicsClient : public QWidget, public IRemoteConsole
         static bool m_handlingChange;
 
         // Keyboard handler
-        ConsoleKeyHandler* m_keyHandler = nullptr;
+        QPointer<ConsoleKeyHandler> m_keyHandler; // The console tab's, which may be destroyed before us
 
         // Pause state
         bool m_helperIsPaused = true;

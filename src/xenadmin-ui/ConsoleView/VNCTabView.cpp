@@ -211,9 +211,16 @@ VNCTabView::VNCTabView(VNCView* parent, QSharedPointer<VM> vm, const QString& el
 
     // Register keyboard shortcuts
     this->registerShortcutKeys();
-
-    // Add Ctrl+Alt+Ins → Ctrl+Alt+Del shortcut
-    this->m_keyHandler.addKeyHandler(ConsoleShortcutKey::CTRL_ALT_INS, [this]() { this->cancelWaitForInsKeyAndSendCAD(); });
+    this->ui->sendAllKeysCheckBox->setChecked(SettingsManager::instance().GetConsoleSendAllKeys());
+    connect(this->ui->sendAllKeysCheckBox, &QCheckBox::toggled, this, [](bool checked)
+    {
+        // For all consoles: the others follow in onSettingsPropertyChanged()
+        if (checked != SettingsManager::instance().GetConsoleSendAllKeys())
+            SettingsManager::instance().SetConsoleSendAllKeys(checked);
+    });
+    // The user goes on typing. Not when toggled by another console.
+    connect(this->ui->sendAllKeysCheckBox, &QCheckBox::clicked, this, [this]() { this->m_vncScreen->CaptureKeyboardAndMouse(); });
+    connect(&SettingsManager::instance(), &SettingsManager::settingsChanged, this, &VNCTabView::onSettingsPropertyChanged);
 
     // Add VNC screen to content panel (C#: contentPanel - VNC screen fills available space)
     // Use the layout from UI file (contentPanelLayout)
@@ -663,12 +670,12 @@ void VNCTabView::onSettingsPropertyChanged(const QString& settingName)
     // Reference: XenAdmin/ConsoleView/VNCTabView.cs lines 340-348
     qDebug() << "VNCTabView: onSettingsPropertyChanged:" << settingName;
 
-    // C#: When preferences/options change, re-register shortcuts
-    // Settings that affect shortcuts: FullScreenShortcutKey, DockShortcutKey, UncaptureShortcutKey
+    if (!settingName.startsWith("Console/"))
+        return;
 
-    // Re-register shortcuts with new settings
-    this->deregisterShortcutKeys();
+    // C#: When preferences/options change, re-register shortcuts
     this->registerShortcutKeys();
+    this->ui->sendAllKeysCheckBox->setChecked(SettingsManager::instance().GetConsoleSendAllKeys());
 
     // Update parent minimum size (if needed)
     // C#: UpdateParentMinimumSize();
@@ -1133,6 +1140,12 @@ void VNCTabView::registerShortcutKeys()
         return;
 
     SettingsManager& settings = SettingsManager::instance();
+    this->m_keyHandler.clearHandlers();
+    if (settings.GetConsoleSendAllKeys())
+        return;
+
+    // Ctrl+Alt+Ins sends Ctrl+Alt+Del
+    this->m_keyHandler.addKeyHandler(ConsoleShortcutKey::CTRL_ALT_INS, [this]() { this->cancelWaitForInsKeyAndSendCAD(); });
 
     // Fullscreen shortcut
     // C#: Properties.Settings.Default.FullScreenShortcutKey
@@ -1182,11 +1195,6 @@ void VNCTabView::registerShortcutKeys()
         this->m_keyHandler.addKeyHandler(ConsoleShortcutKey::F11, [this]() {
             toggleDockUnDock();
         });
-    } else if (dockKey == 0)
-    {
-        // C#: <none>
-        m_keyHandler.removeKeyHandler(ConsoleShortcutKey::ALT_SHIFT_U);
-        m_keyHandler.removeKeyHandler(ConsoleShortcutKey::F11);
     }
 
     this->UpdateDockButton();
@@ -1211,64 +1219,6 @@ void VNCTabView::registerShortcutKeys()
 
     qDebug() << "VNCTabView: Registered shortcuts - Fullscreen:" << fullScreenKey
              << "Dock:" << dockKey << "Uncapture:" << uncaptureKey;
-}
-
-void VNCTabView::deregisterShortcutKeys()
-{
-    // Reference: XenAdmin/ConsoleView/VNCTabView.cs lines 423-476
-    qDebug() << "VNCTabView: deregisterShortcutKeys()";
-
-    if (!this->m_vncScreen)
-        return;
-
-    // C#: The deregister method removes shortcuts based on settings
-    // Since we're clearing all, we can just use clearHandlers()
-    // But let's match C# behavior for completeness
-
-    SettingsManager& settings = SettingsManager::instance();
-    int fullScreenKey = settings.GetConsoleFullScreenShortcutKey();
-    int dockKey = settings.GetConsoleDockShortcutKey();
-    int uncaptureKey = settings.GetConsoleUncaptureShortcutKey();
-
-    // C#: Remove shortcuts that are NOT the current setting
-    // (This allows changing shortcuts without conflicts)
-
-    if (fullScreenKey != 0)
-    {
-        this->m_keyHandler.removeKeyHandler(ConsoleShortcutKey::CTRL_ALT);
-    }
-    if (fullScreenKey != 1)
-    {
-        this->m_keyHandler.removeKeyHandler(ConsoleShortcutKey::CTRL_ALT_F);
-    }
-    if (fullScreenKey != 2)
-    {
-        this->m_keyHandler.removeKeyHandler(ConsoleShortcutKey::F12);
-    }
-    if (fullScreenKey != 3)
-    {
-        this->m_keyHandler.removeKeyHandler(ConsoleShortcutKey::CTRL_ENTER);
-    }
-
-    if (dockKey != 1)
-    {
-        this->m_keyHandler.removeKeyHandler(ConsoleShortcutKey::ALT_SHIFT_U);
-    }
-    if (dockKey != 2)
-    {
-        this->m_keyHandler.removeKeyHandler(ConsoleShortcutKey::F11);
-    }
-
-    if (uncaptureKey != 0)
-    {
-        this->m_keyHandler.removeKeyHandler(ConsoleShortcutKey::RIGHT_CTRL);
-    }
-    if (uncaptureKey != 1)
-    {
-        this->m_keyHandler.removeKeyHandler(ConsoleShortcutKey::LEFT_ALT);
-    }
-
-    qDebug() << "VNCTabView: Deregistered shortcuts";
 }
 
 void VNCTabView::registerEventListeners()

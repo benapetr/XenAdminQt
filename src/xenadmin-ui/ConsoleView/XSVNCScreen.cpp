@@ -96,6 +96,8 @@ XSVNCScreen::XSVNCScreen(const QString& sourceRef, VNCTabView* parent, XenConnec
     }
 
     // Initialize console control (VNC or RDP client)
+    if (parent)
+        this->_keyHandler = parent->GetKeyHandler();
     this->initSubControl();
 
     // Register event listeners for VM/metrics changes

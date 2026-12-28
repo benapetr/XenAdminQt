@@ -364,12 +364,6 @@ class VNCTabView : public QWidget
         void registerShortcutKeys();
 
         /**
-         * @brief Deregister keyboard shortcuts
-         * Reference: VNCTabView.cs lines 423-476
-         */
-        void deregisterShortcutKeys();
-
-        /**
          * @brief Register event listeners (VM, guest metrics, hosts, settings)
          * Reference: VNCTabView.cs lines 94-228 (constructor registration)
          */

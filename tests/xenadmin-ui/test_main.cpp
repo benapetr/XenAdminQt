@@ -74,6 +74,7 @@
 #include <QGroupBox>
 #include <QStackedWidget>
 #include "xenlib/xen/vmappliance.h"
+#include "ConsoleView/ConsoleKeyHandler.h"
 #include "ConsoleView/VNCGraphicsClient.h"
 #include "xenlib/utils/vncdes.h"
 #include <memory>
@@ -482,6 +483,62 @@ private slots:
         // Ctrl+Q typed in the guest must not quit the program
         QTest::keyClick(&vnc, Qt::Key_Q, Qt::ControlModifier);
         QCOMPARE(triggered.count(), connected ? 0 : 1);
+    }
+
+    void consoleShortcutsAreNotSentToTheGuest()
+    {
+        VncPair pair;
+        QVERIFY(openVncPair(pair));
+        VNCGraphicsClient vnc;
+        QSignalSpy success(&vnc, &VNCGraphicsClient::connectionSuccess);
+        vnc.Connect(pair.clientSide, QString());
+        pair.serverSide->write("RFB 003.003\n");
+        QCOMPARE(readFromClient(pair.serverSide, 12), QByteArray("RFB 003.003\n"));
+        pair.serverSide->write(QByteArray::fromHex("00000001")); // no authentication
+        QCOMPARE(readFromClient(pair.serverSide, 1), QByteArray::fromHex("01"));
+        pair.serverSide->write(serverInit());
+        QTRY_COMPARE(success.count(), 1);
+
+        const auto send = [&vnc](QEvent::Type type, Qt::Key key, bool repeat = false)
+        {
+            QKeyEvent event(type, key, Qt::NoModifier, QString(), repeat);
+            QCoreApplication::sendEvent(&vnc, &event);
+        };
+        // KeyEvent messages: type 4, down, padding, keysym
+        const auto pressesOf = [&pair](const QByteArray& keysym)
+        {
+            QTest::qWait(100);
+            return pair.serverSide->readAll().count(QByteArray::fromHex("04010000") + keysym);
+        };
+        const QByteArray f12 = QByteArray::fromHex("0000ffc9");
+
+        int calls = 0;
+        std::unique_ptr<ConsoleKeyHandler> handler(new ConsoleKeyHandler);
+        handler->addKeyHandler(ConsoleShortcutKey::F12, [&calls]() { ++calls; });
+        vnc.SetKeyHandler(handler.get());
+        send(QEvent::KeyPress, Qt::Key_F12);
+        send(QEvent::KeyPress, Qt::Key_F12, true); // still held
+        send(QEvent::KeyRelease, Qt::Key_F12);
+        QCOMPARE(calls, 1);
+        QCOMPARE(pressesOf(f12), 0);
+
+        // A key that was down when the console lost the focus doesn't spoil the next shortcut
+        send(QEvent::KeyPress, Qt::Key_Escape);
+        QFocusEvent out(QEvent::FocusOut);
+        QCoreApplication::sendEvent(&vnc, &out);
+        send(QEvent::KeyPress, Qt::Key_F12);
+        send(QEvent::KeyRelease, Qt::Key_F12);
+        QCOMPARE(calls, 2);
+
+        // Without shortcuts ("Send all keys to VM") the guest gets everything, also when the console tab is gone
+        handler->clearHandlers();
+        send(QEvent::KeyPress, Qt::Key_F12);
+        send(QEvent::KeyRelease, Qt::Key_F12);
+        handler.reset();
+        send(QEvent::KeyPress, Qt::Key_F12);
+        send(QEvent::KeyRelease, Qt::Key_F12);
+        QCOMPARE(calls, 2);
+        QCOMPARE(pressesOf(f12), 2);
     }
 
     void vncClientReportsWrongPassword()

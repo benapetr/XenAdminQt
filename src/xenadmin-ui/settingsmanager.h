@@ -150,6 +150,9 @@ class SettingsManager : public QObject
         //! C# PinConnectionBar: keep the full screen console's connection bar visible
         bool GetConsolePinConnectionBar() const;
         void SetConsolePinConnectionBar(bool pinned);
+        //! The console's own shortcuts are off and go to the guest as well (not in C#)
+        bool GetConsoleSendAllKeys() const;
+        void SetConsoleSendAllKeys(bool enabled);
         void SetConsolePreserveScaleWhenUndocked(bool enabled);
         bool GetConsolePreserveScaleWhenSwitchBackToVNC() const;
         void SetConsolePreserveScaleWhenSwitchBackToVNC(bool enabled);
@@ -334,6 +337,7 @@ class SettingsManager : public QObject
         bool m_consoleConnectToServerConsole;
         bool m_consolePreserveScaleWhenUndocked;
         bool m_consolePinConnectionBar;
+        bool m_consoleSendAllKeys;
         bool m_consolePreserveScaleWhenSwitchBackToVNC;
         int m_graphUpdateInterval;
         bool m_fillAreaUnderGraphs;

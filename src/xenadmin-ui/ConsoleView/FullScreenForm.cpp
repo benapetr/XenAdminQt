@@ -219,6 +219,9 @@ void FullScreenHint::SetFade(qreal fade)
 
 QString FullScreenHint::fullScreenMessage()
 {
+    if (SettingsManager::instance().GetConsoleSendAllKeys())
+        return tr("Use the bar at the top of the screen to exit full screen mode");
+
     switch (SettingsManager::instance().GetConsoleFullScreenShortcutKey())
     {
         case 0:

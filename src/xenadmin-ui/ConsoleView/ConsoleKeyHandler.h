@@ -124,6 +124,9 @@ class ConsoleKeyHandler : public QObject
          */
         void clearHandlers();
 
+        //! Forget which keys are down. Their releases go elsewhere once the console has lost the focus.
+        void ClearPressedKeys();
+
         /**
          * @brief Handle key press/release events (Qt::Key codes)
          * @param key The Qt::Key code

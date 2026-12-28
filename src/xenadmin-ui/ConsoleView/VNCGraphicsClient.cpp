@@ -1566,7 +1566,11 @@ void VNCGraphicsClient::keyPressEvent(QKeyEvent* event)
     Qt::Key mappedKey = this->remapKey((Qt::Key) event->key());
 
     // Let key handler process shortcuts first (matches C# ConsoleKeyHandler integration)
-    if (!isRepeat && this->m_keyHandler && this->m_keyHandler->handleKeyEvent(mappedKey, true))
+    if (!isRepeat && this->handleShortcut(event, mappedKey, true))
+        return;
+
+    // Holding down a shortcut must not send the key to the guest after all
+    if (isRepeat && !this->m_pressedKeys.contains(mappedKey) && !this->m_pressedScans.contains(physicalScanCode(event)))
         return;
 
     // Scan codes (C# SendScanCodes) need the server's QEMU extended key event support:
@@ -1595,9 +1599,6 @@ void VNCGraphicsClient::keyReleaseEvent(QKeyEvent* event)
 
     Qt::Key mappedKey = this->remapKey((Qt::Key) event->key());
 
-    if (this->m_keyHandler && this->m_keyHandler->handleKeyEvent(mappedKey, false))
-        return;
-
     if (!(this->m_sendScanCodes && this->m_useQemuExtKeyEncoding && sendPhysicalKey(event, mappedKey, false)))
     {
         // Get the keysym by trying text first, then fallback to key mapping
@@ -1611,6 +1612,20 @@ void VNCGraphicsClient::keyReleaseEvent(QKeyEvent* event)
 
         this->m_pressedKeys.remove(mappedKey);
     }
+
+    // After sending it: the guest also got the press of a single key like Right Ctrl (C# "send key up anyway")
+    this->handleShortcut(event, mappedKey, false);
+}
+
+bool VNCGraphicsClient::handleShortcut(const QKeyEvent* event, Qt::Key mappedKey, bool down)
+{
+    if (!this->m_keyHandler)
+        return false;
+
+    // Only scan codes tell the left from the right Ctrl and Alt, and they don't change with other keys (Alt+Shift is Meta on X11)
+    const quint32 scanCode = physicalScanCode(event);
+    return scanCode ? this->m_keyHandler->handleScanEvent(static_cast<int>(scanCode), down)
+                    : this->m_keyHandler->handleKeyEvent(mappedKey, down);
 }
 
 void VNCGraphicsClient::focusInEvent(QFocusEvent* event)
@@ -1633,7 +1648,8 @@ void VNCGraphicsClient::focusOutEvent(QFocusEvent* event)
 
     // C# OnLostFocus: release held keys, or e.g. Alt from Alt+Tab stays down in the guest
     this->releasePressedKeys();
-    // Could release all keys here to prevent stuck keys
+    if (this->m_keyHandler)
+        this->m_keyHandler->ClearPressedKeys();
 }
 
 //=============================================================================

@@ -138,6 +138,7 @@ void SettingsManager::Load()
     this->m_consoleConnectToServerConsole = this->m_settings->value("Console/ConnectToServerConsole", false).toBool();
     this->m_consolePreserveScaleWhenUndocked = this->m_settings->value("Console/PreserveScaleWhenUndocked", false).toBool();
     this->m_consolePinConnectionBar = this->m_settings->value("Console/PinConnectionBar", true).toBool();
+    this->m_consoleSendAllKeys = this->m_settings->value("Console/SendAllKeys", false).toBool();
     this->m_consolePreserveScaleWhenSwitchBackToVNC = this->m_settings->value("Console/PreserveScaleWhenSwitchBackToVNC", false).toBool();
     this->m_graphUpdateInterval = this->m_settings->value("Performance/graphUpdateInterval", 1).toInt();
     this->m_fillAreaUnderGraphs = this->m_settings->value("Display/FillAreaUnderGraphs", false).toBool();
@@ -213,6 +214,7 @@ void SettingsManager::Save()
     this->m_settings->setValue("Console/ConnectToServerConsole", this->m_consoleConnectToServerConsole);
     this->m_settings->setValue("Console/PreserveScaleWhenUndocked", this->m_consolePreserveScaleWhenUndocked);
     this->m_settings->setValue("Console/PinConnectionBar", this->m_consolePinConnectionBar);
+    this->m_settings->setValue("Console/SendAllKeys", this->m_consoleSendAllKeys);
     this->m_settings->setValue("Console/PreserveScaleWhenSwitchBackToVNC", this->m_consolePreserveScaleWhenSwitchBackToVNC);
     this->m_settings->setValue("Performance/graphUpdateInterval", this->m_graphUpdateInterval);
     this->m_settings->setValue("Display/FillAreaUnderGraphs", this->m_fillAreaUnderGraphs);
@@ -799,6 +801,17 @@ void SettingsManager::SetConsolePinConnectionBar(bool pinned)
 {
     this->m_consolePinConnectionBar = pinned;
     emit settingsChanged("Console/PinConnectionBar");
+}
+
+bool SettingsManager::GetConsoleSendAllKeys() const
+{
+    return this->m_consoleSendAllKeys;
+}
+
+void SettingsManager::SetConsoleSendAllKeys(bool enabled)
+{
+    this->m_consoleSendAllKeys = enabled;
+    emit settingsChanged("Console/SendAllKeys");
 }
 
 bool SettingsManager::GetConsolePreserveScaleWhenSwitchBackToVNC() const

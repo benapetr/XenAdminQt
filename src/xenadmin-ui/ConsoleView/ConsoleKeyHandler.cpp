@@ -219,6 +219,11 @@ void ConsoleKeyHandler::clearHandlers()
 {
     this->m_extraKeys.clear();
     this->m_extraScans.clear();
+    this->ClearPressedKeys();
+}
+
+void ConsoleKeyHandler::ClearPressedKeys()
+{
     this->m_depressedKeys.clear();
     this->m_depressedScans.clear();
     this->m_modifierKeyPressedAlone = false;

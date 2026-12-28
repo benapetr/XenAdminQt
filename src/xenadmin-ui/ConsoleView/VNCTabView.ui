@@ -369,6 +369,16 @@ QPushButton:disabled {
        </widget>
       </item>
       <item>
+       <widget class="QCheckBox" name="sendAllKeysCheckBox">
+        <property name="text">
+         <string>Send all keys to VM</string>
+        </property>
+        <property name="toolTip">
+         <string>The console's own shortcuts (full screen, undock, release keyboard and mouse, Ctrl+Alt+Ins) also go to the virtual machine</string>
+        </property>
+       </widget>
+      </item>
+      <item>
        <widget class="QPushButton" name="dockButton">
         <property name="minimumSize">
          <size>

@@ -368,6 +368,9 @@ are omitted.
   exit button can be used, and the main window reacts to the mouse again afterwards.
 - Shortcuts of the main window no longer fire while you type in a VM console. Ctrl+Q
   (Cmd+Q on macOS) and the like go to the VM instead of quitting the program.
+- The keyboard shortcuts of the VM console work: full screen, undocking and releasing the
+  keyboard and mouse, with the keys chosen in the options. If the VM needs these keys
+  itself, tick the new "Send all keys to VM" box below the console.
 
 ## [v0.2.0-beta] - 2026-11-26
 
