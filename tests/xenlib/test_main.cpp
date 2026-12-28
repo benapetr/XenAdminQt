@@ -3016,6 +3016,7 @@ private slots:
         QMutex mutex;
         QJsonObject platform{{"viridian", "true"}};
         QJsonObject bootParams{{"order", "dc"}, {"kept", "yes"}};
+        QStringList vtpms;
         server.setHandler([&](const QString& method, const QJsonArray& params, QJsonValue& answer)
         {
             const QMutexLocker locker(&mutex);
@@ -3034,6 +3035,11 @@ private slots:
                 platform = params.at(2).toObject();
             else if (method == "VM.set_HVM_boot_params")
                 bootParams = params.at(2).toObject();
+            else if (method == "VTPM.create")
+            {
+                vtpms.append(params.at(1).toString());
+                answer = "OpaqueRef:vtpm";
+            }
             return true;
         });
         const int port = server.startListening();
@@ -3056,6 +3062,7 @@ private slots:
         const QMutexLocker locker(&mutex);
         QCOMPARE(platform, (QJsonObject{{"viridian", "true"}, {"cores-per-socket", "2"}, {"secureboot", "true"}}));
         QCOMPARE(bootParams, (QJsonObject{{"order", "ndc"}, {"kept", "yes"}, {"firmware", "uefi"}}));
+        QCOMPARE(vtpms, QStringList("OpaqueRef:new"));
     }
 
     void protectedVmStart_data()

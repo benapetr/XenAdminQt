@@ -290,6 +290,7 @@ are omitted.
   "Available Space" line. They showed the files and the free space of the user's computer,
   not of the server
 - Choosing a boot mode for a new VM undid network boot and the number of cores per socket
+- The "Assign vTPM" option for a new VM did nothing
 
 ## [v0.2.0-beta] - 2026-11-26
 

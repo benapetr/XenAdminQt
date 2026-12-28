@@ -30,6 +30,7 @@
 #include "../../network/connection.h"
 #include "../../session.h"
 #include "../../xenapi/xenapi_VM.h"
+#include "../../xenapi/xenapi_VTPM.h"
 #include "../../xenapi/xenapi_VBD.h"
 #include "../../xenapi/xenapi_VDI.h"
 #include "../../xenapi/xenapi_VIF.h"
@@ -374,6 +375,13 @@ void CreateVMAction::run()
         HiddenObjects::Show(hiddenVmRef);
         hiddenVmRef.clear();
         pointOfNoReturn = true;
+
+        // A VM can't have two, and a custom template may have one already
+        if (this->m_assignVtpm && vmRecord.value("VTPMs").toList().isEmpty())
+        {
+            this->SetDescription(tr("Attaching vTPM..."));
+            XenAPI::VTPM::create(session, newVmRef);
+        }
 
         this->assignVgpu(session, newVmRef);
 
