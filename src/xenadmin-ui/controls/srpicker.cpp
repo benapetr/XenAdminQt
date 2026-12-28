@@ -432,8 +432,11 @@ void SrPicker::onCacheUpdated(XenConnection* connection, XenObjectType type, con
             // SR is new and valid - add it
             if (this->isValidSR(sr))
             {
+                this->ui->srTable->setSortingEnabled(false); // The new row must not move while it is filled
                 this->addSR(sr);
-                this->selectDefaultSR(); // Re-check default selection in case this is the default SR
+                this->ui->srTable->setSortingEnabled(true);
+                if (this->GetSelectedSR().isEmpty())
+                    this->selectDefaultSR();
                 this->onCanBeScannedChanged();
             }
         }
@@ -461,7 +464,8 @@ void SrPicker::onCacheUpdated(XenConnection* connection, XenObjectType type, con
         if (pool)
         {
             this->m_defaultSRRef = pool->GetDefaultSRRef();
-            this->selectDefaultSR();
+            if (this->GetSelectedSR().isEmpty())
+                this->selectDefaultSR();
         }
         return;
     }

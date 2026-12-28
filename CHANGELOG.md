@@ -428,6 +428,7 @@ are omitted.
   them
 - A failed or cancelled storage scan no longer leaves the storage greyed out in storage
   lists and the import wizard
+- Storage lists keep the selected storage when the pool changes or new storage appears
 
 ## [v0.2.0-beta] - 2026-11-26
 
