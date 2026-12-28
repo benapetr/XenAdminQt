@@ -299,6 +299,8 @@ are omitted.
   once it has stopped
 - Cancelling the creation of a pool neither stopped the server that was joining nor kept
   the remaining servers from joining
+- Creating a pool did not put the servers into the coordinator's Active Directory domain,
+  although the dialog said so, and they could then not join
 
 ## [v0.2.0-beta] - 2026-11-26
 

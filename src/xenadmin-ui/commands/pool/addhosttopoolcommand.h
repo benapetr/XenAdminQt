@@ -60,6 +60,10 @@ class AddHostToPoolCommand : public Command
         
         QString MenuText() const override { return QString(); }
 
+        //! Asks for a user who may join servers to \a domain, on the GUI thread, for an action that waits for the
+        //! answer on its own thread. Returns false if the user cancels.
+        static bool GetAdPrompt(const QString& domain, QString* user, QString* password);
+
     private:
         QList<QSharedPointer<Host>> hosts_;
         QSharedPointer<Pool> m_pool;

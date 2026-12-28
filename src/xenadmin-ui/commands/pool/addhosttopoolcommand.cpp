@@ -84,6 +84,19 @@ bool AddHostToPoolCommand::CanRun() const
     return true;
 }
 
+bool AddHostToPoolCommand::GetAdPrompt(const QString& domain, QString* user, QString* password)
+{
+    bool accepted = false;
+    QMetaObject::invokeMethod(qApp, [&]()
+    {
+        AdPasswordPrompt prompt(true, domain, MainWindow::instance());
+        accepted = prompt.exec() == QDialog::Accepted;
+        *user = prompt.Username();
+        *password = prompt.Password();
+    }, Qt::BlockingQueuedConnection);
+    return accepted;
+}
+
 void AddHostToPoolCommand::Run()
 {
     if (!this->m_pool || !this->m_pool->GetConnection() || !this->m_pool->GetConnection()->IsConnected())
@@ -163,19 +176,7 @@ void AddHostToPoolCommand::Run()
             continue;
 
         AddHostToPoolAction* action = new AddHostToPoolAction(poolConnection, host->GetConnection(), host, true, nullptr);
-        // C# AddHostToPoolCommand.GetAdPrompt: ask on the GUI thread while the action waits
-        action->SetAdCredentialsPrompt([](const QString& domain, QString* user, QString* password)
-        {
-            bool accepted = false;
-            QMetaObject::invokeMethod(qApp, [&]()
-            {
-                AdPasswordPrompt prompt(true, domain, MainWindow::instance());
-                accepted = prompt.exec() == QDialog::Accepted;
-                *user = prompt.Username();
-                *password = prompt.Password();
-            }, Qt::BlockingQueuedConnection);
-            return accepted;
-        });
+        action->SetAdCredentialsPrompt(&AddHostToPoolCommand::GetAdPrompt);
 
         // C#: hide the standalone server while it joins and show it again when the action
         // ends, whether it succeeded or not (the joined server reappears under the pool)

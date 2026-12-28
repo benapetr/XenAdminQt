@@ -30,6 +30,9 @@
 
 #include "../../asyncoperation.h"
 #include "../../failure.h"
+#include <functional>
+#include <QPair>
+#include <QList>
 #include <QStringList>
 #include <QVariantMap>
 
@@ -64,6 +67,17 @@ class XENLIB_EXPORT EnableAdAction : public AsyncOperation
          */
         static void Enable(XenAPI::Session* session, XenConnection* connection,
                            const QString& domain, const QString& user, const QString& password);
+
+        //! Asks for credentials for \a domain, on the worker thread. Returns false if the user cancels.
+        //! C# PoolAction.GetAdCredentials
+        using CredentialsPrompt = std::function<bool(const QString& domain, QString* user, QString* password)>;
+        /**
+         * Joins servers to the domain of the pool that they are about to join, each through its own session. The
+         * user is asked once for all of them, and again if the credentials are wrong. C# PoolAction.FixAd
+         * Returns false if the user cancels.
+         */
+        static bool EnableForPool(const QString& domain, const QList<QPair<XenAPI::Session*, XenConnection*>>& servers,
+                                  const CredentialsPrompt& prompt);
 
     protected:
         void run() override;

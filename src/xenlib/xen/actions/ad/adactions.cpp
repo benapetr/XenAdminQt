@@ -136,6 +136,27 @@ void EnableAdAction::Enable(XenAPI::Session* session, XenConnection* connection,
     }
 }
 
+bool EnableAdAction::EnableForPool(const QString& domain, const QList<QPair<XenAPI::Session*, XenConnection*>>& servers,
+                                   const CredentialsPrompt& prompt)
+{
+    int done = 0;
+    while (done < servers.size())
+    {
+        QString user, password;
+        if (!prompt(domain, &user, &password))
+            return false;
+        try
+        {
+            for (; done < servers.size(); ++done)
+                Enable(servers.at(done).first, servers.at(done).second, domain, user, password);
+        } catch (const CredentialsFailure&)
+        {
+            // Ask again
+        }
+    }
+    return true;
+}
+
 void EnableAdAction::run()
 {
     try

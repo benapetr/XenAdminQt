@@ -32,6 +32,7 @@
 #include "addserverdialog.h"
 
 #include "../mainwindow.h"
+#include "../commands/pool/addhosttopoolcommand.h"
 #include "../controls/customtreeview.h"
 #include "../controls/connectionwrapperwithmorestuff.h"
 #include "../network/xenconnectionui.h"
@@ -562,21 +563,21 @@ void NewPoolDialog::createPool()
         return;
 
     QList<XenConnection*> memberConnections;
-    QList<Host*> memberHosts;
     for (const QSharedPointer<Host>& host : supporters)
     {
         memberConnections.append(host->GetConnection());
-        memberHosts.append(host.data());
     }
 
     CreatePoolAction* action = new CreatePoolAction(
         coordinator->GetConnection(),
-        coordinator.data(),
+        coordinator,
         memberConnections,
-        memberHosts,
+        supporters,
         poolName,
         poolDescription,
         nullptr);
+
+    action->SetAdCredentialsPrompt(&AddHostToPoolCommand::GetAdPrompt);
 
     // The members' own connections were dropped (C# then saves the server list)
     connect(action, &AsyncOperation::completed, MainWindow::instance(), []()

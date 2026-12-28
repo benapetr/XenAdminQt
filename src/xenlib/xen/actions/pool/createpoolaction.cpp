@@ -32,17 +32,20 @@
 #include "../../xenapi/xenapi_Pool.h"
 #include "../../xenapi/xenapi_Task.h"
 #include "../../api.h"
+#include "../../host.h"
+#include "../../pooljoinrules.h"
 #include "../../../xencache.h"
 #include <memory>
+#include <vector>
 #include <stdexcept>
 #include <QDateTime>
 #include <QDebug>
 #include <QThread>
 
 CreatePoolAction::CreatePoolAction(XenConnection* coordinatorConnection,
-                                   Host* coordinator,
+                                   QSharedPointer<Host> coordinator,
                                    const QList<XenConnection*>& memberConnections,
-                                   const QList<Host*>& members,
+                                   const QList<QSharedPointer<Host>>& members,
                                    const QString& name,
                                    const QString& description,
                                    QObject* parent)
@@ -57,9 +60,6 @@ CreatePoolAction::CreatePoolAction(XenConnection* coordinatorConnection,
       m_name(name),
       m_description(description)
 {
-    // Note: We don't use Host* objects in this simplified version
-    // The C# version uses them for licensing and AD checks
-
     // RBAC dependencies (matches C# CreatePoolAction)
     this->AddApiMethodToRoleCheck("pool.set_name_label");
     this->AddApiMethodToRoleCheck("pool.set_name_description");
@@ -92,6 +92,9 @@ void CreatePoolAction::run()
             throw std::runtime_error("No pool found on coordinator");
         }
         QString poolRef = poolRefs.first();
+
+        // xapi refuses a server whose configuration differs from the coordinator's
+        this->fixAd();
 
         this->SetPercentComplete(10);
         this->SetDescription("Setting pool name and description...");
@@ -207,7 +210,6 @@ void CreatePoolAction::run()
             this->checkCancelled();
 
             XenConnection* memberConnection = this->m_memberConnections.at(i);
-            // Note: Host* not used in simplified version
 
             int progressStart = 20 + static_cast<int>(i * progressPerMember);
             int progressEnd = 20 + static_cast<int>((i + 1) * progressPerMember);
@@ -282,4 +284,29 @@ void CreatePoolAction::run()
             setError(QString("Failed to create pool: %1").arg(e.what()));
         }
     }
+}
+
+void CreatePoolAction::fixAd()
+{
+    std::vector<std::unique_ptr<XenAPI::Session>> sessions;
+    QList<QPair<XenAPI::Session*, XenConnection*>> servers;
+    for (int i = 0; i < this->m_members.size(); ++i)
+    {
+        if (PoolJoinRules::CompatibleAdConfig(this->m_members.at(i), this->m_coordinator, false))
+            continue;
+        XenConnection* connection = this->m_memberConnections.at(i);
+        XenAPI::Session* session = connection ? connection->GetSession() : nullptr;
+        if (!session || !session->IsLoggedIn())
+            throw std::runtime_error("Member connection has no active session");
+        sessions.emplace_back(XenAPI::Session::DuplicateSession(session, nullptr));
+        if (!sessions.back())
+            throw std::runtime_error("Failed to create member session");
+        servers.append({sessions.back().get(), connection});
+    }
+    if (servers.isEmpty() || !this->m_adPrompt)
+        return;
+
+    this->SetDescription(tr("Enabling Active Directory Authentication"));
+    if (!EnableAdAction::EnableForPool(this->m_coordinator->ExternalAuthServiceName(), servers, this->m_adPrompt))
+        this->cancelRun();
 }

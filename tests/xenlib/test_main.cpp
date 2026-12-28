@@ -3275,9 +3275,15 @@ private slots:
         QTest::addColumn<int>("state");
         QTest::addColumn<QStringList>("calls");
         QTest::addColumn<int>("connectionsLeft");
-        QTest::newRow("two members") << false << "" << int(AsyncOperation::Completed) << QStringList{"join 1", "join 2"} << 0;
-        QTest::newRow("cancelled") << true << "cancelled" << int(AsyncOperation::Cancelled) << QStringList{"join 1", "cancel 1"} << 2;
-        QTest::newRow("cancelled, joins anyway") << true << "success" << int(AsyncOperation::Cancelled) << QStringList{"join 1", "cancel 1"} << 1;
+        QTest::addColumn<QStringList>("passwords"); // What the user enters if the coordinator is in a domain; the first member is not
+        const QStringList none;
+        QTest::newRow("domain") << false << "" << int(AsyncOperation::Completed) << QStringList{"domain 1", "join 1", "join 2"} << 0 << QStringList{"right"};
+        QTest::newRow("domain, wrong password") << false << "" << int(AsyncOperation::Completed) << QStringList{"refused 1", "domain 1", "join 1", "join 2"} << 0
+            << QStringList{"wrong", "right"};
+        QTest::newRow("domain, user cancels") << false << "" << int(AsyncOperation::Cancelled) << QStringList{"refused 1"} << 2 << QStringList{"wrong", ""};
+        QTest::newRow("two members") << false << "" << int(AsyncOperation::Completed) << QStringList{"join 1", "join 2"} << 0 << none;
+        QTest::newRow("cancelled") << true << "cancelled" << int(AsyncOperation::Cancelled) << QStringList{"join 1", "cancel 1"} << 2 << none;
+        QTest::newRow("cancelled, joins anyway") << true << "success" << int(AsyncOperation::Cancelled) << QStringList{"join 1", "cancel 1"} << 1 << none;
     }
 
     void poolIsCreated()
@@ -3289,6 +3295,8 @@ private slots:
         QFETCH(int, state);
         QFETCH(QStringList, calls);
         QFETCH(int, connectionsLeft);
+        QFETCH(QStringList, passwords);
+        const bool domain = !passwords.isEmpty();
 
         // The coordinator, 0, and two members, each with a server of its own
         QMutex mutex;
@@ -3315,7 +3323,7 @@ private slots:
             servers.push_back(std::make_unique<TransportTestServer>(QFINDTESTDATA("transport-testdata/server-cert.pem"),
                 QFINDTESTDATA("transport-testdata/server-key.pem"), QVector<TransportTestServer::Reply>{TransportTestServer::Login}));
             servers.back()->setKeepAlive();
-            servers.back()->setHandler([&, number](const QString& method, const QJsonArray&, QJsonValue& answer)
+            servers.back()->setHandler([&, number](const QString& method, const QJsonArray& params, QJsonValue& answer)
             {
                 answer = "";
                 if (method == "session.login_with_password")
@@ -3323,6 +3331,13 @@ private slots:
                 bool wasCancelled = false;
                 {
                     const QMutexLocker locker(&mutex);
+                    if (method == "pool.enable_external_auth")
+                    {
+                        const bool right = params.at(2).toObject() == QJsonObject{{"domain", "example.com"}, {"user", "admin"}, {"pass", "right"}};
+                        made.append((right ? "domain " : "refused ") + number);
+                        if (!right)
+                            answer = QJsonObject{{"api_error", QJsonArray{"POOL_AUTH_ENABLE_FAILED_WRONG_CREDENTIALS", "OpaqueRef:host" + number, "no"}}};
+                    }
                     if (method == "Async.pool.join")
                         made.append("join " + number);
                     else if (method == "task.cancel")
@@ -3354,11 +3369,20 @@ private slots:
             connection->SetSession(sessions.back().get());
             const QString host = "OpaqueRef:host" + number;
             connection->GetCache()->Update(XenObjectType::Pool, "OpaqueRef:pool" + number, QVariantMap{{"master", host}});
-            connection->GetCache()->Update(XenObjectType::Host, host, QVariantMap{{"name_label", "host" + number}});
+            connection->GetCache()->Update(XenObjectType::Host, host, QVariantMap{{"name_label", "host" + number},
+                {"external_auth_type", domain && i != 1 ? "AD" : ""}, {"external_auth_service_name", domain && i != 1 ? "example.com" : ""}});
             hosts.append(connection->GetCache()->ResolveObject<Host>(host));
         }
 
-        CreatePoolAction action(connections[0], hosts[0].data(), {connections[1], connections[2]}, {hosts[1].data(), hosts[2].data()}, "pool", "");
+        CreatePoolAction action(connections[0], hosts[0], {connections[1], connections[2]}, {hosts[1], hosts[2]}, "pool", "");
+        action.SetAdCredentialsPrompt([&passwords](const QString& name, QString* user, QString* password)
+        {
+            if (name != "example.com" || passwords.isEmpty() || passwords.first().isEmpty())
+                return false;
+            *user = "admin";
+            *password = passwords.takeFirst();
+            return true;
+        });
         action.RunAsync();
         if (cancel)
         {

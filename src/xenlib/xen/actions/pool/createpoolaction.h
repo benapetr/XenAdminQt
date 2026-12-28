@@ -29,8 +29,10 @@
 #define CREATEPOOLACTION_H
 
 #include "../../asyncoperation.h"
+#include "../ad/adactions.h"
 #include <QString>
 #include <QList>
+#include <QSharedPointer>
 
 class XenConnection;
 class Host;
@@ -42,7 +44,6 @@ class Host;
  *
  * Note: This is a simplified version. The C# implementation includes:
  * - License compatibility checks and relicensing for all members
- * - Active Directory configuration synchronization
  * - Non-shared SR cleanup on coordinator
  * These features are deferred for initial implementation.
  */
@@ -63,21 +64,28 @@ class CreatePoolAction : public AsyncOperation
          * @param parent Parent QObject
          */
         CreatePoolAction(XenConnection* coordinatorConnection,
-                        Host* coordinator,
+                        QSharedPointer<Host> coordinator,
                         const QList<XenConnection*>& memberConnections,
-                        const QList<Host*>& members,
+                        const QList<QSharedPointer<Host>>& members,
                         const QString& name,
                         const QString& description,
                         QObject* parent = nullptr);
+
+        //! Without a prompt, a member that needs its Active Directory configuration changed fails to join
+        void SetAdCredentialsPrompt(EnableAdAction::CredentialsPrompt prompt) { this->m_adPrompt = std::move(prompt); }
 
     protected:
         void run() override;
 
     private:
+        //! Joins the members to the coordinator's domain that are not in one
+        void fixAd();
+
+        EnableAdAction::CredentialsPrompt m_adPrompt;
         XenConnection* m_coordinatorConnection;
-        Host* m_coordinator;
+        QSharedPointer<Host> m_coordinator;
         QList<XenConnection*> m_memberConnections;
-        QList<Host*> m_members;
+        QList<QSharedPointer<Host>> m_members;
         QString m_name;
         QString m_description;
 };

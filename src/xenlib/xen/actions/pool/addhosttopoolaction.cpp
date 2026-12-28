@@ -30,7 +30,6 @@
 #include "../../session.h"
 #include "../../xenapi/xenapi_Pool.h"
 #include "../../pooljoinrules.h"
-#include "../ad/adactions.h"
 #include "../../pool.h"
 #include "../../host.h"
 #include "../../sr.h"
@@ -163,7 +162,7 @@ void AddHostToPoolAction::clearNonSharedSrs()
 
 void AddHostToPoolAction::fixAd()
 {
-    // C# PoolAbstractAction.FixAd for the hosts PoolJoinRules.CompatibleAdConfig rejects: the
+    // C# PoolAction.FixAd for the hosts PoolJoinRules.CompatibleAdConfig rejects: the
     // joining server has no AD and the pool does, so the server joins the pool's domain
     XenCache* poolCache = this->m_poolConnection ? this->m_poolConnection->GetCache() : nullptr;
     QSharedPointer<Pool> pool = poolCache ? poolCache->GetPoolOfOne() : QSharedPointer<Pool>();
@@ -173,22 +172,7 @@ void AddHostToPoolAction::fixAd()
     if (!this->m_adPrompt)
         return;  // xapi will refuse the join with its AD mismatch error
 
-    const QString domain = coordinator->ExternalAuthServiceName();
-    while (true)
-    {
-        QString user, password;
-        if (!this->m_adPrompt(domain, &user, &password))
-            throw std::runtime_error(tr("Canceled by user").toStdString());
-
-        try
-        {
-            this->SetDescription(tr("Enabling Active Directory Authentication"));
-            EnableAdAction::Enable(this->GetSession(), this->m_hostConnection, domain, user, password);
-            return;
-        } catch (const EnableAdAction::CredentialsFailure&)
-        {
-            // C#: ask again until the credentials work or the user cancels
-            continue;
-        }
-    }
+    this->SetDescription(tr("Enabling Active Directory Authentication"));
+    if (!EnableAdAction::EnableForPool(coordinator->ExternalAuthServiceName(), {{this->GetSession(), this->m_hostConnection}}, this->m_adPrompt))
+        this->cancelRun();
 }
