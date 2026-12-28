@@ -87,6 +87,7 @@ namespace CustomDataGraph
             void SetDataEventList(DataEventList* dataEventList);
             void SetDataKey(DataKey* dataKey);
             void SetDisplayName(const QString& displayName);
+            void SetUnits(const QMap<QString, QString>& units);
             void SetDataSourceUUIDsToShow(const QList<QString>& dataSourceUuids);
 
             QString DisplayName() const;
@@ -113,12 +114,14 @@ namespace CustomDataGraph
             QString m_displayName;
             bool m_isSelected = false;
             QList<QString> m_dataSourceUUIDs;
+            QMap<QString, QString> m_units;
             QMap<QString, QLineSeries*> m_seriesById;
             QMap<QString, QAreaSeries*> m_areaSeriesById;
             bool m_fillAreaUnderGraphs = false;
 
             void syncSeries(const QList<QString>& dataSourceUuids);
             void applySelectionStyle();
+            void updateTitle(const QString& unit);
 
         public:
             void SetIsSelected(bool selected)

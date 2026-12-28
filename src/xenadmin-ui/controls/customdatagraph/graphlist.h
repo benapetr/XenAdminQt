@@ -73,6 +73,8 @@ namespace CustomDataGraph
             QList<QString> DisplayNames() const;
             QList<DataSourceItem> AllDataSourceItems() const;
             void RefreshGraphs();
+            //! What the server says about the units, by the id of the data source
+            void SetUnits(const QMap<QString, QString>& units);
 
         signals:
             void SelectedGraphChanged();
@@ -90,6 +92,7 @@ namespace CustomDataGraph
             bool m_showingDefaultGraphs = true;
             int m_selectedGraphIndex = -1;
             QList<QString> m_displayedUuids;
+            QMap<QString, QString> m_units;
 
             void rebuildUi();
             QList<DesignedGraph> defaultGraphsFor(XenObject* xmo) const;

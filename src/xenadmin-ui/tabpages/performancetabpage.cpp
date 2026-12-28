@@ -425,6 +425,10 @@ void PerformanceTabPage::loadDataSources()
 
         this->m_availableDataSources = DataSourceItemList::BuildList(this->m_object.data(), action->DataSources());
         this->m_getDataSourcesAction = nullptr;
+        QMap<QString, QString> units;
+        for (const DataSourceItem& item : this->m_availableDataSources)
+            units.insert(item.Id, item.DataSource.Units);
+        this->m_graphList->SetUnits(units);
         action->deleteLater();
     });
 

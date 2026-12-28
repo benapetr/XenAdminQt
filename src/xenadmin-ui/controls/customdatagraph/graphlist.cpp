@@ -309,6 +309,13 @@ namespace CustomDataGraph
         }
     }
 
+    void GraphList::SetUnits(const QMap<QString, QString>& units)
+    {
+        this->m_units = units;
+        for (DataPlot* plot : this->m_plots)
+            plot->SetUnits(units);
+    }
+
     void GraphList::rebuildUi()
     {
         auto* mainLayout = qobject_cast<QVBoxLayout*>(this->layout());
@@ -339,6 +346,7 @@ namespace CustomDataGraph
             plot->SetDataPlotNav(this->m_dataPlotNav);
             plot->SetDataEventList(this->m_dataEventList);
             plot->SetDisplayName(graph.DisplayName);
+            plot->SetUnits(this->m_units);
             connect(plot, &DataPlot::Clicked, row, [this, i]()
             {
                 if (i < 0 || i >= this->m_graphs.size() || i == this->m_selectedGraphIndex)
@@ -357,6 +365,8 @@ namespace CustomDataGraph
             QMap<QString, QString> friendlyById;
             for (const DataSourceItem& item : graph.DataSourceItems)
             {
+                if (DataSourceItemList::IsTotalMemory(item.Id))
+                    continue;
                 ids.append(item.Id);
                 friendlyById.insert(item.Id, item.FriendlyName);
             }
@@ -640,7 +650,7 @@ namespace CustomDataGraph
                 const QString id = Palette::GetUuid(trimmed, this->m_xenObject);
                 DataSourceDescriptor source;
                 source.NameLabel = trimmed;
-                graph.DataSourceItems.append(DataSourceItem(source, trimmed, Palette::GetColour(id), id));
+                graph.DataSourceItems.append(DataSourceItem(source, DataSourceItemList::GetFriendlyDataSourceName(trimmed, this->m_xenObject), Palette::GetColour(id), id));
             }
 
             const QString nameKey = Palette::GetGraphNameKey(i, this->m_xenObject);

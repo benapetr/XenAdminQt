@@ -32,6 +32,7 @@
 #include "datakey.h"
 #include "palette.h"
 #include "dataset.h"
+#include "graphhelpers.h"
 #include "../../settingsmanager.h"
 #include <QtCharts/QChart>
 #include <QtCharts/QChartView>
@@ -133,8 +134,18 @@ namespace CustomDataGraph
     void DataPlot::SetDisplayName(const QString& displayName)
     {
         this->m_displayName = displayName;
-        if (this->m_titleLabel)
-            this->m_titleLabel->setText(displayName);
+        this->updateTitle(QString());
+    }
+
+    void DataPlot::updateTitle(const QString& unit)
+    {
+        this->m_titleLabel->setText(unit.isEmpty() ? this->m_displayName : QStringLiteral("%1 (%2)").arg(this->m_displayName, unit));
+    }
+
+    void DataPlot::SetUnits(const QMap<QString, QString>& units)
+    {
+        this->m_units = units;
+        this->RefreshData();
     }
 
     void DataPlot::SetDataSourceUUIDsToShow(const QList<QString>& dataSourceUuids)
@@ -197,15 +208,18 @@ namespace CustomDataGraph
         const ArchiveInterval interval = this->m_dataPlotNav->GetCurrentArchiveInterval();
         QMap<QString, QVector<QPointF>> pointsById;
 
-        bool hasValue = false;
-        double minY = 0.0;
-        double maxY = 0.0;
+        QMap<QString, GraphUnit> unitById;
+        QMap<QString, double> maxByUnit; // The axis starts at 0
 
         for (const QString& id : this->m_dataSourceUUIDs)
         {
             const DataSet* set = this->m_archiveMaintainer->TryGetDataSet(id, interval);
             if (!set)
                 continue;
+
+            const GraphUnit unit = GraphUnit::For(id, this->m_units.value(id));
+            unitById.insert(id, unit);
+            double maxY = maxByUnit.value(unit.Name, unit.Name == QStringLiteral("%") ? 100.0 : 0.0);
 
             const QVector<DataPoint>& points = set->Points();
             QVector<QPointF> chartPoints;
@@ -217,24 +231,39 @@ namespace CustomDataGraph
                 if (point.X < startMs || point.X > endMs || !std::isfinite(point.Y))
                     continue;
 
-                chartPoints.append(QPointF(static_cast<qreal>(point.X), point.Y));
+                chartPoints.append(QPointF(static_cast<qreal>(point.X), point.Y * unit.Factor));
+                maxY = qMax(maxY, point.Y * unit.Factor);
+            }
 
-                if (!hasValue)
+            // Used memory is shown as a part of all of it
+            if (const DataSet* total = this->m_archiveMaintainer->TryGetDataSet(DataSourceItemList::GetTotalMemoryId(id), interval))
+            {
+                for (const DataPoint& point : total->Points())
                 {
-                    minY = point.Y;
-                    maxY = point.Y;
-                    hasValue = true;
-                } else
-                {
-                    minY = qMin(minY, point.Y);
-                    maxY = qMax(maxY, point.Y);
+                    if (point.X >= startMs && point.X <= endMs)
+                        maxY = qMax(maxY, point.Y);
                 }
             }
+            maxByUnit.insert(unit.Name, maxY);
 
             if (!chartPoints.isEmpty())
             {
                 pointsById.insert(id, chartPoints);
             }
+        }
+
+        // One axis can't show several units: then each has its own scale, and the axis has no numbers
+        const bool mixed = maxByUnit.size() > 1;
+        QString unitName;
+        double divisor = 1.0;
+        if (maxByUnit.size() == 1)
+            unitName = unitById.first().Scale(maxByUnit.first(), &divisor);
+        for (auto it = pointsById.begin(); it != pointsById.end(); ++it)
+        {
+            const double max = maxByUnit.value(unitById.value(it.key()).Name);
+            const double scale = mixed ? (max > 0 ? max : 1.0) : divisor;
+            for (QPointF& point : it.value())
+                point.setY(point.y() / scale);
         }
 
         for (const QString& id : this->m_dataSourceUUIDs)
@@ -270,19 +299,15 @@ namespace CustomDataGraph
         else
             this->m_axisX->setFormat(QStringLiteral("h:mm AP"));
 
-        if (!hasValue)
-        {
-            this->m_axisY->setRange(0.0, 1.0);
-        } else
-        {
-            if (qFuzzyCompare(minY, maxY))
-            {
-                minY -= 1.0;
-                maxY += 1.0;
-            }
-            this->m_axisY->setRange(minY, maxY);
-            this->m_axisY->applyNiceNumbers();
-        }
+        const double axisMax = mixed || maxByUnit.isEmpty() ? 1.0 : maxByUnit.first() / divisor;
+        this->m_axisY->setRange(0.0, axisMax > 0 ? axisMax : 1.0);
+        this->m_axisY->setTickCount(3); // More numbers don't fit in the small graphs
+        this->m_axisY->applyNiceNumbers();
+        const double step = this->m_axisY->max() / qMax(1, this->m_axisY->tickCount() - 1);
+        const int decimals = step < 1.0 ? qMin(6, static_cast<int>(std::ceil(-std::log10(step) - 1e-9))) : 0;
+        this->m_axisY->setLabelFormat(QStringLiteral("%.%1f").arg(decimals));
+        this->m_axisY->setLabelsVisible(!mixed);
+        this->updateTitle(unitName);
     }
 
     bool DataPlot::eventFilter(QObject* watched, QEvent* event)

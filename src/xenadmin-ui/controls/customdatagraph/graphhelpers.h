@@ -47,11 +47,28 @@ namespace CustomDataGraph
             bool operator==(const DesignedGraph& other) const;
     };
 
+    //! What the values of a data source are, and what makes them bytes, percent, seconds and so on
+    struct GraphUnit
+    {
+        QString Name;
+        double Factor = 1.0;
+
+        //! C# DataSet; units is what the server says, and may be unknown
+        static GraphUnit For(const QString& id, const QString& units);
+        //! The unit that suits values up to max: divides them by divisor
+        QString Scale(double max, double* divisor) const;
+    };
+
     class DataSourceItemList
     {
         public:
             static QList<DataSourceItem> BuildList(XenObject* xenObject, const QList<QVariantMap>& dataSources);
             static QString GetFriendlyDataSourceName(const QString& name, XenObject* xenObject);
+
+            //! The data source with the total memory if this one is the free memory, else empty
+            static QString GetTotalMemoryId(const QString& id);
+            //! Total memory isn't drawn; it is the end of the axis of the used memory (C# DataSet.Hide)
+            static bool IsTotalMemory(const QString& id);
     };
 }
 

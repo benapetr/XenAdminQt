@@ -26,6 +26,7 @@
  */
 
 #include "archivemaintainer.h"
+#include "graphhelpers.h"
 #include "xenlib/xen/xenobject.h"
 #include "xenlib/xen/network/connection.h"
 #include "xenlib/xen/session.h"
@@ -34,6 +35,7 @@
 #include "xenlib/xencache.h"
 #include "xenlib/xen/network/certificatemanager.h"
 #include <QEventLoop>
+#include <QHash>
 #include <QMetaObject>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -202,6 +204,46 @@ namespace
         return data;
     }
 
+    // C# DataSet.AddPoint: the server reports free memory, and shown is how much is used. All in bytes.
+    void convertMemory(ParsedPointUpdates& updates)
+    {
+        using CustomDataGraph::DataSourceItemList;
+        const auto key = [](const ParsedPointUpdate& update, const QString& id)
+        {
+            return QStringLiteral("%1 %2 %3").arg(static_cast<int>(update.interval)).arg(update.timestampMs).arg(id);
+        };
+
+        QHash<QString, double> totals;
+        for (ParsedPointUpdate& update : updates)
+        {
+            if (!DataSourceItemList::IsTotalMemory(update.dataSourceId) || update.value < 0)
+                continue;
+            if (update.dataSourceId.endsWith(QStringLiteral("_kib")))
+                update.value *= 1024.0;
+            totals.insert(key(update, update.dataSourceId), update.value);
+        }
+        for (ParsedPointUpdate& update : updates)
+        {
+            const QString totalId = DataSourceItemList::GetTotalMemoryId(update.dataSourceId);
+            if (totalId.isEmpty())
+                continue;
+            const double total = totals.value(key(update, totalId), -1.0);
+            update.value = total < 0 || update.value < 0 ? -1.0 : qMax(0.0, total - update.value * 1024.0);
+        }
+    }
+
+    QSet<QString> withTotalMemory(const QStringList& ids)
+    {
+        QSet<QString> result(ids.begin(), ids.end());
+        for (const QString& id : ids)
+        {
+            const QString totalId = CustomDataGraph::DataSourceItemList::GetTotalMemoryId(id);
+            if (!totalId.isEmpty())
+                result.insert(totalId);
+        }
+        return result;
+    }
+
     ParsedPointUpdates parseUpdateXmlToPoints(const QByteArray& xml,
                                               CustomDataGraph::ArchiveInterval interval,
                                               const QString& objectType,
@@ -269,6 +311,7 @@ namespace
             }
         }
 
+        convertMemory(updates);
         return updates;
     }
 
@@ -374,6 +417,7 @@ namespace
             }
         }
 
+        convertMemory(updates);
         return updates;
     }
 }
@@ -673,7 +717,7 @@ namespace CustomDataGraph
         const QUrl rrdsUrl = this->buildRrdsUri();
         const QString objectType = this->m_xenObject->GetObjectType() == XenObjectType::Host ? QStringLiteral("host") : QStringLiteral("vm");
         const QString objectUuid = this->m_xenObject->GetUUID();
-        const QSet<QString> selectedIds(this->m_dataSourceIds.begin(), this->m_dataSourceIds.end());
+        const QSet<QString> selectedIds = withTotalMemory(this->m_dataSourceIds);
         this->m_initialLoadInProgress = true;
 
         QPointer<ArchiveMaintainer> self(this);
@@ -776,7 +820,7 @@ namespace CustomDataGraph
         const quint64 token = this->m_requestToken;
         const QString objectType = this->m_xenObject->GetObjectType() == XenObjectType::Host ? QStringLiteral("host") : QStringLiteral("vm");
         const QString objectUuid = this->m_xenObject->GetUUID();
-        const QSet<QString> selectedIds(this->m_dataSourceIds.begin(), this->m_dataSourceIds.end());
+        const QSet<QString> selectedIds = withTotalMemory(this->m_dataSourceIds);
         this->m_updateInProgress = true;
 
         QPointer<ArchiveMaintainer> self(this);

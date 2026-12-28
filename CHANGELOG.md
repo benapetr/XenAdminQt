@@ -407,6 +407,8 @@ are omitted.
   interfaces, and offered networks the target server can't use
 - The New Pool dialog went back to the first server as the coordinator whenever a server
   connected or changed its state, and made the chosen one a member
+- Memory graphs show the memory in use instead of the free memory. The axes of performance
+  graphs start at 0 and have units
 
 ## [v0.2.0-beta] - 2026-11-26
 
