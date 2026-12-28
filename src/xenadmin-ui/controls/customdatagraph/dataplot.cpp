@@ -46,7 +46,6 @@
 #include <QLabel>
 #include <QPen>
 #include <QPainter>
-#include <QSet>
 #include <QVBoxLayout>
 #include <cmath>
 
@@ -165,38 +164,17 @@ namespace CustomDataGraph
         const bool fillAreas = SettingsManager::instance().GetFillAreaUnderGraphs();
         if (fillAreas != this->m_fillAreaUnderGraphs)
         {
+            const QList<QString> ids = this->m_seriesById.keys();
+            for (const QString& id : ids)
+                this->setSeriesCount(id, 0);
             this->m_fillAreaUnderGraphs = fillAreas;
-
-            for (QAreaSeries* areaSeries : this->m_areaSeriesById)
-            {
-                if (areaSeries)
-                {
-                    this->m_chart->removeSeries(areaSeries);
-                    areaSeries->deleteLater();
-                }
-            }
-            this->m_areaSeriesById.clear();
-
-            for (QLineSeries* lineSeries : this->m_seriesById)
-            {
-                if (lineSeries)
-                {
-                    this->m_chart->removeSeries(lineSeries);
-                    lineSeries->deleteLater();
-                }
-            }
-            this->m_seriesById.clear();
         }
 
         this->syncSeries(this->m_dataSourceUUIDs);
 
         if (!this->m_archiveMaintainer || !this->m_dataPlotNav || this->m_dataSourceUUIDs.isEmpty())
         {
-            for (QLineSeries* series : this->m_seriesById)
-            {
-                if (series)
-                    series->clear();
-            }
+            this->syncSeries({});
             return;
         }
 
@@ -206,7 +184,7 @@ namespace CustomDataGraph
             return;
 
         const ArchiveInterval interval = this->m_dataPlotNav->GetCurrentArchiveInterval();
-        QMap<QString, QVector<QPointF>> pointsById;
+        QMap<QString, QList<QVector<QPointF>>> piecesById;
 
         QMap<QString, GraphUnit> unitById;
         QMap<QString, double> maxByUnit; // The axis starts at 0
@@ -222,16 +200,26 @@ namespace CustomDataGraph
             double maxY = maxByUnit.value(unit.Name, unit.Name == QStringLiteral("%") ? 100.0 : 0.0);
 
             const QVector<DataPoint>& points = set->Points();
-            QVector<QPointF> chartPoints;
-            chartPoints.reserve(points.size());
+            QList<QVector<QPointF>> pieces;
+            bool gap = true;
 
             for (int i = points.size() - 1; i >= 0; --i)
             {
                 const DataPoint& point = points.at(i);
-                if (point.X < startMs || point.X > endMs || !std::isfinite(point.Y))
+                if (point.X < startMs || point.X > endMs)
                     continue;
 
-                chartPoints.append(QPointF(static_cast<qreal>(point.X), point.Y * unit.Factor));
+                // C# LineRenderer: nothing is drawn where the server has no data, which is stored as -1
+                if (!std::isfinite(point.Y) || point.Y < 0)
+                {
+                    gap = true;
+                    continue;
+                }
+                if (gap)
+                    pieces.append(QVector<QPointF>());
+                gap = false;
+
+                pieces.last().append(QPointF(static_cast<qreal>(point.X), point.Y * unit.Factor));
                 maxY = qMax(maxY, point.Y * unit.Factor);
             }
 
@@ -246,10 +234,7 @@ namespace CustomDataGraph
             }
             maxByUnit.insert(unit.Name, maxY);
 
-            if (!chartPoints.isEmpty())
-            {
-                pointsById.insert(id, chartPoints);
-            }
+            piecesById.insert(id, pieces);
         }
 
         // One axis can't show several units: then each has its own scale, and the axis has no numbers
@@ -258,38 +243,25 @@ namespace CustomDataGraph
         double divisor = 1.0;
         if (maxByUnit.size() == 1)
             unitName = unitById.first().Scale(maxByUnit.first(), &divisor);
-        for (auto it = pointsById.begin(); it != pointsById.end(); ++it)
+        for (auto it = piecesById.begin(); it != piecesById.end(); ++it)
         {
             const double max = maxByUnit.value(unitById.value(it.key()).Name);
             const double scale = mixed ? (max > 0 ? max : 1.0) : divisor;
-            for (QPointF& point : it.value())
-                point.setY(point.y() / scale);
+            for (QVector<QPointF>& piece : it.value())
+            {
+                for (QPointF& point : piece)
+                    point.setY(point.y() / scale);
+            }
         }
 
         for (const QString& id : this->m_dataSourceUUIDs)
         {
-            QLineSeries* series = this->m_seriesById.value(id, nullptr);
-            if (!series)
-                continue;
+            const QList<QVector<QPointF>> pieces = piecesById.value(id);
+            this->setSeriesCount(id, pieces.size());
 
-            QPen pen(Palette::GetColour(id));
-            pen.setWidthF(1.5);
-            series->setPen(pen);
-            const QColor lineColor = Palette::GetColour(id);
-
-            if (pointsById.contains(id))
-                series->replace(pointsById.value(id));
-            else
-                series->clear();
-
-            QAreaSeries* areaSeries = this->m_areaSeriesById.value(id, nullptr);
-            if (areaSeries)
-            {
-                QColor fillColor = lineColor;
-                fillColor.setAlpha(70);
-                areaSeries->setBrush(fillColor);
-                areaSeries->setPen(pen);
-            }
+            const QList<QLineSeries*> lines = this->m_seriesById.value(id);
+            for (int i = 0; i < pieces.size(); ++i)
+                lines.at(i)->replace(pieces.at(i));
         }
 
         this->m_axisX->setRange(QDateTime::fromMSecsSinceEpoch(startMs), QDateTime::fromMSecsSinceEpoch(endMs));
@@ -338,64 +310,68 @@ namespace CustomDataGraph
 
     void DataPlot::syncSeries(const QList<QString>& dataSourceUuids)
     {
-        QSet<QString> wanted = QSet<QString>(dataSourceUuids.begin(), dataSourceUuids.end());
-
-        QList<QString> existingArea = this->m_areaSeriesById.keys();
-        for (const QString& id : existingArea)
-        {
-            if (wanted.contains(id))
-                continue;
-
-            QAreaSeries* areaSeries = this->m_areaSeriesById.take(id);
-            if (areaSeries)
-            {
-                this->m_chart->removeSeries(areaSeries);
-                areaSeries->deleteLater();
-            }
-        }
-
-        QList<QString> existing = this->m_seriesById.keys();
+        const QList<QString> existing = this->m_seriesById.keys();
         for (const QString& id : existing)
         {
-            if (wanted.contains(id))
-                continue;
-
-            QLineSeries* series = this->m_seriesById.take(id);
-            if (series)
-            {
-                this->m_chart->removeSeries(series);
-                series->deleteLater();
-            }
+            if (!dataSourceUuids.contains(id))
+                this->setSeriesCount(id, 0);
         }
+    }
 
-        for (const QString& id : dataSourceUuids)
+    void DataPlot::setSeriesCount(const QString& id, int count)
+    {
+        QList<QLineSeries*>& lines = this->m_seriesById[id];
+        QList<QAreaSeries*>& areas = this->m_areaSeriesById[id];
+
+        while (lines.size() > count)
         {
-            if (this->m_seriesById.contains(id))
-                continue;
-
-            auto* series = new QLineSeries(this);
-            QPen pen(Palette::GetColour(id));
-            pen.setWidthF(1.5);
-            series->setPen(pen);
-            if (this->m_fillAreaUnderGraphs)
+            QLineSeries* line = lines.takeLast();
+            if (areas.isEmpty())
             {
-                auto* areaSeries = new QAreaSeries(series, nullptr);
-                areaSeries->setParent(this);
-                QColor fillColor = Palette::GetColour(id);
-                fillColor.setAlpha(70);
-                areaSeries->setBrush(fillColor);
-                areaSeries->setPen(pen);
-                this->m_chart->addSeries(areaSeries);
-                areaSeries->attachAxis(this->m_axisX);
-                areaSeries->attachAxis(this->m_axisY);
-                this->m_areaSeriesById.insert(id, areaSeries);
+                this->m_chart->removeSeries(line);
             } else
             {
-                this->m_chart->addSeries(series);
-                series->attachAxis(this->m_axisX);
-                series->attachAxis(this->m_axisY);
+                QAreaSeries* area = areas.takeLast();
+                this->m_chart->removeSeries(area);
+                area->deleteLater();
             }
-            this->m_seriesById.insert(id, series);
+            line->deleteLater();
+        }
+
+        QPen pen(Palette::GetColour(id));
+        pen.setWidthF(1.5);
+        while (lines.size() < count)
+        {
+            auto* line = new QLineSeries(this);
+            QAbstractSeries* shown = line;
+            if (this->m_fillAreaUnderGraphs)
+            {
+                auto* area = new QAreaSeries(line, nullptr);
+                area->setParent(this);
+                areas.append(area);
+                shown = area;
+            }
+            lines.append(line);
+            this->m_chart->addSeries(shown);
+            shown->attachAxis(this->m_axisX);
+            shown->attachAxis(this->m_axisY);
+        }
+
+        // The user can change the colours
+        QColor fillColor = pen.color();
+        fillColor.setAlpha(70);
+        for (QLineSeries* line : lines)
+            line->setPen(pen);
+        for (QAreaSeries* area : areas)
+        {
+            area->setPen(pen);
+            area->setBrush(fillColor);
+        }
+
+        if (count == 0)
+        {
+            this->m_seriesById.remove(id);
+            this->m_areaSeriesById.remove(id);
         }
     }
 

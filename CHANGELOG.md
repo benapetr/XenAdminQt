@@ -432,6 +432,8 @@ are omitted.
 - The pool is selected in the tree after adding a server to it
 - The mouse wheel scrolls in consoles
 - Scrolling over the DVD drive box no longer changes the CD of the VM
+- Performance graphs leave a gap where there is no data instead of drawing a line below
+  zero
 
 ## [v0.2.0-beta] - 2026-11-26
 

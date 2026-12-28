@@ -115,11 +115,12 @@ namespace CustomDataGraph
             bool m_isSelected = false;
             QList<QString> m_dataSourceUUIDs;
             QMap<QString, QString> m_units;
-            QMap<QString, QLineSeries*> m_seriesById;
-            QMap<QString, QAreaSeries*> m_areaSeriesById;
+            QMap<QString, QList<QLineSeries*>> m_seriesById; //!< One for each piece between gaps in the data
+            QMap<QString, QList<QAreaSeries*>> m_areaSeriesById;
             bool m_fillAreaUnderGraphs = false;
 
             void syncSeries(const QList<QString>& dataSourceUuids);
+            void setSeriesCount(const QString& id, int count);
             void applySelectionStyle();
             void updateTitle(const QString& unit);
 
