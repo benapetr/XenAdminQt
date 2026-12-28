@@ -397,6 +397,9 @@ class XSVNCScreen : public QWidget
          */
         void connectNewHostedConsole();
 
+        //! C# ConsoleSuperseded: the server no longer offers the console we are connected to, but has another one
+        bool consoleSuperseded() const;
+
     private:
         // ========== Private Methods (matching C# private methods exactly) ==========
 
@@ -609,6 +612,9 @@ class XSVNCScreen : public QWidget
         QMap<QString, QString> _cachedNetworks; // Cached network info (C#: Dictionary<string, string>)
 
         // UI settings
+        QString m_hostedConsoleRef; // The hosted console the client was last connected to (C# VNCGraphicsClient.Console)
+        QString m_hostedConsoleLocation;
+        QVariant m_lastConsoles; // The VM's consoles when we last looked
         bool _autoCaptureKeyboardAndMouse = true; // Auto-capture input (C#: readonly bool)
         QColor _focusColor;                // Focus highlight color (C#: readonly Color)
 };

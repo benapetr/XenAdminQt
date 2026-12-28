@@ -361,6 +361,9 @@ are omitted.
   is higher than the pool can tolerate, as in XenCenter.
 - Refusing a server's certificate ends the connection attempt at once. The same question
   used to come up three times, followed by a message that the connection failed.
+- An open VM console no longer disconnects and reconnects each time the server refreshes
+  the VM. It reconnects only when the VM really has another console, for example after a
+  reboot.
 
 ## [v0.2.0-beta] - 2026-11-26
 

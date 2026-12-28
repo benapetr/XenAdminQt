@@ -632,6 +632,14 @@ void XSVNCScreen::onVMDataChanged(const QVariantMap& vmData)
         qDebug() << "XSVNCScreen: Guest metrics ref changed to" << newGuestMetricsRef;
     }
 
+    // C# VM_PropertyChanged "consoles": a reboot or migration replaces them. Queued, so that all of them are in the cache.
+    const QVariant consoles = vmData.value("consoles");
+    if (consoles != this->m_lastConsoles)
+    {
+        this->m_lastConsoles = consoles;
+        QTimer::singleShot(0, this, &XSVNCScreen::connectNewHostedConsole);
+    }
+
     // Check power state changes
     QString powerState = vmData.value("power_state").toString();
 
@@ -1149,6 +1157,9 @@ void XSVNCScreen::onVncClientConnected()
 
     // Trigger resize event for parent window to adjust to console size
     emit resizeRequested();
+
+    // The consoles may have changed while we were connecting
+    this->connectNewHostedConsole();
 }
 
 /**
@@ -1614,6 +1625,10 @@ void XSVNCScreen::connectNewHostedConsole()
         return;
     }
 
+    // C# ConnectionSuperseded: called for every change of the VM, so leave a working console alone
+    if (this->_vncClient->IsConnected() && !this->consoleSuperseded())
+        return;
+
     try
     {
         // Get VM record from cache
@@ -1696,6 +1711,26 @@ void XSVNCScreen::connectNewHostedConsole()
     }
 }
 
+bool XSVNCScreen::consoleSuperseded() const
+{
+    const QSharedPointer<VM> vm = this->resolveVM(this->_sourceRef);
+    if (!vm)
+        return false;
+
+    bool replacement = false;
+    for (const QSharedPointer<Console>& console : vm->GetConsoles())
+    {
+        if (!console)
+            continue;
+        if (console->OpaqueRef() == this->m_hostedConsoleRef && console->GetLocation() == this->m_hostedConsoleLocation)
+            return false;
+        if (console->GetProtocol() == "rfb")
+            replacement = true;
+    }
+    // Without one the old console stays, so that the user sees any crash message
+    return replacement;
+}
+
 /**
  * @brief Connect hosted console with VNC client
  * Reference: XenAdmin/ConsoleView/XSVNCScreen.cs lines 1066-1091
@@ -1773,6 +1808,8 @@ bool XSVNCScreen::connectHostedConsole(VNCGraphicsClient* vncClient, const QStri
         qDebug() << "XSVNCScreen: Session ID prefix:" << sessionId.left(12) + "...";
 
         this->m_hostedConsoleConnectionPending = true;
+        this->m_hostedConsoleRef = consoleRef;
+        this->m_hostedConsoleLocation = location;
 
         // Create HTTPConnect instance for async connection
         HTTPConnect* httpConnect = new HTTPConnect(this);

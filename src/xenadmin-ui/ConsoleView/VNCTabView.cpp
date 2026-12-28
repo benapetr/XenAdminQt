@@ -1750,9 +1750,8 @@ void VNCTabView::showTopBarContents()
     if (!this->ui->gpuWarningLabel->isVisible())
         this->ui->warningPanel->setVisible(false);
 
-    // Trigger console connection for Running VM
-    // Reference: C# starts connection automatically when VM is running
-    // Brief delay allows UI to stabilize before starting connection
+    // Trigger console connection for Running VM. This runs at every change of the VM, and does
+    // nothing while the console is connected.
     if (this->m_vncScreen)
     {
         QTimer::singleShot(100, this->m_vncScreen, &XSVNCScreen::connectNewHostedConsole);
