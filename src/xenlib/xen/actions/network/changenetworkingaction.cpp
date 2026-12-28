@@ -178,41 +178,23 @@ void ChangeNetworkingAction::run()
         if (movesManagement)
         {
             const bool clearDownManagementIP = oldManagementConfigurations.isEmpty();
-            bool moved = false;
+            progress += inc;
 
-            if (isPool)
+            if (isPool && !restrictManagementOnVlan)
             {
-                progress += inc;
-                if (!restrictManagementOnVlan)
-                {
-                    QString poolRef = this->m_pool ? this->m_pool->OpaqueRef() : QString();
-                    if (poolRef.isEmpty())
-                    {
-                        poolRef = this->GetConnection()->GetCache()->GetPoolRef();
-                    }
-                    try
-                    {
-                        NetworkingActionHelpers::poolReconfigureManagement(
-                            this, poolRef, this->m_newManagementPifRef, this->m_oldManagementPifRef, progress, clearDownManagementIP);
-                        moved = true; // On all hosts
-
-                    } catch (const std::exception& e)
-                    {
-                        qWarning() << "Pool management reconfiguration not available, falling back to host-by-host:" << e.what();
-                    }
-                }
-
-                if (!moved)
+                // Moves it on all hosts. If the server refuses that or the user cancels it, it must not be done host by host.
+                NetworkingActionHelpers::poolReconfigureManagement(
+                    this, this->m_pool->OpaqueRef(), this->m_newManagementPifRef, this->m_oldManagementPifRef, progress, clearDownManagementIP);
+            } else
+            {
+                if (isPool)
                 {
                     NetworkingActionHelpers::reconfigureManagement(
                         this, this->m_oldManagementPifRef, this->m_newManagementPifRef,
                         false, true, progress, clearDownManagementIP); // Supporters
+                    progress += inc;
                 }
-            }
 
-            if (!moved)
-            {
-                progress += inc;
                 NetworkingActionHelpers::reconfigureManagement(
                     this, this->m_oldManagementPifRef, this->m_newManagementPifRef,
                     true, true, progress, clearDownManagementIP); // Coordinator or single host

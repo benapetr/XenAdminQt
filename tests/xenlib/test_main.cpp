@@ -5262,15 +5262,21 @@ private slots:
     {
         QTest::addColumn<bool>("isPool");
         QTest::addColumn<bool>("swap"); // The old management interface stays in use, as a secondary one
+        QTest::addColumn<QString>("trouble");
         QTest::addColumn<QStringList>("wanted");
-        QTest::newRow("move, server") << false << false << QStringList{
+        QTest::newRow("move, server") << false << false << "" << QStringList{
             "ip s1 Static 10.0.0.1", "move s1", "ip m1 None "};
-        QTest::newRow("swap, server") << false << true << QStringList{
+        QTest::newRow("swap, server") << false << true << "" << QStringList{
             "ip s1 Static 10.0.0.1", "move s1", "ip m1 Static 10.1.0.1"};
-        QTest::newRow("move, pool") << true << false << QStringList{
+        QTest::newRow("move, pool") << true << false << "" << QStringList{
             "ip s2 Static 10.0.0.2", "ip s1 Static 10.0.0.1", "move all to netS", "ip m2 None ", "ip m1 None ", "ip x2 None ", "ip x1 None "};
-        QTest::newRow("swap, pool") << true << true << QStringList{
+        QTest::newRow("swap, pool") << true << true << "" << QStringList{
             "ip s2 Static 10.0.0.2", "ip s1 Static 10.0.0.1", "move all to netS", "ip m2 Static 10.1.0.2", "ip m1 Static 10.1.0.1", "ip x2 None ", "ip x1 None "};
+        QTest::newRow("move, pool that has to do it server by server") << true << false << "restricted" << QStringList{
+            "ip s2 Static 10.0.0.2", "ip s1 Static 10.0.0.1", "move s2", "ip m2 None ", "move s1", "ip m1 None ", "ip x2 None ", "ip x1 None "};
+        // Management must not be moved server by server instead
+        QTest::newRow("refused, pool") << true << false << "refused" << QStringList{"ip s2 Static 10.0.0.2", "ip s1 Static 10.0.0.1", "move all to netS"};
+        QTest::newRow("cancelled, pool") << true << false << "cancelled" << QStringList{"ip s2 Static 10.0.0.2", "ip s1 Static 10.0.0.1", "move all to netS"};
     }
 
     void managementCanSwapNetworks()
@@ -5279,12 +5285,14 @@ private slots:
             QSKIP("TLS backend unavailable");
         QFETCH(bool, isPool);
         QFETCH(bool, swap);
+        QFETCH(QString, trouble);
         QFETCH(QStringList, wanted);
 
         XenConnection connection;
         XenCache* cache = connection.GetCache();
         QMutex mutex;
         QStringList calls;
+        bool cancelled = false;
         QMap<QString, QString> names{{"s1", "storage"}, {"s2", "storage"}, {"x1", "other"}, {"x2", "other"}};
         TransportTestServer api(QFINDTESTDATA("transport-testdata/server-cert.pem"), QFINDTESTDATA("transport-testdata/server-key.pem"),
                                 {TransportTestServer::Login});
@@ -5309,8 +5317,15 @@ private slots:
                 else
                     calls.append(method);
                 answer = "OpaqueRef:task";
+                if (trouble == "refused" && method == "Async.pool.management_reconfigure")
+                    answer = QJsonObject{{"api_error", QJsonArray{"PIF_NOT_PRESENT", "host2", "netS"}}};
             } else if (method == "task.get_record")
-                answer = QJsonObject{{"status", "success"}, {"progress", 1.0}, {"result", ""}, {"error_info", QJsonArray()}};
+            {
+                const bool isMove = calls.last() == "move all to netS";
+                const char* status = trouble != "cancelled" || !isMove ? "success" : cancelled ? "cancelled" : "pending";
+                answer = QJsonObject{{"status", status}, {"progress", 1.0}, {"result", ""}, {"error_info", QJsonArray()}};
+            } else if (method == "task.cancel")
+                cancelled = true;
             else if (method != "PIF.set_disallow_unplug" && method != "task.destroy")
                 return false;
             return true;
@@ -5342,7 +5357,7 @@ private slots:
         for (const QString& n : numbers)
         {
             cache->Update(XenObjectType::Host, "host" + n, {{"uuid", "host" + n}, {"name_label", "host" + n}, {"metrics", "metrics" + n},
-                {"license_params", QVariantMap{{"restrict_management_on_vlan", "false"}}}});
+                {"license_params", QVariantMap{{"restrict_management_on_vlan", trouble == "restricted" ? "true" : "false"}}}});
             cache->Update(XenObjectType::HostMetrics, "metrics" + n, {{"uuid", "metrics" + n}, {"live", false}});
         }
         QTimer recovery; // The action waits until the members were away and are back
@@ -5363,10 +5378,21 @@ private slots:
         ChangeNetworkingAction action(&connection, isPool ? cache->ResolveObject<Pool>("pool") : QSharedPointer<Pool>(), cache->ResolveObject<Host>("host1"),
                                       configurations, isPool ? QStringList{"x1"} : QStringList(), "s1", "m1", false);
         action.RunAsync();
+        if (trouble == "cancelled")
+        {
+            QTRY_VERIFY_WITH_TIMEOUT([&]() { QMutexLocker locker(&mutex); return calls.contains("move all to netS"); }(), 10000);
+            action.Cancel();
+        }
         QTRY_VERIFY_WITH_TIMEOUT(action.GetState() > AsyncOperation::Running, 15000);
         QThreadPool::globalInstance()->waitForDone(5000);
-        QCOMPARE(action.GetErrorMessage(), QString());
         QCOMPARE(calls, wanted);
+        if (trouble == "refused" || trouble == "cancelled")
+        {
+            QCOMPARE(action.GetState(), trouble == "refused" ? AsyncOperation::Failed : AsyncOperation::Cancelled);
+            QCOMPARE(action.GetErrorMessage().isEmpty(), trouble == "cancelled");
+            return;
+        }
+        QCOMPARE(action.GetErrorMessage(), QString());
         QMap<QString, QString> wantedNames;
         for (const QString& n : numbers)
         {

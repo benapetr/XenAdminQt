@@ -251,6 +251,8 @@ are omitted.
 - Static IP settings of a pool are given out starting with the coordinator, then in
   natural order of the server names, so saving a change no longer moves the coordinator
   and the other servers to different addresses
+- If the server refuses to move the management interface of a pool, or the move is
+  cancelled, it is no longer moved server by server instead, which could cut servers off
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 
