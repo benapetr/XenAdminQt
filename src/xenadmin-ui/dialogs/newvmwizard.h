@@ -158,12 +158,6 @@ class NewVMWizard : public QWizard
             QString hostname;
         };
 
-        struct StorageRepositoryInfo
-        {
-            QString ref;
-            QString name;
-            QString type;
-        };
 
         struct NetworkInfo
         {
@@ -249,7 +243,6 @@ class NewVMWizard : public QWizard
 
         QVector<TemplateInfo> m_templateItems;
         QVector<HostInfo> m_hosts;
-        QVector<StorageRepositoryInfo> m_storageRepositories;
         QVector<NetworkInfo> m_availableNetworks;
         QString m_initialTemplateRef;
 };

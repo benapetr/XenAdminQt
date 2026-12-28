@@ -51,8 +51,10 @@
 #include "xenlib/xen/actions/gpu/gpuhelpers.h"
 #include "xenlib/xen/host.h"
 #include "xenlib/xen/network.h"
+#include "xenlib/xen/pool.h"
 #include "xenlib/xen/role.h"
 #include "xenlib/xen/vm.h"
+#include "xenlib/xen/sm.h"
 #include "xenlib/xen/sr.h"
 #include "xenlib/vmhelpers.h"
 #include "xenlib/utils/misc.h"
@@ -726,26 +728,86 @@ void NewVMWizard::loadStorageRepositories()
     if (!cache)
         return;
 
-    this->ui->defaultSrCombo->clear();
-    this->m_storageRepositories.clear();
+    // A server that isn't in a pool is the home of all its VMs
+    QSharedPointer<Host> home = cache->ResolveObject<Host>(this->m_selectedHost);
+    const QList<QSharedPointer<Host>> hosts = cache->GetAll<Host>();
+    if (!home && hosts.size() == 1)
+        home = hosts.first();
 
-    QList<QVariantMap> srs = cache->GetAllData(XenObjectType::SR);
-    for (const QVariantMap& sr : srs)
+    // The same ones as SrPicker offers. Without a home server the VM runs where its disks are.
+    QList<QSharedPointer<SR>> srs;
+    const bool showHidden = SettingsManager::instance().GetShowHiddenObjects();
+    const QList<QSharedPointer<SR>> allSrs = cache->GetAll<SR>();
+    for (const QSharedPointer<SR>& sr : allSrs)
     {
-        StorageRepositoryInfo info;
-        info.ref = sr.value("ref").toString();
-        info.name = sr.value("name_label").toString();
-        info.type = sr.value("type").toString();
-        this->m_storageRepositories.append(info);
-        this->ui->defaultSrCombo->addItem(QString("%1 (%2)").arg(info.name, info.type), info.ref);
+        if (sr->ContentType() != "iso" && (showHidden || !sr->IsHidden()) && !sr->HBALunPerVDI()
+            && sr->AllowedOperations().contains("vdi_create") && (home ? sr->CanBeSeenFrom(home) : !sr->IsDetached()))
+            srs.append(sr);
+    }
+    std::sort(srs.begin(), srs.end(), [](const QSharedPointer<SR>& a, const QSharedPointer<SR>& b)
+    {
+        return a->IsShared() != b->IsShared() ? a->IsShared() : Misc::NaturalCompare(a->GetName(), b->GetName()) < 0;
+    });
+
+    const QString previous = this->ui->defaultSrCombo->currentData().toString();
+    const auto offered = [&srs](const QString& ref)
+    {
+        return std::any_of(srs.cbegin(), srs.cend(), [&ref](const QSharedPointer<SR>& sr) { return sr->OpaqueRef() == ref; });
+    };
+    // Disks that have a usable SR of their own stay there
+    const auto usesDefault = [&](const DiskConfig& disk)
+    {
+        return !offered(disk.srRef) || (disk.vdiRef.isEmpty() && disk.srRef == previous);
+    };
+    qint64 required = 0;
+    for (const DiskConfig& disk : this->m_disks)
+    {
+        if (usesDefault(disk))
+            required += disk.sizeBytes;
+    }
+    const auto hasRoom = [required](const QSharedPointer<SR>& sr)
+    {
+        const QSharedPointer<SM> sm = sr->GetSM();
+        const bool thin = sm && sm->Capabilities().contains("THIN_PROVISIONING"); // New disks take no space there
+        return sr->FreeSpace() > 0 && (thin ? sr->PhysicalSize() : sr->FreeSpace()) >= required;
+    };
+
+    // What was chosen before, the default of the pool, then any other with enough space
+    const QSharedPointer<Pool> pool = cache->GetPoolOfOne();
+    const QString poolDefault = pool ? pool->GetDefaultSRRef() : QString();
+    QStringList candidates{previous, poolDefault};
+    for (const QSharedPointer<SR>& sr : srs)
+        candidates.append(sr->OpaqueRef());
+    QString selected;
+    for (const QString& ref : candidates)
+    {
+        if (!offered(ref))
+            continue;
+        if (hasRoom(cache->ResolveObject<SR>(ref)))
+        {
+            selected = ref;
+            break;
+        }
+        if (selected.isEmpty())
+            selected = ref; // Unless a later one has enough space
     }
 
-    if (this->ui->defaultSrCombo->count() == 0)
-        this->ui->defaultSrCombo->addItem(tr("No storage repositories available"), QString());
+    {
+        const QSignalBlocker blocker(this->ui->defaultSrCombo); // It would move all disks
+        this->ui->defaultSrCombo->clear();
+        for (const QSharedPointer<SR>& sr : srs)
+            this->ui->defaultSrCombo->addItem(tr("%1 (%2, %3 free)").arg(sr->GetName(), sr->GetType(), Misc::FormatSize(sr->FreeSpace())), sr->OpaqueRef());
+        if (srs.isEmpty())
+            this->ui->defaultSrCombo->addItem(tr("No storage repositories available"), QString());
+        else
+            this->ui->defaultSrCombo->setCurrentIndex(this->ui->defaultSrCombo->findData(selected));
+    }
 
-    QString initialSr = this->ui->defaultSrCombo->currentData().toString();
-    if (!initialSr.isEmpty())
-        this->applyDefaultSRToDisks(initialSr);
+    for (DiskConfig& disk : this->m_disks)
+    {
+        if (usesDefault(disk))
+            disk.srRef = selected;
+    }
 }
 
 void NewVMWizard::loadNetworks()
@@ -1207,7 +1269,10 @@ void NewVMWizard::initializePage(int id)
         this->setMemoryBlocked(false);
         this->updateGpuPageState();
     } else if (id == Page_Storage)
+    {
+        this->loadStorageRepositories(); // Depends on the home server and the disks
         this->updateDiskTable();
+    }
     else if (id == Page_Network)
         this->updateNetworkTable();
     else if (id == Page_HomeServer)

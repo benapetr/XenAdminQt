@@ -401,6 +401,8 @@ are omitted.
   template
 - VMs made from a default template got no network interface for networks that don't say
   whether they are added to new VMs, such as those made with xe
+- The New VM wizard put the disks on the first storage repository it found, which could be
+  an ISO library or the local storage of another server, and not on the default one
 
 ## [v0.2.0-beta] - 2026-11-26
 
