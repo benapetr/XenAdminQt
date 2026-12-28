@@ -248,6 +248,9 @@ are omitted.
   connection to the server before management has moved
 - Changing the IP address, subnet mask, gateway or mode of the management interface asks
   for confirmation first, as the connection to the server may be lost
+- Static IP settings of a pool are given out starting with the coordinator, then in
+  natural order of the server names, so saving a change no longer moves the coordinator
+  and the other servers to different addresses
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

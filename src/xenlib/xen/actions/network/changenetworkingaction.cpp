@@ -39,6 +39,7 @@
 #include "../../clusterhost.h"
 #include "../../pool.h"
 #include "../../../xencache.h"
+#include "../../../utils/misc.h"
 #include <QDebug>
 #include <algorithm>
 
@@ -71,9 +72,18 @@ ChangeNetworkingAction::ChangeNetworkingAction(XenConnection* connection,
         this->m_hosts.erase(std::remove_if(this->m_hosts.begin(), this->m_hosts.end(),
                                      [](const QSharedPointer<Host>& h) { return !h || !h->IsValid(); }),
                       this->m_hosts.end());
+        // The order in which the addresses of a range are given out (C# Host.CompareTo). The coordinator has to be the first
+        // one, because the dialog shows its address as the start of the range.
+        const QString coordinatorRef = this->m_pool->GetMasterHostRef();
         std::sort(this->m_hosts.begin(), this->m_hosts.end(),
-                  [](const QSharedPointer<Host>& a, const QSharedPointer<Host>& b) {
-                      return QString::localeAwareCompare(a->GetName(), b->GetName()) < 0;
+                  [&coordinatorRef](const QSharedPointer<Host>& a, const QSharedPointer<Host>& b)
+                  {
+                      const bool aIsCoordinator = a->OpaqueRef() == coordinatorRef;
+                      const bool bIsCoordinator = b->OpaqueRef() == coordinatorRef;
+                      if (aIsCoordinator != bIsCoordinator)
+                          return aIsCoordinator;
+                      const int order = Misc::NaturalCompare(a->GetName(), b->GetName());
+                      return order != 0 ? order < 0 : a->OpaqueRef() < b->OpaqueRef();
                   });
     }
 

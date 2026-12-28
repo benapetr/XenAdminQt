@@ -5201,10 +5201,12 @@ private slots:
 
         XenCache* cache = connection.GetCache();
         cache->Update(XenObjectType::Pool, "OpaqueRef:pool", {{"uuid", "pool"}, {"name_label", "pool"}, {"master", "OpaqueRef:host1"}});
-        cache->Update(XenObjectType::Network, "OpaqueRef:net", {{"uuid", "net"}, {"PIFs", QVariantList{"OpaqueRef:pif1", "OpaqueRef:pif2"}}});
-        for (const QString& n : {QString("1"), QString("2")})
+        cache->Update(XenObjectType::Network, "OpaqueRef:net", {{"uuid", "net"}, {"PIFs", QVariantList{"OpaqueRef:pif1", "OpaqueRef:pif2", "OpaqueRef:pif3"}}});
+        // The addresses are given out to the coordinator first, whatever its name is, then to the others in the order of their names
+        const QMap<QString, QString> hosts{{"1", "web"}, {"2", "node10"}, {"3", "node2"}};
+        for (const QString& n : hosts.keys())
         {
-            cache->Update(XenObjectType::Host, "OpaqueRef:host" + n, {{"uuid", "host" + n}, {"name_label", "host" + n}});
+            cache->Update(XenObjectType::Host, "OpaqueRef:host" + n, {{"uuid", "host" + n}, {"name_label", hosts.value(n)}});
             cache->Update(XenObjectType::PIF, "OpaqueRef:pif" + n, {{"uuid", "pif" + n}, {"device", "eth1"}, {"host", "OpaqueRef:host" + n},
                 {"network", "OpaqueRef:net"}, {"ip_configuration_mode", "None"}, {"IP", ""}, {"netmask", ""},
                 {"currently_attached", true}, {"other_config", QVariantMap{{"management_purpose", "storage"}}}});
@@ -5228,7 +5230,11 @@ private slots:
 
         QMap<QString, QString> expected{{"OpaqueRef:pif1", newName.isEmpty() ? QString("data") : newName}};
         if (isPool)
-            expected.insert("OpaqueRef:pif2", expected.first());
+        {
+            const QString name = expected.first();
+            expected.insert("OpaqueRef:pif2", name);
+            expected.insert("OpaqueRef:pif3", name);
+        }
         QCOMPARE(purposes, expected);
         QStringList settings;
         for (const QJsonObject& request : api.recordedRequests())
@@ -5243,7 +5249,10 @@ private slots:
         }
         QStringList wanted;
         if (newName.isEmpty() && isPool)
-            wanted.append("OpaqueRef:pif2 Static 10.0.0.10 255.255.255.0 10.0.0.1 10.0.0.2");
+        {
+            wanted.append("OpaqueRef:pif2 Static 10.0.0.11 255.255.255.0 10.0.0.1 10.0.0.2");
+            wanted.append("OpaqueRef:pif3 Static 10.0.0.10 255.255.255.0 10.0.0.1 10.0.0.2");
+        }
         if (newName.isEmpty())
             wanted.append("OpaqueRef:pif1 Static 10.0.0.9 255.255.255.0 10.0.0.1 10.0.0.2");
         QCOMPARE(settings, wanted);
