@@ -436,6 +436,7 @@ are omitted.
   zero
 - Reattaching SMB and GFS2 storage opens the right page of the wizard, and storage that
   the wizard can't configure is refused
+- SMB storage can be created, scanned and reattached
 
 ## [v0.2.0-beta] - 2026-11-26
 

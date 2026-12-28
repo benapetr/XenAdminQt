@@ -79,6 +79,13 @@ namespace
         return error.isEmpty() ? QObject::tr("Operation cancelled by user") : error;
     }
 
+    //! \\server\share, which the smb driver expects as "server" (C# CifsFrontend.DeviceConfig)
+    static QString smbShare(const QString& server, const QString& path)
+    {
+        QString share = path.startsWith("//") || path.startsWith("\\\\") ? path : server + "/" + path;
+        return "\\\\" + share.replace('\\', '/').split('/', Qt::SkipEmptyParts).join('\\');
+    }
+
     static bool extractProbeXmlFromFailure(const QString& error, QString& xmlOut)
     {
         if (!(error.contains("SR_BACKEND_FAILURE_90") || error.contains("SR_BACKEND_FAILURE_107")))
@@ -959,8 +966,7 @@ void NewSRWizard::onTestConnection()
         deviceConfig["probeversion"] = "";
     } else if (this->m_selectedSRType == SRType::CIFS)
     {
-        deviceConfig["server"] = server;
-        deviceConfig["serverpath"] = serverPath;
+        deviceConfig["server"] = smbShare(server, serverPath);
         if (!this->ui->usernameLineEdit->text().isEmpty())
             deviceConfig["username"] = this->ui->usernameLineEdit->text().trimmed();
         if (!this->ui->passwordLineEdit->text().isEmpty())
@@ -2612,8 +2618,7 @@ QVariantMap NewSRWizard::getDeviceConfig() const
                     config["cifspassword"] = this->m_password;
             } else
             {
-                config["server"] = this->m_server;
-                config["serverpath"] = this->m_serverPath;
+                config["server"] = smbShare(this->m_server, this->m_serverPath);
                 if (!this->m_username.isEmpty())
                     config["username"] = this->m_username;
                 if (!this->m_password.isEmpty())
