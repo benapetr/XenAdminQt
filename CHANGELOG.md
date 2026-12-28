@@ -426,6 +426,8 @@ are omitted.
 - Clicking a check box in the Edit Tags dialog works
 - Selecting or clearing all VMs of a vApp or snapshot schedule no longer skips some of
   them
+- A failed or cancelled storage scan no longer leaves the storage greyed out in storage
+  lists and the import wizard
 
 ## [v0.2.0-beta] - 2026-11-26
 

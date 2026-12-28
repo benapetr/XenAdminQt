@@ -101,7 +101,7 @@ void SrPicker::Populate(SRPickerType usage, XenConnection* connection, const QSt
     {
         if (action)
         {
-            disconnect(action, &SrRefreshAction::completed, this, &SrPicker::onSrRefreshCompleted);
+            disconnect(action, nullptr, this, nullptr);
         }
     }
     this->m_refreshQueue.clear();
@@ -243,6 +243,9 @@ void SrPicker::updateSRItem(const QString& srRef)
         QTableWidgetItem* nameItem = this->ui->srTable->item(row, 0);
         if (nameItem && nameItem->data(Qt::UserRole).toString() == srRef)
         {
+            // The row moves when a change affects the sorting
+            QTableWidgetItem* statusItem = this->ui->srTable->item(row, 1);
+
             // Update name
             nameItem->setText(item.name);
             nameItem->setData(kRoleSrEnabled, rowEnabled);
@@ -257,7 +260,6 @@ void SrPicker::updateSRItem(const QString& srRef)
                                   QString("Free: %1 of %2").arg(this->formatSize(item.freeSpace)).arg(this->formatSize(item.physicalSize)) :
                                   item.disableReason);
 
-            QTableWidgetItem* statusItem = this->ui->srTable->item(row, 1);
             if (statusItem)
             {
                 statusItem->setText(statusText);
@@ -331,6 +333,8 @@ void SrPicker::ScanSRs()
         // Create SrRefreshAction
         SrRefreshAction* action = new SrRefreshAction(this->m_connection, item.ref, this);
         connect(action, &SrRefreshAction::completed, this, &SrPicker::onSrRefreshCompleted);
+        connect(action, &SrRefreshAction::failed, this, &SrPicker::onSrRefreshCompleted);
+        connect(action, &SrRefreshAction::cancelled, this, &SrPicker::onSrRefreshCompleted);
 
         this->m_refreshQueue.append(action);
 
@@ -479,7 +483,8 @@ void SrPicker::onSrRefreshCompleted()
         return;
 
     // Remove from queue and decrement running count
-    this->m_refreshQueue.removeOne(action);
+    if (!this->m_refreshQueue.removeOne(action))
+        return;
     this->m_runningScans--;
 
     // Start next queued scan if available (C# SrRefreshAction_Completed logic)
@@ -543,7 +548,7 @@ void SrPicker::startNextScan()
     {
         for (SrRefreshAction* action : this->m_refreshQueue)
         {
-            if (!action->IsRunning() && !action->IsCompleted())
+            if (action->GetState() == AsyncOperation::NotStarted) // Not one that failed a moment ago
             {
                 this->m_runningScans++;
                 action->RunAsync();

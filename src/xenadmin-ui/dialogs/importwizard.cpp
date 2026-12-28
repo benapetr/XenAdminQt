@@ -1952,13 +1952,16 @@ void ImportWizard::onRescanStorageClicked()
 
     // C# equivalent: SrRefreshAction(sr).RunAsync() from SrPicker.ScanSRs()
     SrRefreshAction* action = new SrRefreshAction(this->m_connection, srRef, this);
-    connect(action, &AsyncOperation::completed, this, [this, rescanButton]()
+    const auto scanned = [this, rescanButton]()
     {
         // Re-populate the combo so updated free-space figures are visible
         this->populateStorageCombo();
         if (rescanButton)
             rescanButton->setEnabled(true);
-    });
+    };
+    connect(action, &AsyncOperation::completed, this, scanned);
+    connect(action, &AsyncOperation::failed, this, scanned);
+    connect(action, &AsyncOperation::cancelled, this, scanned);
     action->RunAsync();
 }
 
