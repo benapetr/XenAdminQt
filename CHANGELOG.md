@@ -263,6 +263,9 @@ are omitted.
 - NICs that both have a name as secondary interfaces can be bonded
 - A network interface added to a VM is proposed as the first free device, it used to be
   always device 1, which the server refused if the VM had one
+- Deleting a bond on the NICs tab warns if the bond carries the management or a secondary
+  interface, and isn't allowed for the management interface while HA is on. An error while
+  deleting a bond on the Networking tab is shown
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 

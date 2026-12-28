@@ -41,10 +41,10 @@
 #include "xenlib/xen/network_sriov.h"
 #include "xenlib/xen/bond.h"
 #include "xenlib/xen/actions/network/createbondaction.h"
-#include "xenlib/xen/actions/network/destroybondaction.h"
 #include "nicstabpage.h"
 #include "ui_nicstabpage.h"
 #include "commands/host/rescanpifscommand.h"
+#include "commands/network/destroybondcommand.h"
 #include "../dialogs/bondpropertiesdialog.h"
 #include "../widgets/tableclipboardutils.h"
 
@@ -408,50 +408,9 @@ void NICsTabPage::onDeleteBondClicked()
         return;
     }
 
-    const QString bondRef = bondRefs.first();
-
-    // Confirm deletion
-    QString device = pif->GetDevice();
-    QMessageBox::StandardButton reply = QMessageBox::question(this, "Delete Bond",
-                                                              QString("Are you sure you want to delete the bond on %1?\n\n"
-                                                                      "This will separate the bonded interfaces.")
-                                                                  .arg(device),
-                                                              QMessageBox::Yes | QMessageBox::No);
-    if (reply == QMessageBox::Yes)
-    {
-        XenConnection* connection = this->m_connection;
-        if (!connection)
-        {
-            QMessageBox::critical(this, "Error", "No active connection.");
-            return;
-        }
-
-        try
-        {
-            DestroyBondAction* action = new DestroyBondAction(connection, bondRef, this);
-
-            connect(action, &AsyncOperation::completed, this, [this, action]()
-            {
-                this->refreshContent();
-                action->deleteLater();
-            }, Qt::QueuedConnection);
-
-            connect(action, &AsyncOperation::failed, this, [this, action](const QString& error)
-            {
-                QMessageBox::critical(this, "Error", QString("Failed to delete bond: %1").arg(error));
-                action->deleteLater();
-            }, Qt::QueuedConnection);
-            connect(action, &AsyncOperation::cancelled, action, &QObject::deleteLater);
-
-            action->RunAsync();
-        } catch (const std::exception& e)
-        {
-            QMessageBox::critical(this, "Error", QString("Failed to delete bond: %1").arg(e.what()));
-        } catch (...)
-        {
-            QMessageBox::critical(this, "Error", "Failed to delete bond.");
-        }
-    }
+    // Asks for confirmation and checks for HA and management interfaces on the bond
+    DestroyBondCommand command(MainWindow::instance(), pif->GetNetwork());
+    command.Run();
 }
 
 void NICsTabPage::onRescanClicked()

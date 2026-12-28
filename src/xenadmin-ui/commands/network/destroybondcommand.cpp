@@ -31,10 +31,11 @@
 #include "xenlib/xen/actions/network/destroybondaction.h"
 #include "xenlib/xen/network.h"
 #include "xenlib/xen/pif.h"
-#include "xenlib/xen/host.h"
+#include "xenlib/xen/bond.h"
 #include "xenlib/xen/pool.h"
 #include <QPointer>
 #include <QMessageBox>
+#include <QPushButton>
 #include <QDebug>
 
 DestroyBondCommand::DestroyBondCommand(MainWindow* mainWindow, QObject* parent) : Command(mainWindow, parent)
@@ -75,66 +76,49 @@ void DestroyBondCommand::Run()
     bool affectsSecondary = false;
     this->checkManagementImpact(network, affectsPrimary, affectsSecondary);
 
-    // Check if HA is enabled and primary management will be affected
+    // The management interface would move to a member of the bond, which can break the heartbeat of HA
     if (affectsPrimary && this->isHAEnabled())
     {
-        QMessageBox::critical(
-            MainWindow::instance(),
-            "Cannot Delete Bond",
-            QString("Cannot delete bond '%1' because High Availability (HA) is enabled "
-                    "and this bond carries the primary management interface.\n\n"
-                    "Please disable HA before deleting this bond.")
-                .arg(bondName));
+        QMessageBox::critical(MainWindow::instance(), tr("Delete Bond"),
+                              tr("Can't delete '%1' while HA is enabled.\n\n"
+                                 "A management interface exists on one of the bonded NICs. Deleting the bond could result in HA network "
+                                 "heartbeat failure, so this action is not allowed while HA is on.\n\n"
+                                 "To continue, disable HA, delete the bond, and then enable HA again.").arg(bondName));
         return;
     }
 
-    // Build confirmation message
-    QString message;
-    if (affectsPrimary && affectsSecondary)
+    QStringList message{tr("Are you sure that you want to delete '%1'?").arg(bondName)};
+    if (affectsPrimary)
     {
-        message = QString("Are you sure you want to delete bond '%1'?\n\n"
-                          "WARNING: This bond carries BOTH the primary and secondary management interfaces. "
-                          "Deleting it will interrupt your connection to XenServer and may make "
-                          "the servers inaccessible until you reconfigure networking.\n\n"
-                          "Do you want to continue?")
-                      .arg(bondName);
-    } else if (affectsPrimary)
-    {
-        message = QString("Are you sure you want to delete bond '%1'?\n\n"
-                          "WARNING: This bond carries the primary management interface. "
-                          "Deleting it will interrupt your connection to XenServer.\n\n"
-                          "Do you want to continue?")
-                      .arg(bondName);
+        message << (affectsSecondary
+                    ? tr("Deleting this bond will automatically transfer the management interface and the secondary interface on the bond to the first of the bonded members:")
+                    : tr("Deleting this bond will automatically transfer the management interface on the bond to the first of the bonded members:"));
+        message << tr("- Connections to the pool will temporarily be disturbed");
+        if (affectsSecondary)
+            message << tr("- Traffic through the secondary interface will be disrupted");
+        message << tr("- If your network configuration is incorrect, the connection to the pool may be permanently lost, or pool members may be unable to contact each other.");
     } else if (affectsSecondary)
     {
-        message = QString("Are you sure you want to delete bond '%1'?\n\n"
-                          "Warning: This bond carries the secondary management interface. "
-                          "Deleting it may affect failover capabilities.\n\n"
-                          "Do you want to continue?")
-                      .arg(bondName);
-    } else
-    {
-        message = QString("Are you sure you want to delete bond '%1'?")
-                      .arg(bondName);
+        message << tr("Deleting this bond will disrupt traffic through the secondary interface on the bond while the interface is moved to the first of the bonded members.");
     }
 
     // Show confirmation dialog
     QMessageBox msgBox(MainWindow::instance());
-    msgBox.setWindowTitle("Delete Bond");
-    msgBox.setText(message);
-    msgBox.setIcon(affectsPrimary ? QMessageBox::Critical : QMessageBox::Warning);
+    msgBox.setWindowTitle(tr("Delete Bond"));
+    msgBox.setText(message.join("\n\n"));
+    msgBox.setIcon(QMessageBox::Warning);
     msgBox.setStandardButtons(QMessageBox::Ok | QMessageBox::Cancel);
     msgBox.setDefaultButton(QMessageBox::Cancel);
+    if (affectsPrimary)
+        msgBox.button(QMessageBox::Ok)->setText(tr("&Delete bond anyway"));
 
-    int ret = msgBox.exec();
-
-    if (ret != QMessageBox::Ok)
+    if (msgBox.exec() != QMessageBox::Ok)
         return;
 
     qDebug() << "DestroyBondCommand: Destroying bond" << bondName << "(" << bondRef << ")";
 
     XenConnection* connection = network->GetConnection();
-    if (!connection)
+    if (!connection || !connection->GetCache()->ResolveObject<Bond>(bondRef)) // Someone else can have deleted it in the meantime
         return;
 
     // Create and run destroy bond action
@@ -147,19 +131,17 @@ void DestroyBondCommand::Run()
         return;
     }
 
-    // Connect completion signal for cleanup and status update
     connect(action, &AsyncOperation::completed, mainWindow, [bondName, action, mainWindow]()
     {
-        if (action->GetState() == AsyncOperation::Completed && !action->IsFailed())
-        {
-            mainWindow->ShowStatusMessage(QString("Successfully deleted bond '%1'").arg(bondName), 5000);
-        } else
-        {
-            QMessageBox::warning(mainWindow, "Delete Bond Failed", QString("Failed to delete bond '%1'.\n\n%2").arg(bondName, action->GetErrorMessage()));
-        }
-        // Auto-delete when complete
+        mainWindow->ShowStatusMessage(tr("Successfully deleted bond '%1'").arg(bondName), 5000);
         action->deleteLater();
     }, Qt::QueuedConnection);
+    connect(action, &AsyncOperation::failed, mainWindow, [bondName, action, mainWindow](const QString& error)
+    {
+        QMessageBox::critical(mainWindow, tr("Delete Bond"), tr("Failed to delete bond '%1'.\n\n%2").arg(bondName, error));
+        action->deleteLater();
+    }, Qt::QueuedConnection);
+    connect(action, &AsyncOperation::cancelled, action, &QObject::deleteLater);
 
     // Run action asynchronously
     action->RunAsync();
@@ -239,20 +221,9 @@ void DestroyBondCommand::checkManagementImpact(const QSharedPointer<Network>& ne
             continue;
 
         if (pif->Management())
-        {
-            // Check if this is the primary management interface (host.address matches PIF.IP)
-            QSharedPointer<Host> host = pif->GetHost();
-            const QString hostAddress = host ? host->GetAddress() : QString();
-            const QString pifIP = pif->IP();
-
-            if (hostAddress == pifIP)
-            {
-                affectsPrimary = true;
-            } else
-            {
-                affectsSecondary = true;
-            }
-        }
+            affectsPrimary = true;
+        else if (pif->IsSecondaryManagementInterface(true))
+            affectsSecondary = true;
     }
 }
 
