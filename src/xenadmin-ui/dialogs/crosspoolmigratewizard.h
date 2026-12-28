@@ -44,6 +44,7 @@ class MainWindow;
 class VM;
 class XenConnection;
 class QComboBox;
+class VIF;
 class SrPicker;
 class QPushButton;
 class QTableWidget;
@@ -181,6 +182,8 @@ class CrossPoolMigrateWizard : public QWizard
         void updateStorageMapping();
         void updateNetworkMapping();
         void populateStorageMappings();
+        //! Offers the networks the target can use, and selects the one that is called like the current one
+        void fillNetworkCombo(QComboBox* combo, const QSharedPointer<VIF>& vif) const;
         void populateNetworkMappings();
         void populateTransferNetworks();
         void updateSummary();

@@ -42,6 +42,7 @@
 #include <QThreadPool>
 #include <QApplication>
 #include <QVector>
+#include <algorithm>
 #include "crosspoolmigratewizard.h"
 #include "crosspoolmigratewizardpages.h"
 #include "crosspoolmigratewizard_copymodepage.h"
@@ -51,6 +52,8 @@
 #include "../commands/vm/vmoperationhelpers.h"
 #include "../controls/srpicker.h"
 #include "../widgets/wizardnavigationpane.h"
+#include "../settingsmanager.h"
+#include "xenlib/utils/misc.h"
 #include "xenlib/xen/host.h"
 #include "xenlib/xen/network.h"
 #include "xenlib/xen/pif.h"
@@ -664,6 +667,15 @@ bool CrossPoolMigrateWizard::validateCurrentPage()
     }
     else if (this->currentId() == Page_Network)
     {
+        for (int row = 0; this->m_networkTable && row < this->m_networkTable->rowCount(); ++row)
+        {
+            QComboBox* combo = qobject_cast<QComboBox*>(this->m_networkTable->cellWidget(row, 2));
+            if (combo && combo->currentIndex() < 0)
+            {
+                QMessageBox::warning(this, tr("Cross Pool Migrate"), tr("The target server has no network that can be used."));
+                return false;
+            }
+        }
         this->updateNetworkMapping();
     }
 
@@ -1270,6 +1282,40 @@ void CrossPoolMigrateWizard::populateStorageMappings()
     this->m_storageTable->resizeRowsToContents();
 } 
 
+void CrossPoolMigrateWizard::fillNetworkCombo(QComboBox* combo, const QSharedPointer<VIF>& vif) const
+{
+    XenCache* cache = this->m_targetConnection->GetCache();
+    QStringList hostRefs{this->m_targetHostRef};
+    if (this->m_targetHostRef.isEmpty()) // Any server of the pool, so all of them need the network
+        hostRefs = cache->GetAllRefs(XenObjectType::Host);
+
+    QList<QSharedPointer<Network>> networks = cache->GetAll<Network>();
+    std::sort(networks.begin(), networks.end(), [](const QSharedPointer<Network>& a, const QSharedPointer<Network>& b)
+    {
+        return Misc::NaturalCompare(a->GetName(), b->GetName()) < 0;
+    });
+
+    const bool showHidden = SettingsManager::instance().GetShowHiddenObjects();
+    for (const QSharedPointer<Network>& network : networks)
+    {
+        if (network->IsGuestInstallerNetwork() || !network->Show(showHidden) || network->IsMember() || network->IsSriov())
+            continue;
+
+        // Internal networks have no PIFs and exist on all servers
+        const bool visible = network->GetPIFRefs().isEmpty() || std::all_of(hostRefs.cbegin(), hostRefs.cend(), [&](const QString& hostRef)
+        {
+            return hostCanSeeNetwork(cache, hostRef, network->OpaqueRef());
+        });
+        if (visible)
+            combo->addItem(network->GetName(), network->OpaqueRef());
+    }
+
+    const QSharedPointer<Network> current = vif->GetNetwork();
+    const int sameName = current ? combo->findText(current->GetName(), Qt::MatchFixedString | Qt::MatchCaseSensitive) : -1;
+    if (sameName >= 0)
+        combo->setCurrentIndex(sameName);
+}
+
 void CrossPoolMigrateWizard::populateNetworkMappings()
 {
     if (!this->m_networkTable || this->m_vms.isEmpty() || !this->m_sourceConnection)
@@ -1282,7 +1328,6 @@ void CrossPoolMigrateWizard::populateNetworkMappings()
     if (!sourceCache || !targetCache)
         return;
 
-    QList<QSharedPointer<Network>> targetNetworks = targetCache->GetAll<Network>();
     int row = 0;
     for (const QSharedPointer<VM>& vmItem : this->m_vms)
     {
@@ -1310,13 +1355,7 @@ void CrossPoolMigrateWizard::populateNetworkMappings()
             this->m_networkTable->setItem(row, 1, vifItem);
 
             QComboBox* netCombo = new QComboBox(this->m_networkTable);
-            for (const QSharedPointer<Network>& net : targetNetworks)
-            {
-                if (!net || !net->IsValid())
-                    continue;
-                netCombo->addItem(net->GetName(), net->OpaqueRef());
-            }
-
+            this->fillNetworkCombo(netCombo, vif);
             this->m_networkTable->setCellWidget(row, 2, netCombo);
             row++;
         }
@@ -1342,13 +1381,7 @@ void CrossPoolMigrateWizard::populateNetworkMappings()
             this->m_networkTable->setItem(row, 1, vifItem);
 
             QComboBox* netCombo = new QComboBox(this->m_networkTable);
-            for (const QSharedPointer<Network>& net : targetNetworks)
-            {
-                if (!net || !net->IsValid())
-                    continue;
-                netCombo->addItem(net->GetName(), net->OpaqueRef());
-            }
-
+            this->fillNetworkCombo(netCombo, snapVif);
             this->m_networkTable->setCellWidget(row, 2, netCombo);
             row++;
         }
