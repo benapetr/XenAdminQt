@@ -554,6 +554,12 @@ void NetworkingPropertiesDialog::collateChanges(NetworkingPropertiesPage* page,
         {
             newNames.append({pif, newPurpose});
         }
+    } else if (changed)
+    {
+        // The interface may have been a secondary one so far, only those have a name
+        QVariantMap otherConfig = pif->GetOtherConfig();
+        otherConfig.remove("management_purpose");
+        newData["other_config"] = otherConfig;
     }
 
     if (changed)
@@ -604,16 +610,6 @@ void NetworkingPropertiesDialog::accept()
         }
     }
 
-    QSharedPointer<PIF> newManagement;
-    for (const auto& pair : newPifs)
-    {
-        if (pair.first && pair.first->Management())
-        {
-            newManagement = pair.first;
-            break;
-        }
-    }
-
     auto getPifData = [&updatedPifs](const QSharedPointer<PIF>& pif)
     {
         if (!pif)
@@ -627,12 +623,26 @@ void NetworkingPropertiesDialog::accept()
         return pif->GetData();
     };
 
+    // The cache still has the present management interface, the new one is only in the changed data
+    QSharedPointer<PIF> newManagement;
+    for (const auto& pair : newPifs)
+    {
+        if (getPifData(pair.first).value("management").toBool())
+        {
+            newManagement = pair.first;
+            break;
+        }
+    }
+
     bool managementIpChanged = false;
     bool displayWarning = false;
     if (downManagement)
     {
         if (!newManagement)
-            throw std::runtime_error("Missing new management interface");
+        {
+            QMessageBox::warning(this, tr("Network reconfiguration"), tr("The network configuration could not be applied."));
+            return;
+        }
 
         QVariantMap oldData = getPifData(downManagement);
         QVariantMap newData = getPifData(newManagement);

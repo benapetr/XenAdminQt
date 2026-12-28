@@ -128,41 +128,47 @@ void ChangeNetworkingAction::run()
         int inc = totalOps > 0 ? (isPool ? 50 : 100) / totalOps : 100;
         int progress = 0;
 
-        // Phase 1: Bring up/reconfigure new PIFs on supporters first, then coordinator
-        if (isPool)
+        // An interface that stops being the management interface but gets new settings has to wait until management has
+        // moved, changing it earlier would cut the connection to the server before that
+        const bool movesManagement = !this->m_newManagementPifRef.isEmpty() && !this->m_oldManagementPifRef.isEmpty();
+        QList<PifConfiguration> configurations = this->m_configurations;
+        QList<PifConfiguration> oldManagementConfigurations;
+        if (movesManagement)
         {
-            for (const PifConfiguration& configuration : this->m_configurations)
+            for (int i = configurations.size() - 1; i >= 0; --i)
             {
-                progress += inc;
-                this->bringUpOnHosts(configuration, false, progress); // Supporters
+                if (configurations.at(i).pifRef == this->m_oldManagementPifRef)
+                    oldManagementConfigurations.append(configurations.takeAt(i));
             }
         }
 
-        for (const PifConfiguration& configuration : this->m_configurations)
+        // Bring up / reconfigure on supporters first, then on the coordinator (or single host)
+        auto bringUpAll = [this, isPool, inc, &progress](const QList<PifConfiguration>& list)
         {
-            progress += inc;
-            this->bringUpOnHosts(configuration, true, progress); // Coordinator (or single host)
-        }
-
-        // Phase 2: Reconfigure management interface if requested
-        if (!this->m_newManagementPifRef.isEmpty() && !this->m_oldManagementPifRef.isEmpty())
-        {
-            QSharedPointer<PIF> newPif = this->GetConnection()->GetCache()->ResolveObject<PIF>(this->m_newManagementPifRef);
-            QSharedPointer<PIF> oldPif = this->GetConnection()->GetCache()->ResolveObject<PIF>(this->m_oldManagementPifRef);
-
-            // Check if we should clear the old management IP
-            bool clearDownManagementIP = true;
-            for (const PifConfiguration& configuration : this->m_configurations)
+            if (isPool)
             {
-                QSharedPointer<PIF> pif = this->GetConnection()->GetCache()->ResolveObject<PIF>(configuration.pifRef);
-                if (!pif || !pif->IsValid() || !oldPif || !oldPif->IsValid())
-                    continue;
-                if (pif->GetUUID() == oldPif->GetUUID())
+                for (const PifConfiguration& configuration : list)
                 {
-                    clearDownManagementIP = false;
-                    break;
+                    progress += inc;
+                    this->bringUpOnHosts(configuration, false, progress);
                 }
             }
+
+            for (const PifConfiguration& configuration : list)
+            {
+                progress += inc;
+                this->bringUpOnHosts(configuration, true, progress);
+            }
+        };
+
+        // Phase 1: Bring up/reconfigure new PIFs
+        bringUpAll(configurations);
+
+        // Phase 2: Reconfigure management interface if requested
+        if (movesManagement)
+        {
+            const bool clearDownManagementIP = oldManagementConfigurations.isEmpty();
+            bool moved = false;
 
             if (isPool)
             {
@@ -177,22 +183,16 @@ void ChangeNetworkingAction::run()
                     try
                     {
                         NetworkingActionHelpers::poolReconfigureManagement(
-                            this, poolRef, this->m_newManagementPifRef, this->m_oldManagementPifRef, progress);
-
-                        this->SetDescription("Network configuration complete");
-                        this->GetConnection()->SetExpectDisruption(false);
-                        return; // Pool reconfiguration handles everything
+                            this, poolRef, this->m_newManagementPifRef, this->m_oldManagementPifRef, progress, clearDownManagementIP);
+                        moved = true; // On all hosts
 
                     } catch (const std::exception& e)
                     {
                         qWarning() << "Pool management reconfiguration not available, falling back to host-by-host:" << e.what();
-                        // Fall back to host-by-host reconfiguration
-                        NetworkingActionHelpers::reconfigureManagement(
-                            this, this->m_oldManagementPifRef, this->m_newManagementPifRef,
-                            false, true, progress, clearDownManagementIP); // Supporters
                     }
                 }
-                else
+
+                if (!moved)
                 {
                     NetworkingActionHelpers::reconfigureManagement(
                         this, this->m_oldManagementPifRef, this->m_newManagementPifRef,
@@ -200,10 +200,15 @@ void ChangeNetworkingAction::run()
                 }
             }
 
-            progress += inc;
-            NetworkingActionHelpers::reconfigureManagement(
-                this, this->m_oldManagementPifRef, this->m_newManagementPifRef,
-                true, true, progress, clearDownManagementIP); // Coordinator or single host
+            if (!moved)
+            {
+                progress += inc;
+                NetworkingActionHelpers::reconfigureManagement(
+                    this, this->m_oldManagementPifRef, this->m_newManagementPifRef,
+                    true, true, progress, clearDownManagementIP); // Coordinator or single host
+            }
+
+            bringUpAll(oldManagementConfigurations);
         }
 
         // Phase 3: Bring down old PIFs on supporters first, then coordinator

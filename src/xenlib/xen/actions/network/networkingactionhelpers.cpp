@@ -341,7 +341,7 @@ void NetworkingActionHelpers::reconfigureManagement(AsyncOperation* action, cons
     }
 }
 
-void NetworkingActionHelpers::poolReconfigureManagement(AsyncOperation* action, const QString& poolRef, const QString& upPifRef, const QString& downPifRef, int hi)
+void NetworkingActionHelpers::poolReconfigureManagement(AsyncOperation* action, const QString& poolRef, const QString& upPifRef, const QString& downPifRef, int hi, bool bringDownDownPif)
 {
     QSharedPointer<PIF> downPif = resolvePif(action, downPifRef);
     QSharedPointer<PIF> upPif = resolvePif(action, upPifRef);
@@ -362,9 +362,15 @@ void NetworkingActionHelpers::poolReconfigureManagement(AsyncOperation* action, 
     action->SetDescription("Waiting for pool members to recover...");
     waitForMembersToRecover(action->GetConnection(), poolRef);
 
-    // Phase 3: Clear IP on supporters, then coordinator
-    forSomeHosts(action, downPifRef, false, true, lo + 2 * inc, clearIP);
-    forSomeHosts(action, downPifRef, true, true, hi, clearIP);
+    // Phase 3: Clear IP on supporters, then coordinator if requested
+    if (bringDownDownPif)
+    {
+        forSomeHosts(action, downPifRef, false, true, lo + 2 * inc, clearIP);
+        forSomeHosts(action, downPifRef, true, true, hi, clearIP);
+    } else
+    {
+        action->SetPercentComplete(hi);
+    }
 }
 
 void NetworkingActionHelpers::bringUp(AsyncOperation* action, const PifConfiguration& configuration, const QString& existingPifRef, int hi)
@@ -387,8 +393,8 @@ void NetworkingActionHelpers::bringUp(AsyncOperation* action, const PifConfigura
              << configuration.gateway << configuration.dns;
     action->SetDescription(QString("Bringing up interface %1...").arg(pifName));
 
-    // Set management_purpose and disallow_unplug
-    if (!isPrimary)
+    // Set management_purpose and disallow_unplug. An interface that becomes the primary one loses its name.
+    if (!isPrimary || !getManagementPurpose(existingPif).isEmpty())
         setManagementPurpose(action->GetSession(), existingPifRef, configuration.managementPurpose);
     XenAPI::PIF::set_disallow_unplug(action->GetSession(), existingPifRef, !isPrimary);
 

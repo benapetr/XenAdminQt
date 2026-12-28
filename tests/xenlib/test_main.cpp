@@ -5249,6 +5249,130 @@ private slots:
         QCOMPARE(settings, wanted);
     }
 
+    void managementCanSwapNetworks_data()
+    {
+        QTest::addColumn<bool>("isPool");
+        QTest::addColumn<bool>("swap"); // The old management interface stays in use, as a secondary one
+        QTest::addColumn<QStringList>("wanted");
+        QTest::newRow("move, server") << false << false << QStringList{
+            "ip s1 Static 10.0.0.1", "move s1", "ip m1 None "};
+        QTest::newRow("swap, server") << false << true << QStringList{
+            "ip s1 Static 10.0.0.1", "move s1", "ip m1 Static 10.1.0.1"};
+        QTest::newRow("move, pool") << true << false << QStringList{
+            "ip s2 Static 10.0.0.2", "ip s1 Static 10.0.0.1", "move all to netS", "ip m2 None ", "ip m1 None ", "ip x2 None ", "ip x1 None "};
+        QTest::newRow("swap, pool") << true << true << QStringList{
+            "ip s2 Static 10.0.0.2", "ip s1 Static 10.0.0.1", "move all to netS", "ip m2 Static 10.1.0.2", "ip m1 Static 10.1.0.1", "ip x2 None ", "ip x1 None "};
+    }
+
+    void managementCanSwapNetworks()
+    {
+        if (!QSslSocket::supportsSsl())
+            QSKIP("TLS backend unavailable");
+        QFETCH(bool, isPool);
+        QFETCH(bool, swap);
+        QFETCH(QStringList, wanted);
+
+        XenConnection connection;
+        XenCache* cache = connection.GetCache();
+        QMutex mutex;
+        QStringList calls;
+        QMap<QString, QString> names{{"s1", "storage"}, {"s2", "storage"}, {"x1", "other"}, {"x2", "other"}};
+        TransportTestServer api(QFINDTESTDATA("transport-testdata/server-cert.pem"), QFINDTESTDATA("transport-testdata/server-key.pem"),
+                                {TransportTestServer::Login});
+        api.setKeepAlive();
+        api.setHandler([&](const QString& method, const QJsonArray& params, QJsonValue& answer)
+        {
+            QMutexLocker locker(&mutex);
+            const QString ref = params.at(1).toString();
+            answer = "";
+            if (method == "PIF.remove_from_other_config")
+                names.remove(ref);
+            else if (method == "PIF.add_to_other_config" && !names.contains(ref))
+                names.insert(ref, params.at(3).toString());
+            else if (method.startsWith("Async."))
+            {
+                if (method == "Async.PIF.reconfigure_ip")
+                    calls.append(QStringList{"ip", ref, params.at(2).toString(), params.at(3).toString()}.join(' '));
+                else if (method == "Async.host.management_reconfigure")
+                    calls.append("move " + ref);
+                else if (method == "Async.pool.management_reconfigure")
+                    calls.append("move all to " + ref);
+                else
+                    calls.append(method);
+                answer = "OpaqueRef:task";
+            } else if (method == "task.get_record")
+                answer = QJsonObject{{"status", "success"}, {"progress", 1.0}, {"result", ""}, {"error_info", QJsonArray()}};
+            else if (method != "PIF.set_disallow_unplug" && method != "task.destroy")
+                return false;
+            return true;
+        });
+        const int port = api.startListening();
+        QVERIFY(port > 0);
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected() && connection.IsConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+        const auto noSession = qScopeGuard([&connection]() { connection.SetSession(nullptr); });
+
+        const QStringList numbers = isPool ? QStringList{"1", "2"} : QStringList{"1"};
+        cache->Update(XenObjectType::Pool, "pool", {{"uuid", "pool"}, {"name_label", "pool"}, {"master", "host1"}});
+        for (const QString& kind : {QString("m"), QString("s"), QString("x")})
+        {
+            QVariantList pifs;
+            for (const QString& n : numbers)
+            {
+                pifs.append(kind + n);
+                cache->Update(XenObjectType::PIF, kind + n, {{"uuid", kind + n}, {"device", "eth"}, {"host", "host" + n}, {"network", "net" + kind.toUpper()},
+                    {"management", kind == "m"}, {"ip_configuration_mode", "Static"}, {"IP", (kind == "m" ? "10.0.0." : "10.1.0.") + n}, {"currently_attached", true},
+                    {"other_config", kind == "m" ? QVariantMap() : QVariantMap{{"management_purpose", names.value(kind + n)}}}});
+            }
+            cache->Update(XenObjectType::Network, "net" + kind.toUpper(), {{"uuid", "net" + kind}, {"PIFs", pifs}});
+        }
+        for (const QString& n : numbers)
+        {
+            cache->Update(XenObjectType::Host, "host" + n, {{"uuid", "host" + n}, {"name_label", "host" + n}, {"metrics", "metrics" + n},
+                {"license_params", QVariantMap{{"restrict_management_on_vlan", "false"}}}});
+            cache->Update(XenObjectType::HostMetrics, "metrics" + n, {{"uuid", "metrics" + n}, {"live", false}});
+        }
+        QTimer recovery; // The action waits until the members were away and are back
+        connect(&recovery, &QTimer::timeout, [&]()
+        {
+            QMutexLocker locker(&mutex);
+            if (calls.contains("move all to netS"))
+                cache->Update(XenObjectType::HostMetrics, "metrics2", {{"uuid", "metrics2"}, {"live", true}});
+        });
+        recovery.start(500);
+
+        // The dialog puts the management interface last
+        QList<PifConfiguration> configurations;
+        if (swap)
+            configurations.append(PifConfiguration::FromRecord("m1", {{"ip_configuration_mode", "Static"}, {"IP", "10.1.0.1"}, {"netmask", "255.255.255.0"},
+                {"other_config", QVariantMap{{"management_purpose", "storage"}}}}));
+        configurations.append(PifConfiguration::FromRecord("s1", {{"ip_configuration_mode", "Static"}, {"IP", "10.0.0.1"}, {"netmask", "255.255.255.0"}}));
+        ChangeNetworkingAction action(&connection, isPool ? cache->ResolveObject<Pool>("pool") : QSharedPointer<Pool>(), cache->ResolveObject<Host>("host1"),
+                                      configurations, isPool ? QStringList{"x1"} : QStringList(), "s1", "m1", false);
+        action.RunAsync();
+        QTRY_VERIFY_WITH_TIMEOUT(action.GetState() > AsyncOperation::Running, 15000);
+        QThreadPool::globalInstance()->waitForDone(5000);
+        QCOMPARE(action.GetErrorMessage(), QString());
+        QCOMPARE(calls, wanted);
+        QMap<QString, QString> wantedNames;
+        for (const QString& n : numbers)
+        {
+            if (swap)
+                wantedNames.insert("m" + n, "storage");
+        }
+        if (!isPool)
+        {
+            wantedNames.insert("x1", "other");
+            wantedNames.insert("x2", "other");
+            wantedNames.insert("s2", "storage");
+        }
+        QCOMPARE(names, wantedNames);
+    }
+
     void userMayLookAtACertificateForLong()
     {
         TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"),

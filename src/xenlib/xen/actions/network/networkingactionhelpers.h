@@ -136,8 +136,9 @@ class NetworkingActionHelpers
          * @param upPifRef New management PIF reference (on coordinator)
          * @param downPifRef Current management PIF reference (on coordinator)
          * @param hi Progress percentage target (0-100)
+         * @param bringDownDownPif If true, clear the IP of the old management PIFs
          */
-        static void poolReconfigureManagement(AsyncOperation* action, const QString& poolRef, const QString& upPifRef, const QString& downPifRef, int hi);
+        static void poolReconfigureManagement(AsyncOperation* action, const QString& poolRef, const QString& upPifRef, const QString& downPifRef, int hi, bool bringDownDownPif);
 
         /**
          * @brief Bring up a PIF with IP configuration

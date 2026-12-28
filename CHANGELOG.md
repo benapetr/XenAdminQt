@@ -243,6 +243,9 @@ are omitted.
 - The subnet mask, gateway, DNS servers and DHCP or static mode entered for a network
   interface are no longer lost, and settings that the server refused aren't shown as if
   they were in use
+- Moving the management interface to another network in Configure IP Addresses no longer
+  crashes, and it can swap networks with a secondary interface without losing the
+  connection to the server before management has moved
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
 
