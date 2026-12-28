@@ -311,6 +311,7 @@ void NewSRWizard::onPageChanged(int pageId)
     {
         this->collectNameAndDescription();
         this->collectConfiguration();
+        this->nameFibreDevices();
         this->updateSummary();
     }
 }
@@ -2255,6 +2256,8 @@ QList<NewSRWizard::PlannedAction> NewSRWizard::buildPlannedActions(const QShared
             }
 
             appendPlan(existingUuid, deviceConfig, defaultSmConfig, srType);
+            if (!device.srName.isEmpty())
+                plans.last().srName = device.srName;
         }
 
         return plans;
@@ -2360,13 +2363,33 @@ QString NewSRWizard::getLocalSrTypeString() const
     return "ext";
 }
 
+// C# NewSRWizard.CanShowLVMoHBASummaryPage: every LUN gets an SR with a name of its own
+void NewSRWizard::nameFibreDevices()
+{
+    QStringList names;
+    for (const QSharedPointer<SR>& sr : this->m_connection->GetCache()->GetAll<SR>(XenObjectType::SR))
+        names.append(sr->GetName());
+
+    for (int i = 0; i < this->m_plannedFibreDevices.size(); ++i)
+    {
+        QString name = this->m_srName;
+        for (int n = 1; i > 0 && names.contains(name); ++n)
+            name = QString("%1 (%2)").arg(this->m_srName).arg(n);
+        this->m_plannedFibreDevices[i].srName = name;
+        names.append(name);
+    }
+}
+
 void NewSRWizard::updateSummary()
 {
     QString summary;
     QTextStream stream(&summary);
 
     stream << QString("<b>Storage Repository Type:</b> %1<br>").arg(this->formatSRTypeString(this->m_selectedSRType));
-    stream << QString("<b>Name:</b> %1<br>").arg(this->m_srName);
+    QStringList names;
+    for (const FibreChannelDevice& device : this->m_plannedFibreDevices)
+        names.append(device.srName);
+    stream << QString("<b>Name:</b> %1<br>").arg(names.size() > 1 ? names.join(", ") : this->m_srName);
     if (!this->m_srDescription.isEmpty())
         stream << QString("<b>Description:</b> %1<br>").arg(this->m_srDescription);
 

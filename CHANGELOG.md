@@ -442,6 +442,8 @@ are omitted.
 - When some of several LUNs fail, Finish tries only those again
 - The Power On tab of the pool properties lists the servers of the pool and saves their
   settings
+- New Storage wizard: when several LUNs are selected, each gets a storage repository with
+  a name of its own ("name", "name (1)", …) instead of all of them the same name
 
 ## [v0.2.0-beta] - 2026-11-26
 

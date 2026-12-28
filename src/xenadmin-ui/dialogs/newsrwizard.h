@@ -86,6 +86,7 @@ class NewSRWizard : public QWizard
             QString existingSrUuid;
             QVariantMap existingSrConfiguration;
             QString srType; //!< Of the SR to create or to reattach
+            QString srName;
         };
 
         explicit NewSRWizard(XenConnection* connection, MainWindow* parent = nullptr);
@@ -212,6 +213,7 @@ class NewSRWizard : public QWizard
         void updateConfigurationSection();
         void updateNavigationSelection();
         void generateDefaultName();
+        void nameFibreDevices();
         void updateSummary();
         bool validateTypePage() const;
         bool validateNamePage() const;
