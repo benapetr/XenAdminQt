@@ -130,6 +130,12 @@ namespace XenAPI
             static void set_name_label(Session* session, const QString& host, const QString& value);
 
             /**
+             * @brief Set how the host is powered on remotely
+             * Matches C# Host.set_power_on_mode()
+             */
+            static void set_power_on_mode(Session* session, const QString& host, const QString& mode, const QVariantMap& config);
+
+            /**
              * @brief Set the name_description field
              * Matches C# Host.set_name_description()
              */

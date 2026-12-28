@@ -250,6 +250,20 @@ namespace XenAPI
         api.ParseJsonRpcResponse(response);
     }
 
+    void Host::set_power_on_mode(Session* session, const QString& host, const QString& mode, const QVariantMap& config)
+    {
+        if (!session || !session->IsLoggedIn())
+            throw std::runtime_error("Not connected to XenServer");
+
+        QVariantList params;
+        params << session->GetSessionID() << host << mode << config;
+
+        XenRpcAPI api(session);
+        QByteArray request = api.BuildJsonRpcCall("host.set_power_on_mode", params);
+        QByteArray response = session->SendApiRequest(request);
+        api.ParseJsonRpcResponse(response);
+    }
+
     void Host::set_name_description(Session* session, const QString& host, const QString& value)
     {
         if (!session || !session->IsLoggedIn())

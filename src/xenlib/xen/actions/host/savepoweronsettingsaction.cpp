@@ -30,11 +30,10 @@
 #include "../../session.h"
 #include "../../pool.h"
 #include "../../host.h"
-#include "../../api.h"
+#include "../../xenapi/xenapi_Host.h"
 #include "../../xenapi/xenapi_Pool.h"
 #include "../../xenapi/xenapi_Secret.h"
 #include "../../../xencache.h"
-#include "../../../utils/misc.h"
 #include "../../apiversion.h"
 #include <QDebug>
 
@@ -128,7 +127,6 @@ void SavePowerOnSettingsAction::saveHostConfig(const QString& hostRef, const Pow
 {
     XenConnection* conn = this->GetConnection();
     Session* session = this->GetSession();
-    XenRpcAPI api(session);
 
     QString modeString = mode.toString();
     QMap<QString, QString> config;
@@ -148,7 +146,7 @@ void SavePowerOnSettingsAction::saveHostConfig(const QString& hostRef, const Pow
 
         if (!mode.password.isEmpty())
         {
-            createdSecretUuid = this->createSecret(mode.password);
+            createdSecretUuid = XenAPI::Secret::create(session, mode.password);
             config["power_on_password_secret"] = createdSecretUuid;
         } else if (!mode.passwordSecretUuid.isEmpty())
         {
@@ -167,7 +165,7 @@ void SavePowerOnSettingsAction::saveHostConfig(const QString& hostRef, const Pow
             QString password = config["power_on_password_secret"];
             if (!password.isEmpty() && password != mode.passwordSecretUuid)
             {
-                createdSecretUuid = this->createSecret(password);
+                createdSecretUuid = XenAPI::Secret::create(session, password);
                 config["power_on_password_secret"] = createdSecretUuid;
             } else if (password.isEmpty() && !mode.passwordSecretUuid.isEmpty())
             {
@@ -186,27 +184,9 @@ void SavePowerOnSettingsAction::saveHostConfig(const QString& hostRef, const Pow
         configMap[it.key()] = it.value();
     }
     
-    // Call Host.set_power_on_mode
-    QVariantList params;
-    params << session->GetSessionID();
-    params << hostRef;
-    params << modeString;
-    params << configMap;
-    
     try
     {
-        QByteArray request = api.BuildJsonRpcCall("host.set_power_on_mode", params);
-        QByteArray response = conn->SendRequest(request);
-        QVariant result = api.ParseJsonRpcResponse(response);
-        if (Misc::QVariantIsMap(result))
-        {
-            QVariantMap resultMap = result.toMap();
-            if (resultMap.value("Status").toString() != "Success")
-            {
-                QString error = resultMap.value("ErrorDescription").toStringList().join(": ");
-                throw std::runtime_error(error.toStdString());
-            }
-        }
+        XenAPI::Host::set_power_on_mode(session, hostRef, modeString, configMap);
     } catch (...) {
         if (!createdSecretUuid.isEmpty())
         {
@@ -214,7 +194,7 @@ void SavePowerOnSettingsAction::saveHostConfig(const QString& hostRef, const Pow
             {
                 const QString secretRef = XenAPI::Secret::get_by_uuid(session, createdSecretUuid);
                 if (!secretRef.isEmpty())
-                    this->destroySecret(secretRef);
+                    XenAPI::Secret::destroy(session, secretRef);
             }
             catch (...)
             {
@@ -233,66 +213,4 @@ void SavePowerOnSettingsAction::saveHostConfig(const QString& hostRef, const Pow
             XenAPI::Pool::send_wlb_configuration(session, config);
         }
     }
-}
-
-QString SavePowerOnSettingsAction::createSecret(const QString& value)
-{
-    XenConnection* conn = this->GetConnection();
-    Session* session = this->GetSession();
-    XenRpcAPI api(session);
-    
-    // Create a secret to store the password
-    QVariantMap secretRecord;
-    secretRecord["value"] = value;
-    secretRecord["other_config"] = QVariantMap();
-    
-    QVariantList params;
-    params << session->GetSessionID();
-    params << secretRecord;
-    
-    QByteArray request = api.BuildJsonRpcCall("secret.create", params);
-    QByteArray response = conn->SendRequest(request);
-    
-    QVariant result = api.ParseJsonRpcResponse(response);
-    if (Misc::QVariantIsMap(result))
-    {
-        QVariantMap resultMap = result.toMap();
-        if (resultMap.value("Status").toString() == "Success")
-        {
-            QString secretRef = resultMap.value("Value").toString();
-            
-            // Get the UUID of the secret
-            params.clear();
-            params << session->GetSessionID();
-            params << secretRef;
-            
-            request = api.BuildJsonRpcCall("secret.get_uuid", params);
-            response = conn->SendRequest(request);
-            
-            result = api.ParseJsonRpcResponse(response);
-            if (Misc::QVariantIsMap(result))
-            {
-                resultMap = result.toMap();
-                if (resultMap.value("Status").toString() == "Success")
-                    return resultMap.value("Value").toString();
-            }
-        }
-    }
-    
-    throw std::runtime_error("Failed to create secret");
-}
-
-void SavePowerOnSettingsAction::destroySecret(const QString& secretRef)
-{
-    XenConnection* conn = this->GetConnection();
-    Session* session = this->GetSession();
-    XenRpcAPI api(session);
-    
-    QVariantList params;
-    params << session->GetSessionID();
-    params << secretRef;
-    
-    QByteArray request = api.BuildJsonRpcCall("secret.destroy", params);
-    conn->SendRequest(request);
-    // Ignore errors when destroying secrets
 }

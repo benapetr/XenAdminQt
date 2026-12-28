@@ -92,8 +92,6 @@ class SavePowerOnSettingsAction : public AsyncOperation
 
     private:
         void saveHostConfig(const QString& hostRef, const PowerOnMode& mode);
-        QString createSecret(const QString& value);
-        void destroySecret(const QString& secretRef);
 
         QList<QPair<QString, PowerOnMode>> m_hostModes;
 };

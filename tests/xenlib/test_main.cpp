@@ -5,6 +5,7 @@
 #include "xenlib/xen/vif.h"
 #include "xenlib/xen/vm.h"
 #include "xenlib/xen/vdi.h"
+#include "xenlib/xen/actions/host/savepoweronsettingsaction.h"
 #include "xenlib/xen/actions/vm/createcddriveaction.h"
 #include "xenlib/xen/sr.h"
 #include "xenlib/xen/resourcereport.h"
@@ -3063,6 +3064,92 @@ private slots:
         QCOMPARE(platform, (QJsonObject{{"viridian", "true"}, {"cores-per-socket", "2"}, {"secureboot", "true"}}));
         QCOMPARE(bootParams, (QJsonObject{{"order", "ndc"}, {"kept", "yes"}, {"firmware", "uefi"}}));
         QCOMPARE(vtpms, QStringList("OpaqueRef:new"));
+    }
+
+    void powerOnSettingsAreSaved_data()
+    {
+        QTest::addColumn<int>("type");
+        QTest::addColumn<QString>("mode");
+        QTest::addColumn<QStringList>("calls");
+        QTest::addColumn<bool>("refused");
+        const QStringList plain{"host.set_power_on_mode"};
+        const QStringList secret{"secret.create", "secret.get_uuid", "host.set_power_on_mode"};
+        QTest::newRow("disabled") << int(PowerOnMode::Disabled) << "" << plain << false;
+        QTest::newRow("wake on lan") << int(PowerOnMode::WakeOnLAN) << "wake-on-lan" << plain << false;
+        QTest::newRow("DRAC") << int(PowerOnMode::DRAC) << "DRAC" << secret << false;
+        QTest::newRow("custom") << int(PowerOnMode::Custom) << "own" << secret << false;
+        QTest::newRow("refused") << int(PowerOnMode::DRAC) << "DRAC" << secret + QStringList{"secret.get_by_uuid", "secret.destroy"} << true;
+    }
+
+    void powerOnSettingsAreSaved()
+    {
+        if (!QSslSocket::supportsSsl())
+            QSKIP("TLS backend unavailable");
+        QFETCH(int, type);
+        QFETCH(QString, mode);
+        QFETCH(QStringList, calls);
+        QFETCH(bool, refused);
+        TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"),
+                                   QFINDTESTDATA("transport-testdata/server-key.pem"), {TransportTestServer::Login});
+        server.setKeepAlive();
+        server.setHandler([refused](const QString& method, const QJsonArray&, QJsonValue& answer)
+        {
+            if (method == "session.login_with_password")
+                return false;
+            if (method == "secret.create" || method == "secret.get_by_uuid")
+                answer = "OpaqueRef:secret";
+            else if (method == "secret.get_uuid")
+                answer = "secret-uuid";
+            else if (method == "host.set_power_on_mode" && refused)
+                answer = QJsonObject{{"api_error", QJsonArray{"HOST_POWER_ON_NOT_CONFIGURED", "h"}}};
+            else
+                answer = "";
+            return true;
+        });
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected() && connection.IsConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+        const auto noSession = qScopeGuard([&connection]() { connection.SetSession(nullptr); });
+
+        PowerOnMode settings;
+        settings.type = PowerOnMode::Type(type);
+        settings.customMode = "own";
+        settings.ipAddress = "10.0.0.9";
+        settings.username = "root";
+        settings.password = "password";
+        settings.customConfig = {{"key", "value"}, {"power_on_password_secret", "password"}};
+        XenConnection outer; // In the application, the sessions have the network connections
+        SavePowerOnSettingsAction action(&outer, {{"OpaqueRef:host", settings}}, true);
+        action.RunSync(&session);
+        QCOMPARE(action.HasError(), refused);
+
+        QStringList made;
+        for (const QJsonObject& request : server.recordedRequests())
+        {
+            const QString method = request.value("method").toString();
+            const QJsonArray params = request.value("params").toArray();
+            if (method.startsWith("secret.") || method.startsWith("host.set_"))
+                made << method;
+            if (method == "secret.create")
+                QCOMPARE(params.at(1).toObject().value("value").toString(), QString("password"));
+            if (method != "host.set_power_on_mode")
+                continue;
+            QCOMPARE(params.at(1).toString(), QString("OpaqueRef:host"));
+            QCOMPARE(params.at(2).toString(), mode);
+            QJsonObject config;
+            if (type == PowerOnMode::DRAC)
+                config = {{"power_on_ip", "10.0.0.9"}, {"power_on_user", "root"}, {"power_on_password_secret", "secret-uuid"}};
+            else if (type == PowerOnMode::Custom)
+                config = {{"key", "value"}, {"power_on_password_secret", "secret-uuid"}};
+            QCOMPARE(params.at(3).toObject(), config);
+        }
+        QCOMPARE(made, calls);
     }
 
     void protectedVmStart_data()

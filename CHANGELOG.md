@@ -291,6 +291,8 @@ are omitted.
   not of the server
 - Choosing a boot mode for a new VM undid network boot and the number of cores per socket
 - The "Assign vTPM" option for a new VM did nothing
+- Power-on settings of a server were not saved: Wake-on-LAN and "Disabled" were reported
+  as successful without being sent, all others failed
 
 ## [v0.2.0-beta] - 2026-11-26
 
