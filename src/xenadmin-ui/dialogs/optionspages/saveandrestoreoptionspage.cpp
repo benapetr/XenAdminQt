@@ -257,78 +257,43 @@ void SaveAndRestoreOptionsPage::requireMainPasswordCheckBox_Click()
     else
     {
         // User is trying to disable password protection
-        EnterMainPasswordDialog enterPassword(this->m_mainPasswordHash, this->m_mainPasswordHashSalt,
-                                             this->m_mainKeySalt, this->m_mainKdfIterations, this);
-        if (enterPassword.exec() == QDialog::Accepted)
-        {
-            this->m_mainKey.clear();
-            this->m_mainPasswordHash.clear();
-            this->m_mainPasswordHashSalt.clear();
-            this->m_mainKeySalt.clear();
-            this->ui->requireMainPasswordCheckBox->setChecked(false);
-            this->ui->changeMainPasswordButton->setEnabled(false);
-        }
-        else
-        {
-            this->ui->requireMainPasswordCheckBox->setChecked(true);
-        }
+        this->ui->requireMainPasswordCheckBox->setChecked(!this->removeMainPassword());
     }
 
     this->UpdateControlStates();
+}
+
+bool SaveAndRestoreOptionsPage::removeMainPassword()
+{
+    EnterMainPasswordDialog enterPassword(this->m_mainPasswordHash, this->m_mainPasswordHashSalt,
+                                          this->m_mainKeySalt, this->m_mainKdfIterations, this);
+    if (enterPassword.exec() != QDialog::Accepted)
+        return false;
+
+    this->m_mainKey.clear();
+    this->m_mainPasswordHash.clear();
+    this->m_mainPasswordHashSalt.clear();
+    this->m_mainKeySalt.clear();
+    this->ui->requireMainPasswordCheckBox->setChecked(false);
+    return true;
 }
 
 void SaveAndRestoreOptionsPage::saveStateCheckBox_Click()
 {
     // Matches C# SaveAndRestoreOptionsPage.saveStateCheckBox_Click()
     
-    // saveStateCheckBox.Checked was the state before the click
-    // if previously checked, the user is trying to clear it => authorization maybe required
-    // (depending on the state of the requireMainPasswordCheckBox; this should be cleared too if checked)
-
-    if (this->ui->saveStateCheckBox->isChecked() && this->ui->requireMainPasswordCheckBox->isChecked())
-    {
-        // Require password authorization to disable
-        EnterMainPasswordDialog enterPassword(this->m_mainPasswordHash, this->m_mainPasswordHashSalt,
-                                             this->m_mainKeySalt, this->m_mainKdfIterations, this);
-        if (enterPassword.exec() == QDialog::Accepted)
-        {
-            this->m_mainKey.clear();
-            this->m_mainPasswordHash.clear();
-            this->m_mainPasswordHashSalt.clear();
-            this->m_mainKeySalt.clear();
-            this->ui->requireMainPasswordCheckBox->setChecked(false);
-        }
-    } else
-    {
-        // No special handling needed
-    }
+    // Otherwise anyone at an open terminal could clear it and then set another main password.
+    // isChecked() is the state after the click
+    if (!this->ui->saveStateCheckBox->isChecked() && this->ui->requireMainPasswordCheckBox->isChecked())
+        this->ui->saveStateCheckBox->setChecked(!this->removeMainPassword());
 
     this->UpdateControlStates();
 }
 
 void SaveAndRestoreOptionsPage::savePasswordsCheckBox_Click()
 {
-    if (!this->ui->savePasswordsCheckBox->isChecked())
-    {
-        this->ui->autoReconnectCheckBox->setChecked(false);
-        if (this->ui->requireMainPasswordCheckBox->isChecked())
-        {
-            EnterMainPasswordDialog enterPassword(this->m_mainPasswordHash, this->m_mainPasswordHashSalt,
-                                                 this->m_mainKeySalt, this->m_mainKdfIterations, this);
-            if (enterPassword.exec() == QDialog::Accepted)
-            {
-                this->m_mainKey.clear();
-                this->m_mainPasswordHash.clear();
-                this->m_mainPasswordHashSalt.clear();
-                this->m_mainKeySalt.clear();
-                this->ui->requireMainPasswordCheckBox->setChecked(false);
-            }
-            else
-            {
-                this->ui->savePasswordsCheckBox->setChecked(true);
-            }
-        }
-    }
+    if (!this->ui->savePasswordsCheckBox->isChecked() && this->ui->requireMainPasswordCheckBox->isChecked())
+        this->ui->savePasswordsCheckBox->setChecked(!this->removeMainPassword());
 
     this->UpdateControlStates();
 }

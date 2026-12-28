@@ -84,6 +84,8 @@ class SaveAndRestoreOptionsPage : public IOptionsPage
 
     private:
         void UpdateControlStates();
+        //! Asks for the main password, and stops requiring it if it is right
+        bool removeMainPassword();
         void SaveEverything();
 
         Ui::SaveAndRestoreOptionsPage* ui;
