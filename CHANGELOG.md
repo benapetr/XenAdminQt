@@ -439,6 +439,7 @@ are omitted.
 - SMB storage can be created, scanned and reattached
 - "Reattach existing SR" needs a selected storage, and what was found is forgotten when
   the server or path changes
+- When some of several LUNs fail, Finish tries only those again
 
 ## [v0.2.0-beta] - 2026-11-26
 

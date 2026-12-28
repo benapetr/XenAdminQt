@@ -2562,6 +2562,24 @@ void NewSRWizard::accept()
         QDialog::accept();
         return;
     }
+
+    // Only the LUNs that failed are left for the next try
+    if (this->m_selectedSRType != SRType::HBA && this->m_selectedSRType != SRType::FCoE)
+        return;
+    const QList<FibreChannelDevice> devices = this->m_hasPlannedFibreDevices ? this->m_plannedFibreDevices : this->getSelectedFibreDevices();
+    QList<FibreChannelDevice> remaining;
+    for (int i = 0; i < devices.size(); ++i)
+    {
+        if (!actions.at(i)->IsCompleted() || actions.at(i)->HasError())
+            remaining.append(devices.at(i));
+    }
+    if (remaining.size() == devices.size())
+        return;
+    this->m_plannedFibreDevices = remaining;
+    this->m_hasPlannedFibreDevices = true;
+    QMessageBox::warning(this, this->windowTitle(),
+                         tr("%1 of %2 storage repositories were created or attached. Finish now tries only the others again.")
+                             .arg(devices.size() - remaining.size()).arg(devices.size()));
 }
 
 QString NewSRWizard::getSRTypeString() const
