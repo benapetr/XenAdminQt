@@ -649,6 +649,10 @@ bool CrossPoolMigrateWizard::validateCurrentPage()
         if (this->m_hostCombo && this->m_hostCombo->isEnabled() && !this->validateDestination(this->m_hostCombo))
             return false;
 
+        // What was chosen for another destination. The pages fill them again, but may be skipped now.
+        this->m_storageTable->setRowCount(0);
+        this->m_networkTable->setRowCount(0);
+
         this->updateDestinationMapping();
         this->updateWizardPages();
         this->updateNavigationPane();

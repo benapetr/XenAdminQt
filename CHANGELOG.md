@@ -413,6 +413,8 @@ are omitted.
   graphs or restoring the default ones asks first
 - The migrate wizard only offers storage that the target host can use and that has room
   for the disks
+- The migrate wizard no longer sends the networks chosen for an earlier destination after
+  going back
 
 ## [v0.2.0-beta] - 2026-11-26
 
