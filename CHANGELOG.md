@@ -397,6 +397,8 @@ are omitted.
   showing the group's page, and the group was shown under the name of the object
 - Exporting an appliance with a dot in its name cut the name at the first dot, which could
   overwrite another export without a question
+- VMs made from a custom template with the New VM wizard all got the MAC addresses of the
+  template
 
 ## [v0.2.0-beta] - 2026-11-26
 

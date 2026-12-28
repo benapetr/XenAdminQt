@@ -689,7 +689,7 @@ void NewVMWizard::loadTemplateDevices()
             NetworkConfig network;
             network.networkRef = vif.value("network").toString();
             network.device = vif.value("device").toString();
-            network.mac = vif.value("MAC").toString();
+            network.mac = QString(); // Generated. The template's own would be used by each VM made from it.
             this->m_networks.append(network);
         }
     }
