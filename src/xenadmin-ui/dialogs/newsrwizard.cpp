@@ -1607,7 +1607,9 @@ void NewSRWizard::onScanFibreDevices()
                                         "Please verify that the HBAs are installed and connected."));
         } else
         {
-            this->ui->fibreStatusLabel->setText(tr("Found %n device(s). Select devices to create SRs.", "", this->m_discoveredFibreDevices.size()));
+            const int found = this->m_discoveredFibreDevices.size();
+            this->ui->fibreStatusLabel->setText(this->m_forceReattach ? tr("Found %n device(s). Select the one that contains the SR.", "", found)
+                                                                      : tr("Found %n device(s). Select devices to create SRs.", "", found));
             this->ui->fibreStatusLabel->setStyleSheet("QLabel { color: green; }");
             this->ui->fibreStatusLabel->setVisible(true);
             this->ui->selectAllFibreButton->setEnabled(true);
@@ -2043,6 +2045,27 @@ bool NewSRWizard::evaluateFibreProbeDecision()
             device.srType = this->getSelectedBlockSrType();
             emptyCandidates.append(device);
         }
+    }
+
+    // C# LVMoHBA.PageLeaveCore: an SR is only attached to its own LUN, and nothing is ever formatted
+    if (this->m_forceReattach && this->m_srToReattach)
+    {
+        for (const FibreChannelDevice& device : existingCandidates)
+        {
+            if (device.existingSrUuid != this->m_srToReattach->GetUUID())
+                continue;
+
+            this->m_plannedFibreDevices = {device};
+            this->m_hasPlannedFibreDevices = true;
+            this->m_hasEvaluatedProbeDecisions = true;
+            return true;
+        }
+
+        QMessageBox::warning(this,
+                             tr("Incorrect LUN"),
+                             tr("The selected LUN does not contain the expected SR '%1'.")
+                                 .arg(this->m_srToReattach->GetName()));
+        return false;
     }
 
     QList<FibreChannelDevice> finalPlans;

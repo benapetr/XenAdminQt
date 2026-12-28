@@ -271,6 +271,9 @@ are omitted.
 - Deleting a disk that belongs to a VM snapshot destroyed only that disk and left a
   damaged snapshot behind. The whole snapshot is now deleted, and the question says so.
   Snapshot disks are also recognised when the disk they were taken from no longer exists
+- A detached Hardware HBA or FCoE storage could not be attached again, and the wizard
+  offered to format the selected disks instead. It now accepts only the disk that contains
+  that storage and never offers to format one
 
 ## [v0.2.0-beta] - 2026-11-26
 
