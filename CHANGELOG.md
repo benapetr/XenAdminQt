@@ -411,6 +411,8 @@ are omitted.
   graphs start at 0 and have units
 - Moving a performance graph no longer deletes recorded data on the server, and deleting
   graphs or restoring the default ones asks first
+- The migrate wizard only offers storage that the target host can use and that has room
+  for the disks
 
 ## [v0.2.0-beta] - 2026-11-26
 

@@ -44,6 +44,8 @@ class MainWindow;
 class VM;
 class XenConnection;
 class QComboBox;
+class SR;
+class VDI;
 class VIF;
 class SrPicker;
 class QPushButton;
@@ -182,6 +184,10 @@ class CrossPoolMigrateWizard : public QWizard
         void updateStorageMapping();
         void updateNetworkMapping();
         void populateStorageMappings();
+        //! Whether the disk remains where it is, so it needs no space
+        bool staysOnSR(const QSharedPointer<VDI>& vdi, const QString& srRef) const;
+        bool canHoldDisk(const QSharedPointer<SR>& sr, const QSharedPointer<VDI>& vdi) const;
+        bool checkStorageMappings();
         //! Offers the networks the target can use, and selects the one that is called like the current one
         void fillNetworkCombo(QComboBox* combo, const QSharedPointer<VIF>& vif) const;
         void populateNetworkMappings();

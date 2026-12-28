@@ -663,6 +663,8 @@ bool CrossPoolMigrateWizard::validateCurrentPage()
     }
     else if (this->currentId() == Page_Storage)
     {
+        if (!this->checkStorageMappings())
+            return false;
         this->updateStorageMapping();
     }
     else if (this->currentId() == Page_Network)
@@ -1210,6 +1212,70 @@ void CrossPoolMigrateWizard::updateNetworkMapping()
     }
 }
 
+bool CrossPoolMigrateWizard::staysOnSR(const QSharedPointer<VDI>& vdi, const QString& srRef) const
+{
+    return this->m_mode != WizardMode::Copy && this->m_sourceConnection == this->m_targetConnection && vdi->SRRef() == srRef;
+}
+
+bool CrossPoolMigrateWizard::canHoldDisk(const QSharedPointer<SR>& sr, const QSharedPointer<VDI>& vdi) const
+{
+    // C# SelectVMStorageWithMultipleVirtualDisksPage.FillGridComboBox and CrossPoolMigrateStoragePage
+    if (sr->IsDetached() || !sr->IsVisible(SettingsManager::instance().GetShowHiddenObjects())
+        || sr->ContentType() == "iso" || sr->GetType() == "iso")
+        return false;
+
+    if (!sr->IsShared() && !sr->CanBeSeenFrom(this->m_targetConnection->GetCache()->ResolveObject<Host>(this->m_targetHostRef)))
+        return false;
+
+    if (this->staysOnSR(vdi, sr->OpaqueRef()))
+        return true;
+
+    const QSharedPointer<SR> source = vdi->GetSR();
+    if (!source || source->HBALunPerVDI() || sr->HBALunPerVDI())
+        return false;
+
+    // Halted VMs are moved within a pool by copying the disks, which any storage can do
+    const bool move = this->m_mode == WizardMode::Move && this->m_sourceConnection == this->m_targetConnection;
+    if (!move && (!source->SupportsStorageMigration() || !sr->SupportsStorageMigration()))
+        return false;
+
+    return sr->AllowedOperations().contains("vdi_create") && sr->FreeSpace() > vdi->PhysicalUtilisation();
+}
+
+bool CrossPoolMigrateWizard::checkStorageMappings()
+{
+    XenCache* sourceCache = this->m_sourceConnection ? this->m_sourceConnection->GetCache() : nullptr;
+    XenCache* targetCache = this->m_targetConnection ? this->m_targetConnection->GetCache() : nullptr;
+    if (!this->m_storageTable || !sourceCache || !targetCache)
+        return true;
+
+    QMap<QString, qint64> required;
+    for (int row = 0; row < this->m_storageTable->rowCount(); ++row)
+    {
+        QComboBox* combo = qobject_cast<QComboBox*>(this->m_storageTable->cellWidget(row, 2));
+        const QSharedPointer<VDI> vdi = sourceCache->ResolveObject<VDI>(this->m_storageTable->item(row, 1)->data(Qt::UserRole).toString());
+        if (!combo || !vdi)
+            continue;
+
+        const QSharedPointer<SR> sr = targetCache->ResolveObject<SR>(combo->currentData().toString());
+        if (!sr)
+        {
+            QMessageBox::warning(this, tr("Cross Pool Migrate"), tr("The target server has no storage repository that can be used for the disk '%1'.").arg(vdi->GetName()));
+            return false;
+        }
+
+        if (this->staysOnSR(vdi, sr->OpaqueRef()))
+            continue;
+        required[sr->OpaqueRef()] += vdi->PhysicalUtilisation();
+        if (sr->FreeSpace() <= required.value(sr->OpaqueRef()))
+        {
+            QMessageBox::warning(this, tr("Cross Pool Migrate"), tr("There is not enough space on '%1' for the selected disks.").arg(sr->GetName()));
+            return false;
+        }
+    }
+    return true;
+}
+
 void CrossPoolMigrateWizard::populateStorageMappings()
 {
     if (!this->m_storageTable || this->m_vms.isEmpty() || !this->m_sourceConnection)
@@ -1227,6 +1293,10 @@ void CrossPoolMigrateWizard::populateStorageMappings()
         defaultSrRef = targetPool->GetDefaultSRRef();
 
     QList<QSharedPointer<SR>> targetSrs = targetCache->GetAll<SR>();
+    std::sort(targetSrs.begin(), targetSrs.end(), [](const QSharedPointer<SR>& a, const QSharedPointer<SR>& b)
+    {
+        return Misc::NaturalCompare(a->GetName(), b->GetName()) < 0;
+    });
 
     int row = 0;
     for (const QSharedPointer<VM>& vmItem : this->m_vms)
@@ -1262,7 +1332,7 @@ void CrossPoolMigrateWizard::populateStorageMappings()
             QComboBox* srCombo = new QComboBox(this->m_storageTable);
             for (const QSharedPointer<SR>& sr : targetSrs)
             {
-                if (!sr || !sr->IsValid())
+                if (!this->canHoldDisk(sr, vdi))
                     continue;
                 srCombo->addItem(sr->GetName(), sr->OpaqueRef());
             }
