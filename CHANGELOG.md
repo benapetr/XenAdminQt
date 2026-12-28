@@ -450,6 +450,7 @@ are omitted.
 - Changing or turning off the main password no longer loses saved server and VNC passwords
 - Disk properties: a disk whose size isn't a multiple of 0.01 GB can be renamed and
   changed again
+- The "Use proxy server settings from the system" option works: connections went direct
 
 ## [v0.2.0-beta] - 2026-11-26
 

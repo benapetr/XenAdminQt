@@ -49,6 +49,7 @@
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QVBoxLayout>
+#include <QNetworkProxy>
 #include <QTcpServer>
 #include <QWheelEvent>
 #include <QTcpSocket>
@@ -237,6 +238,23 @@ private slots:
         settings.SetDebugConsoleMaxLines(0);
         settings.Load();
         QCOMPARE(settings.GetDebugConsoleMaxLines(), 321);
+    }
+
+    void systemProxyIsUsed()
+    {
+        SettingsManager& settings = SettingsManager::instance();
+        const auto direct = qScopeGuard([&settings]()
+        {
+            settings.SetConnectionProxySetting(SettingsManager::DirectConnection);
+            settings.ApplyProxySettings();
+        });
+        settings.SetConnectionProxySetting(SettingsManager::SystemProxy);
+        settings.ApplyProxySettings();
+        QVERIFY(QNetworkProxyFactory::usesSystemConfiguration());
+        settings.SetConnectionProxySetting(SettingsManager::DirectConnection);
+        settings.ApplyProxySettings();
+        QVERIFY(!QNetworkProxyFactory::usesSystemConfiguration());
+        QCOMPARE(QNetworkProxy::applicationProxy().type(), QNetworkProxy::NoProxy);
     }
 
     void vncPasswordsAreRememberedPerVm()

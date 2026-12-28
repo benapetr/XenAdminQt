@@ -1030,8 +1030,8 @@ void SettingsManager::ApplyProxySettings() const
     }
     case SystemProxy:
     {
+        // Setting an application proxy too, even the default one, would turn this off again
         QNetworkProxyFactory::setUseSystemConfiguration(true);
-        QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::DefaultProxy));
         break;
     }
     case SpecifiedProxy:

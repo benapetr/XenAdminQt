@@ -37,6 +37,7 @@
 #include <QElapsedTimer>
 #include <QDebug>
 #include <QNetworkProxy>
+#include <QNetworkProxyFactory>
 #include <cerrno>
 
 HttpClient::HttpClient(QObject* parent) : QObject(parent)
@@ -72,9 +73,10 @@ bool HttpClient::connectToHost(const QUrl& url, QSslSocket*& socket)
 {
     socket = new QSslSocket(this);
 
-    // Respect app-wide proxy settings (SettingsManager::ApplyProxySettings).
+    // Respect app-wide proxy settings (SettingsManager::ApplyProxySettings). The system's can depend on the host,
+    // so the socket looks them up itself.
     const QNetworkProxy appProxy = QNetworkProxy::applicationProxy();
-    if (appProxy.type() != QNetworkProxy::NoProxy)
+    if (appProxy.type() != QNetworkProxy::NoProxy && !QNetworkProxyFactory::usesSystemConfiguration())
         socket->setProxy(appProxy);
     
     // Qt verifies the server certificate; any errors go through the trust check
