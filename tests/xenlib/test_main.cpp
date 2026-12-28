@@ -2864,6 +2864,16 @@ private slots:
         QCOMPARE(destroyed, fails ? QStringList("OpaqueRef:created-vdi") : QStringList());
     }
 
+    void snapshotDiskIsRecognisedWithoutItsOriginal()
+    {
+        XenConnection connection;
+        XenCache* cache = connection.GetCache();
+        cache->Update(XenObjectType::VDI, "orphan", QVariantMap{{"is_a_snapshot", true}, {"snapshot_of", "OpaqueRef:NULL"}});
+        cache->Update(XenObjectType::VDI, "disk", QVariantMap{{"is_a_snapshot", false}, {"snapshot_of", "OpaqueRef:NULL"}});
+        QVERIFY(cache->ResolveObject<VDI>("orphan")->IsSnapshot());
+        QVERIFY(!cache->ResolveObject<VDI>("disk")->IsSnapshot());
+    }
+
     void protectedVmStart_data()
     {
         QTest::addColumn<bool>("haEnabled");

@@ -151,8 +151,8 @@ QString VDI::SnapshotOfRef() const
 
 bool VDI::IsSnapshot() const
 {
-    QString snapshotOf = this->SnapshotOfRef();
-    return !snapshotOf.isEmpty() && snapshotOf != XENOBJECT_NULL;
+    // Not by snapshot_of: that is empty when the original disk is gone
+    return this->boolProperty("is_a_snapshot", false);
 }
 
 QStringList VDI::AllowedOperations() const

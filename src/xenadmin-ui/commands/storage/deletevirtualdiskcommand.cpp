@@ -32,9 +32,30 @@
 #include "xenlib/xen/vm.h"
 #include "xenlib/xen/sr.h"
 #include "xenlib/xen/actions/vdi/destroydiskaction.h"
+#include "xenlib/xen/actions/vm/vmsnapshotdeleteaction.h"
 #include "deactivatevbdcommand.h"
 #include <QPointer>
 #include <QMessageBox>
+#include <algorithm>
+
+namespace
+{
+    //! The VM snapshots that a disk belongs to
+    QList<QSharedPointer<VM>> vmSnapshotsOf(const QSharedPointer<VDI>& vdi)
+    {
+        QList<QSharedPointer<VM>> snapshots;
+        if (!vdi->IsSnapshot())
+            return snapshots;
+        const QList<QSharedPointer<VBD>> vbds = vdi->GetVBDs();
+        for (const QSharedPointer<VBD>& vbd : vbds)
+        {
+            const QSharedPointer<VM> vm = vbd ? vbd->GetVM() : QSharedPointer<VM>();
+            if (vm && vm->IsSnapshot())
+                snapshots.append(vm);
+        }
+        return snapshots;
+    }
+} // namespace
 
 DeleteVirtualDiskCommand::DeleteVirtualDiskCommand(MainWindow* mainWindow, QObject* parent) : VDICommand(mainWindow, parent)
 {
@@ -94,19 +115,28 @@ void DeleteVirtualDiskCommand::Run()
             return;
     }
 
+    // A VM snapshot is of no use without one of its disks, so it is deleted as a whole
+    const bool deletesVmSnapshots = std::any_of(vdis.cbegin(), vdis.cend(), [](const QSharedPointer<VDI>& vdi) { return !vmSnapshotsOf(vdi).isEmpty(); });
+
     QString confirmTitle;
     QString confirmText;
-    if (vdis.size() == 1)
+    if (deletesVmSnapshots && vdis.size() == 1)
+    {
+        confirmTitle = tr("Delete Entire Snapshot");
+        confirmText = tr("Deleting a single snapshot disk is not allowed. This action will delete the entire snapshot '%1', and any other disks attached.\n\nDo you want to continue?")
+                          .arg(vmSnapshotsOf(vdis.first()).first()->GetName());
+    } else if (vdis.size() == 1)
     {
         QString vdiName = vdis.first()->GetName();
         QString vdiType = this->getVDIType(vdis.first());
         confirmTitle = this->getConfirmationTitle(vdiType);
         confirmText = this->getConfirmationText(vdiType, vdiName);
-    }
-    else
+    } else
     {
         confirmTitle = tr("Delete Virtual Disks");
         confirmText = tr("Are you sure you want to permanently delete the selected virtual disks?\n\nThis operation cannot be undone.");
+        if (deletesVmSnapshots)
+            confirmText += "\n\n" + tr("Deleting a single snapshot disk is not allowed. The entire snapshot that each snapshot disk belongs to will be deleted, and any other disks attached.");
     }
 
     QMessageBox msgBox(MainWindow::instance());
@@ -123,8 +153,20 @@ void DeleteVirtualDiskCommand::Run()
 
     QList<AsyncOperation*> actions;
     actions.reserve(vdis.size());
+    QStringList deletedSnapshots;
     for (const QSharedPointer<VDI>& vdi : vdis)
     {
+        const QList<QSharedPointer<VM>> snapshots = vmSnapshotsOf(vdi);
+        for (const QSharedPointer<VM>& snapshot : snapshots)
+        {
+            if (deletedSnapshots.contains(snapshot->OpaqueRef()))
+                continue;
+            deletedSnapshots.append(snapshot->OpaqueRef());
+            actions.append(new VMSnapshotDeleteAction(snapshot, this->mainWindow()));
+        }
+        if (!snapshots.isEmpty())
+            continue;
+
         bool hasAttachedVBDs = false;
         const QList<QSharedPointer<VBD>> vbds = vdi->GetVBDs();
         for (const QSharedPointer<VBD>& vbd : vbds)

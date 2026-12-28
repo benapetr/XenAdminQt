@@ -268,6 +268,9 @@ are omitted.
   deleting a bond on the Networking tab is shown
 - Memory editors now allow an independent static maximum for dynamic memory
   ranges, preserving existing maximum limits during dynamic-only edits.
+- Deleting a disk that belongs to a VM snapshot destroyed only that disk and left a
+  damaged snapshot behind. The whole snapshot is now deleted, and the question says so.
+  Snapshot disks are also recognised when the disk they were taken from no longer exists
 
 ## [v0.2.0-beta] - 2026-11-26
 
