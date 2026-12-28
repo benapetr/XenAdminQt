@@ -419,6 +419,8 @@ are omitted.
   after their reboot
 - The context menu of standalone servers has "Add to Pool", "Disconnect" and "Reconnect
   As..."
+- Server > "Add to Pool" lists the pools and checks whether the server can join, like the
+  context menu
 
 ## [v0.2.0-beta] - 2026-11-26
 

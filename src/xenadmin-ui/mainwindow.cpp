@@ -150,7 +150,7 @@
 #include "commands/pool/hadisablecommand.h"
 #include "commands/pool/disconnectpoolcommand.h"
 #include "commands/pool/poolpropertiescommand.h"
-#include "commands/pool/joinpoolcommand.h"
+#include "commands/pool/addselectedhosttopoolmenu.h"
 #include "commands/pool/removehostfrompoolcommand.h"
 #include "commands/pool/addhosttoselectedpoolmenu.h"
 #include "commands/pool/poolremoveservermenu.h"
@@ -3166,7 +3166,7 @@ void MainWindow::updateToolbarsAndMenus()
     this->ui->enableTlsVerificationToolStripMenuItem->setToolTip(enableTlsReason);
     this->ui->enableTlsVerificationToolStripMenuItem->setStatusTip(enableTlsReason);
     this->ui->PoolPropertiesToolStripMenuItem->setEnabled(this->m_commands["PoolProperties"]->CanRun());
-    this->ui->addServerToPoolMenuItem->setEnabled(this->m_commands["JoinPool"]->CanRun());
+    this->ui->addServerToPoolMenuItem->setEnabled(this->m_addSelectedHostToPoolMenu && this->m_addSelectedHostToPoolMenu->CanRun());
     this->ui->menuItemRemoveFromPool->setEnabled(this->m_commands["RemoveHostFromPool"]->CanRun());
 
     // VM menu
@@ -3679,12 +3679,6 @@ void MainWindow::onRotatePoolSecret()
         this->m_commands["RotatePoolSecret"]->Run();
 }
 
-void MainWindow::onJoinPool()
-{
-    if (this->m_commands.contains("JoinPool"))
-        this->m_commands["JoinPool"]->Run();
-}
-
 void MainWindow::onEjectFromPool()
 {
     if (this->m_commands.contains("RemoveHostFromPool"))
@@ -3945,7 +3939,6 @@ void MainWindow::initializeCommands()
     this->m_commands["EnableTlsVerification"] = new EnableTlsVerificationCommand(this, this);
     this->m_commands["ExportResourceReport"] = new ExportResourceReportCommand(this, this);
     this->m_commands["PoolProperties"] = new PoolPropertiesCommand(this, this);
-    this->m_commands["JoinPool"] = new JoinPoolCommand(this, this);
     this->m_commands["RemoveHostFromPool"] = new RemoveHostFromPoolCommand(this, this);
 
     // VM commands
@@ -4038,6 +4031,12 @@ void MainWindow::connectMenuActions()
         this->ui->addServerToolStripMenuItem->setMenu(this->m_addServerToPoolMenu);
     }
 
+    if (!this->m_addSelectedHostToPoolMenu)
+    {
+        this->m_addSelectedHostToPoolMenu = new AddSelectedHostToPoolMenu(this, this);
+        this->ui->addServerToPoolMenuItem->setMenu(this->m_addSelectedHostToPoolMenu);
+    }
+
     if (!this->ui->assignToVappToolStripMenuItem->menu())
         this->ui->assignToVappToolStripMenuItem->setMenu(new AssignToGroupMenu(VMGroup::Kind::VMAppliance, this, this));
     if (!this->ui->assignSnapshotScheduleToolStripMenuItem->menu())
@@ -4093,7 +4092,6 @@ void MainWindow::connectMenuActions()
     connect(this->ui->exportResourceDataToolStripMenuItem, &QAction::triggered, this, [this]() { this->m_commands["ExportResourceReport"]->Run(); });
     connect(this->ui->enableTlsVerificationToolStripMenuItem, &QAction::triggered, this, [this]() { this->m_commands["EnableTlsVerification"]->Run(); });
     connect(this->ui->PoolPropertiesToolStripMenuItem, &QAction::triggered, this, &MainWindow::onPoolProperties);
-    connect(this->ui->addServerToPoolMenuItem, &QAction::triggered, this, &MainWindow::onJoinPool);
     connect(this->ui->menuItemRemoveFromPool, &QAction::triggered, this, &MainWindow::onEjectFromPool);
 
     // VM menu actions

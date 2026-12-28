@@ -49,7 +49,6 @@
 #include "connection/cancelhostconnectioncommand.h"
 #include "connection/disconnecthostsandpoolscommand.h"
 #include "connection/forgetsavedpasswordcommand.h"
-#include "pool/joinpoolcommand.h"
 #include "pool/newpoolcommand.h"
 #include "pool/removehostfrompoolcommand.h"
 #include "pool/disconnectpoolcommand.h"

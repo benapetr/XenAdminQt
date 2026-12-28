@@ -44,7 +44,6 @@ set(XENADMIN_SOURCES
     commands/pool/hacommand.cpp
     commands/pool/haconfigurecommand.cpp
     commands/pool/hadisablecommand.cpp
-    commands/pool/joinpoolcommand.cpp
     commands/pool/newpoolcommand.cpp
     commands/pool/poolcommand.cpp
     commands/pool/poolpropertiescommand.cpp

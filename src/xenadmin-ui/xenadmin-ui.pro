@@ -284,7 +284,6 @@ SOURCES += \
     commands/pool/removehostfrompoolcommand.cpp \
     commands/pool/poolcommand.cpp \
     commands/pool/poolpropertiescommand.cpp \
-    commands/pool/joinpoolcommand.cpp \
     commands/pool/newpoolcommand.cpp \
     commands/pool/deletepoolcommand.cpp \
     commands/pool/rotatepoolsecretcommand.cpp \
@@ -644,7 +643,6 @@ HEADERS += \
     commands/pool/removehostfrompoolcommand.h \
     commands/pool/poolcommand.h \
     commands/pool/poolpropertiescommand.h \
-    commands/pool/joinpoolcommand.h \
     commands/pool/newpoolcommand.h \
     commands/pool/deletepoolcommand.h \
     commands/pool/rotatepoolsecretcommand.h \
