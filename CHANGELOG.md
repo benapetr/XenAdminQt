@@ -482,6 +482,9 @@ are omitted.
   much memory a running VM uses again; that part of the bar was missing.
 - Rotating the pool secret works; the server refused the call because of an extra
   parameter.
+- Revert to Snapshot in the context menu always reverts to the snapshot that was clicked,
+  also when the list is refreshed while the menu is open. With several snapshots selected,
+  only Delete is offered, like in XenAdmin.
 
 ## [v0.2.0-beta] - 2026-11-26
 

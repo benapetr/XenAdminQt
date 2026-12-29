@@ -84,6 +84,7 @@ class SnapshotsTabPage : public BaseTabPage
 
         void removeObject() override;
         void updateObject() override;
+        void revertToSnapshot(const QString& snapshotRef);
         QString selectedSnapshotRef(QString* snapshotName = nullptr) const;
         void setViewMode(SnapshotsView view);
         SnapshotsView currentViewMode() const;

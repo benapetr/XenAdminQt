@@ -443,28 +443,17 @@ void SnapshotsTabPage::onDeleteSnapshot()
 
 void SnapshotsTabPage::onRevertToSnapshot()
 {
-    QString snapshotRef = this->selectedSnapshotRef();
+    this->revertToSnapshot(this->selectedSnapshotRef());
+}
 
-    if (snapshotRef.isEmpty())
-    {
+void SnapshotsTabPage::revertToSnapshot(const QString& snapshotRef)
+{
+    MainWindow* mainWindow = qobject_cast<MainWindow*>(this->window());
+    if (!mainWindow || snapshotRef.isEmpty())
         return;
-    }
 
-    // Get main window to execute command
-    QWidget* window = this->window();
-    if (!window)
-    {
-        return;
-    }
-
-    MainWindow* mainWindow = qobject_cast<MainWindow*>(window);
-    if (!mainWindow)
-    {
-        return;
-    }
-
-    RevertToSnapshotCommand* cmd = new RevertToSnapshotCommand(snapshotRef, mainWindow);
-    cmd->Run();
+    RevertToSnapshotCommand cmd(snapshotRef, mainWindow);
+    cmd.Run();
 }
 
 void SnapshotsTabPage::onSnapshotSelectionChanged()
@@ -1137,6 +1126,14 @@ void SnapshotsTabPage::onSnapshotContextMenu(const QPoint& pos)
         canDelete = deleteCmd.CanRun();
         canSave = newVmCmd.CanRun() || newTemplateCmd.CanRun() || exportCmd.CanRun();
         canProperties = true;
+
+        // C# SetContextMenuMultiSelection: only Delete works on several snapshots
+        const QStringList selectedRefs = this->selectedSnapshotRefs();
+        if (selectedRefs.size() > 1)
+        {
+            canRevert = canSave = canProperties = false;
+            canDelete = this->canDeleteSnapshots(selectedRefs);
+        }
     }
 
     if (mainWindow)
@@ -1162,7 +1159,8 @@ void SnapshotsTabPage::onSnapshotContextMenu(const QPoint& pos)
     }
     else if (selectedAction == revertAction)
     {
-        this->onRevertToSnapshot();
+        // The clicked one: the selection may have changed while the menu was open
+        this->revertToSnapshot(snapshotRef);
     }
     else if (selectedAction == saveVmAction)
     {
