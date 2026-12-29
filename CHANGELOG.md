@@ -544,6 +544,7 @@ are omitted.
 - The tabs of a deleted object no longer stay on screen.
 - An SR-IOV network that can't be enabled on all servers of a pool is no longer reported
   as created successfully, and creating it can be cancelled.
+- Opening the VM menu no longer disables Shut Down and Reboot for a selected server.
 
 ## [v0.2.0-beta] - 2026-11-26
 

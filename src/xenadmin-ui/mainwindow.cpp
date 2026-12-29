@@ -4241,10 +4241,8 @@ void MainWindow::connectMenuActions()
 void MainWindow::refreshVmMenu()
 {
     StartVMCommand startCmd(this);
-    StopVMCommand stopCmd(this);
     ResumeVMCommand resumeCmd(this);
     SuspendVMCommand suspendCmd(this);
-    RestartVMCommand rebootCmd(this);
     VMRecoveryModeCommand recoveryCmd(this);
     ForceShutdownVMCommand forceShutdownCmd(this);
     ForceRebootVMCommand forceRebootCmd(this);
@@ -4252,10 +4250,11 @@ void MainWindow::refreshVmMenu()
     VappShutDownCommand vappShutdownCmd(this);
 
     this->ui->startVMAction->setEnabled(startCmd.CanRun());
-    this->ui->shutDownAction->setEnabled(stopCmd.CanRun());
+    // Shared with the Server menu and the toolbar, so they have to work for servers as well
+    this->ui->shutDownAction->setEnabled(this->m_commands["Shutdown"]->CanRun());
     this->ui->resumeAction->setEnabled(resumeCmd.CanRun());
     this->ui->suspendAction->setEnabled(suspendCmd.CanRun());
-    this->ui->rebootAction->setEnabled(rebootCmd.CanRun());
+    this->ui->rebootAction->setEnabled(this->m_commands["Reboot"]->CanRun());
     this->ui->vmRecoveryModeAction->setEnabled(recoveryCmd.CanRun());
     this->ui->forceShutdownAction->setEnabled(forceShutdownCmd.CanRun());
     this->ui->forceRebootAction->setEnabled(forceRebootCmd.CanRun());
