@@ -569,6 +569,8 @@ are omitted.
 - Servers with bonded network interfaces are no longer offered for joining a pool, which
   the server always refused.
 - Live migration of disks is only offered for storage whose driver supports it.
+- OVF/OVA packages that only mention encryption, for example in the licence or a name, can
+  be imported.
 
 ## [v0.2.0-beta] - 2026-11-26
 

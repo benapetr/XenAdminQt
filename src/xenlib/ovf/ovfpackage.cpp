@@ -821,27 +821,12 @@ void OvfPackage::parseFromOvfXml(const QString& xml){
     collectEulas(root, this->eulas_);
 
     // ── Encryption detection ─────────────────────────────────────────────────
-    // SecuritySection_Type is a Xen/Citrix OVF extension. Also check for
-    // xenovf:Encryption elements as a broad heuristic.
-    QDomNodeList secNodes = doc.elementsByTagName("SecuritySection");
-    if (secNodes.isEmpty())
+    // C# Security.HasEncryption: the envelope has a SecuritySection, also as <Section xsi:type="...">
+    for (QDomElement section = root.firstChildElement(); !section.isNull(); section = section.nextSiblingElement())
     {
-        for (const QString& ns : {QString("http://schemas.citrix.com/ovf/envelope/1"),
-                                   QString("http://schemas.dmtf.org/ovf/envelope/1")})
-        {
-            secNodes = doc.elementsByTagNameNS(ns, "SecuritySection");
-            if (!secNodes.isEmpty()) break;
-        }
-    }
-    if (secNodes.isEmpty())
-    {
-        // Also check raw XML text as a safety net
-        this->hasEncryption_ = xml.contains("SecuritySection", Qt::CaseInsensitive)
-                             || xml.contains("Encryption",     Qt::CaseInsensitive);
-    }
-    else
-    {
-        this->hasEncryption_ = true;
+        if (section.localName() == "SecuritySection" ||
+            section.attributeNS("http://www.w3.org/2001/XMLSchema-instance", "type").endsWith("SecuritySection_Type"))
+            this->hasEncryption_ = true;
     }
 
     this->valid_ = true;

@@ -1569,6 +1569,29 @@ private slots:
         QVERIFY(!supported("raw"));
     }
 
+    void ovfIsOnlyEncryptedWithASecuritySection_data()
+    {
+        QTest::addColumn<QString>("content");
+        QTest::addColumn<bool>("encrypted");
+        QTest::newRow("nothing") << "" << false;
+        QTest::newRow("licence text") << "<ovf:EulaSection><ovf:Info>i</ovf:Info><ovf:License>Contains encryption technology, see SecuritySection</ovf:License></ovf:EulaSection>" << false;
+        QTest::newRow("section") << "<ovf:SecuritySection><ovf:Info>i</ovf:Info></ovf:SecuritySection>" << true;
+        QTest::newRow("section, other namespace") << "<SecuritySection xmlns=\"http://www.vmware.com/schema/ovf/1/envelope\"/>" << true;
+        QTest::newRow("section by type") << "<ovf:Section xsi:type=\"ovf:SecuritySection_Type\"/>" << true;
+        QTest::newRow("another section by type") << "<ovf:Section xsi:type=\"ovf:EulaSection_Type\"/>" << false;
+    }
+
+    void ovfIsOnlyEncryptedWithASecuritySection()
+    {
+        QFETCH(QString, content);
+        QFETCH(bool, encrypted);
+        const OvfPackage package = OvfPackage::FromXml(QString("<?xml version=\"1.0\"?><ovf:Envelope xmlns:ovf=\"http://schemas.dmtf.org/ovf/envelope/1\" "
+            "xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><ovf:References/>%1<ovf:VirtualSystem ovf:id=\"vm\"><ovf:Info>i</ovf:Info>"
+            "<ovf:Name>Encryption server</ovf:Name></ovf:VirtualSystem></ovf:Envelope>").arg(content));
+        QVERIFY(package.IsValid());
+        QCOMPARE(package.HasEncryption(), encrypted);
+    }
+
     void srReadCachingFollowsSmAndODirect()
     {
         XenConnection connection;
