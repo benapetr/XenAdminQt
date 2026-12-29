@@ -3358,6 +3358,69 @@ private slots:
         QCOMPARE(maxNow, max);
     }
 
+    void newVmNeedsItsInstallationDisc_data()
+    {
+        QTest::addColumn<QString>("failing");
+        QTest::newRow("inserted") << "";
+        QTest::newRow("not inserted") << "Async.VBD.insert";
+        QTest::newRow("old disc not ejected") << "Async.VBD.eject";
+    }
+
+    void newVmNeedsItsInstallationDisc()
+    {
+        QFETCH(QString, failing);
+        TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"),
+                                   QFINDTESTDATA("transport-testdata/server-key.pem"), {TransportTestServer::Login});
+        server.setKeepAlive();
+        server.setHandler([failing](const QString& method, const QJsonArray& params, QJsonValue& answer)
+        {
+            const QString ref = params.size() > 1 ? params.at(1).toString() : QString();
+            answer = "";
+            if (method == "session.login_with_password")
+                return false;
+            if (method.startsWith("Async."))
+                answer = method;
+            else if (method == "task.get_record" && ref == failing)
+                answer = QJsonObject{{"status", "failure"}, {"error_info", QJsonArray{"SR_BACKEND_FAILURE", "no disc"}}};
+            else if (method == "task.get_record")
+                answer = QJsonObject{{"status", "success"}, {"progress", 1.0}, {"result", ref == "Async.VM.clone" ? "OpaqueRef:new" : ""}};
+            else if (method == "VM.get_record")
+                answer = QJsonObject{{"power_state", "Halted"}, {"VBDs", QJsonArray{"OpaqueRef:cd"}}};
+            else if (method == "VBD.get_record")
+                answer = QJsonObject{{"type", "CD"}, {"userdevice", "3"}, {"empty", false}, {"VDI", "OpaqueRef:tools"}};
+            return true;
+        });
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected() && connection.IsConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+        const auto noSession = qScopeGuard([&connection]() { connection.SetSession(nullptr); });
+        connection.GetCache()->Update(XenObjectType::VM, "OpaqueRef:template", QVariantMap{{"name_label", "template"}, {"is_a_template", true}});
+        connection.GetCache()->Update(XenObjectType::VM, "OpaqueRef:new", QVariantMap{{"name_label", "new"}});
+
+        CreateVMAction action(&connection, "OpaqueRef:template", "new", "", CreateVMAction::InstallMethod::CD, "", "OpaqueRef:iso", "",
+                              CreateVMAction::BootMode::Auto, "", 0, 0, 0, 0, 0, 0, {}, {}, false, false, {}, false);
+        action.RunSync(&session);
+        QCOMPARE(action.HasError(), !failing.isEmpty());
+        QStringList inserted, destroyed;
+        for (const QJsonObject& request : server.recordedRequests())
+        {
+            const QJsonArray params = request.value("params").toArray();
+            const QString method = request.value("method").toString();
+            if (method == "Async.VBD.insert")
+                inserted << params.at(1).toString() + " " + params.at(2).toString();
+            else if (method.endsWith("VM.destroy"))
+                destroyed << params.at(1).toString();
+        }
+        QCOMPARE(inserted, failing.endsWith("eject") ? QStringList() : QStringList{"OpaqueRef:cd OpaqueRef:iso"});
+        QCOMPARE(destroyed, failing.isEmpty() ? QStringList() : QStringList{"OpaqueRef:new"}); // Not left behind half-made
+    }
+
     // Each setting is written with the whole map that it is in, which must not undo another one
     void newVmKeepsAllItsBootSettings()
     {

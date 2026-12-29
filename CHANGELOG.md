@@ -515,6 +515,8 @@ are omitted.
   the application, without reconnecting first.
 - A new pool no longer keeps the local storage of its coordinator as default storage and
   for suspend images and crash dumps.
+- Creating a VM fails with an error if its installation disc cannot be inserted, instead
+  of leaving a VM without the disc.
 
 ## [v0.2.0-beta] - 2026-11-26
 

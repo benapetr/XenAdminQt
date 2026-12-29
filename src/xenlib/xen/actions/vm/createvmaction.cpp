@@ -334,13 +334,13 @@ void CreateVMAction::run()
             if (!cdEmpty)
             {
                 QString taskRef = XenAPI::VBD::async_eject(session, cdVbdRef);
-                this->pollToCompletion(taskRef, 60, 65, true);
+                this->pollToCompletion(taskRef, 60, 65);
             }
 
             if (this->m_installMethod == InstallMethod::CD && !this->m_cdVdiRef.isEmpty())
             {
                 QString taskRef = XenAPI::VBD::async_insert(session, cdVbdRef, this->m_cdVdiRef);
-                this->pollToCompletion(taskRef, 65, 70, true);
+                this->pollToCompletion(taskRef, 65, 70);
             }
         }
 
