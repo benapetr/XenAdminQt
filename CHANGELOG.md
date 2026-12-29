@@ -551,6 +551,8 @@ are omitted.
 - Installing a server certificate is no longer reported as failed if the server drops the
   connection while it starts using the certificate, and no longer as successful if that
   couldn't be checked.
+- Repairing a GFS2 storage repository also brings back servers that are missing from the
+  cluster.
 
 ## [v0.2.0-beta] - 2026-11-26
 

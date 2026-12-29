@@ -28,9 +28,11 @@
 #include "srrepairaction.h"
 #include "../../network/connection.h"
 #include "../../../xencache.h"
+#include "../../cluster.h"
 #include "../../pool.h"
 #include "../../session.h"
 #include "../../sr.h"
+#include "../../xenapi/xenapi_Cluster.h"
 #include "../../xenapi/xenapi_SR.h"
 #include "../../xenapi/xenapi_PBD.h"
 #include "../../xenapi/xenapi_Host.h"
@@ -144,6 +146,20 @@ void SrRepairAction::run()
     const QString coordinatorRef = pool ? pool->GetMasterHostRef() : QString();
     if (!coordinatorRef.isEmpty() && hostRefs.removeAll(coordinatorRef) > 0)
         hostRefs.prepend(coordinatorRef);
+
+    // A server that is missing from the cluster can't attach a GFS2 SR
+    const QList<QSharedPointer<Cluster>> clusters = cache && this->m_sr->GetType() == "gfs2"
+        ? cache->GetAll<Cluster>(XenObjectType::Cluster) : QList<QSharedPointer<Cluster>>();
+    if (!clusters.isEmpty())
+    {
+        try
+        {
+            XenAPI::Cluster::pool_resync(session, clusters.first()->OpaqueRef());
+        } catch (const std::exception& e)
+        {
+            qWarning() << "SrRepairAction: Failed to resync the cluster:" << e.what();
+        }
+    }
 
     int max = hostRefs.count() * 2; // 2 operations per host: create PBD + plug
     int current = 0;

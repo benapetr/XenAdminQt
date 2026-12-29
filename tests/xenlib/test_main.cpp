@@ -6857,6 +6857,79 @@ private slots:
         QVERIFY(connection.IsConnected() && !connection.GetExpectDisruption());
     }
 
+    void repairResyncsTheCluster_data()
+    {
+        QTest::addColumn<QString>("type");
+        QTest::addColumn<bool>("fails");
+        QTest::addColumn<QString>("expected");
+        QTest::newRow("gfs2") << "gfs2" << false << "Cluster.pool_resync cluster, Async.PBD.plug pbd1";
+        QTest::newRow("gfs2, no success") << "gfs2" << true << "Cluster.pool_resync cluster, Async.PBD.plug pbd1";
+        QTest::newRow("nfs") << "nfs" << false << "Async.PBD.plug pbd1";
+    }
+
+    void repairResyncsTheCluster()
+    {
+        if (!QSslSocket::supportsSsl())
+            QSKIP("TLS backend unavailable");
+        QFETCH(QString, type);
+        QFETCH(bool, fails);
+        QFETCH(QString, expected);
+
+        QMutex mutex;
+        QStringList calls;
+        TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"),
+                                   QFINDTESTDATA("transport-testdata/server-key.pem"), {TransportTestServer::Login});
+        server.setKeepAlive();
+        server.setHandler([&](const QString& method, const QJsonArray& params, QJsonValue& answer)
+        {
+            if (method == "session.login_with_password")
+                return false;
+            answer = "";
+            if (method == "host.get_all")
+                answer = QJsonArray{"host1"};
+            else if (method == "SR.get_PBDs")
+                answer = QJsonArray{"pbd1"};
+            else if (method == "PBD.get_record")
+                answer = QJsonObject{{"host", "host1"}, {"currently_attached", false}, {"device_config", QJsonObject{{"a", "b"}}}};
+            else if (method == "task.get_record")
+                answer = QJsonObject{{"status", "success"}, {"progress", 1.0}, {"result", ""}};
+            else if (method.startsWith("Async.") || method.startsWith("Cluster."))
+            {
+                const QMutexLocker locker(&mutex);
+                calls << method + " " + params.at(1).toString();
+                if (method.startsWith("Async."))
+                    answer = "task";
+                else if (fails)
+                    answer = QJsonObject{{"api_error", QJsonArray{"INTERNAL_ERROR", "x"}}};
+            }
+            return true;
+        });
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected() && connection.IsConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+        const auto noSession = qScopeGuard([&connection]() { connection.SetSession(nullptr); });
+
+        XenCache* cache = connection.GetCache();
+        cache->Update(XenObjectType::Pool, "pool", {{"uuid", "pool"}, {"master", "host1"}});
+        cache->Update(XenObjectType::Host, "host1", {{"uuid", "host1"}, {"name_label", "host1"}});
+        cache->Update(XenObjectType::Cluster, "cluster", {{"uuid", "cluster"}});
+        cache->Update(XenObjectType::SR, "sr", {{"uuid", "sr"}, {"name_label", "sr"}, {"type", type}, {"shared", true}, {"PBDs", QVariantList{"pbd1"}}});
+
+        SrRepairAction action(cache->ResolveObject<SR>("sr"));
+        action.RunAsync();
+        QTRY_VERIFY_WITH_TIMEOUT(action.GetState() > AsyncOperation::Running, 15000);
+        QThreadPool::globalInstance()->waitForDone(5000);
+        const QMutexLocker locker(&mutex);
+        QCOMPARE(calls.join(", "), expected);
+        QCOMPARE(int(action.GetState()), int(AsyncOperation::Completed));
+    }
+
     void newStorageMayWaitForServers_data()
     {
         QTest::addColumn<QString>("error");

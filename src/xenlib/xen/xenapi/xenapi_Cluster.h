@@ -48,6 +48,9 @@ namespace XenAPI
             //! Cluster.pool_destroy: destroys the pool's cluster and its cluster hosts
             static void pool_destroy(Session* session, const QString& cluster);
 
+            //! Cluster.pool_resync: creates and plugs missing cluster hosts across the pool
+            static void pool_resync(Session* session, const QString& cluster);
+
             //! Cluster.get_network: the network the cluster communicates on
             static QString get_network(Session* session, const QString& cluster);
     };

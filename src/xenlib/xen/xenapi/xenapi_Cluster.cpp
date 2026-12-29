@@ -60,6 +60,11 @@ namespace XenAPI
         call(session, "Cluster.pool_destroy", {cluster});
     }
 
+    void Cluster::pool_resync(Session* session, const QString& cluster)
+    {
+        call(session, "Cluster.pool_resync", {cluster});
+    }
+
     QString Cluster::get_network(Session* session, const QString& cluster)
     {
         return call(session, "Cluster.get_network", {cluster}).toString();
