@@ -96,18 +96,15 @@ class MetricUpdater : public QObject
         static bool ParseRrd(const QByteArray& xmlData, QHash<QString, QMap<QString, double>>& values);
 
     signals:
-        // Emitted after each successful metrics update
+        // Emitted after each report of a server
         void metricsUpdated();
 
     private slots:
         void updateMetrics();
-        void onRrdDataReceived(const QByteArray& data);
-        void onRrdRequestFailed(const QString& error);
         void onNetworkReplyFinished(QNetworkReply* reply);
 
     private:
         void fetchRrdData();
-        void parseRrdXml(const QByteArray& xmlData);
 
         XenConnection* m_connection;
         QTimer* m_updateTimer;
@@ -117,11 +114,13 @@ class MetricUpdater : public QObject
         mutable QMutex m_metricsMutex;
         QHash<QString, QMap<QString, double>> m_metricsCache; // "vm:uuid" or "host:uuid" -> metric name -> value
 
+        QHash<QString, QString> m_reportedBy; // Its keys -> address of the server that the values are from
+
         bool m_running;
         bool m_paused;
-        int m_requestId;
 
         static const int UPDATE_INTERVAL_MS = 30000; // 30 seconds (matches C#)
+        static const int REQUEST_TIMEOUT_MS = 20000;
         static const int RRD_INTERVAL_SECONDS = 5;   // 5-second data points
 };
 

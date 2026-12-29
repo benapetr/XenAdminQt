@@ -338,6 +338,58 @@ class PollingTestAction : public AsyncOperation
         void run() override { this->pollToCompletion("OpaqueRef:task"); }
 };
 
+//! Reports the load like the servers of a pool, which differ by the name they are asked by
+class LoadReportServer : public QTcpServer
+{
+    public:
+        QMap<QString, QMap<QString, double>> reports; //!< Name -> "vm:uuid:metric" -> value
+        QStringList asked;
+
+        explicit LoadReportServer(XenConnection* connection)
+        {
+            this->listen(QHostAddress::LocalHost);
+            connect(this, &QTcpServer::newConnection, this, [this]()
+            {
+                QTcpSocket* socket = this->nextPendingConnection();
+                connect(socket, &QTcpSocket::readyRead, this, [this, socket]()
+                {
+                    const QByteArray request = socket->readAll();
+                    const QString name = request.mid(request.toLower().indexOf("host: ") + 6).split(':').value(0);
+                    this->asked << name;
+                    QString legend, row;
+                    const QMap<QString, double> report = this->reports.value(name);
+                    for (auto it = report.constBegin(); it != report.constEnd(); ++it)
+                    {
+                        legend += "<entry>AVERAGE:" + it.key() + "</entry>";
+                        row += "<v>" + (std::isnan(it.value()) ? QString("NaN") : QString::number(it.value(), 'f', 3)) + "</v>";
+                    }
+                    const QByteArray xml = ("<xport><meta><legend>" + legend + "</legend></meta><data><row>" + row + "</row></data></xport>").toUtf8();
+                    socket->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: " + QByteArray::number(xml.size()) + "\r\n\r\n" + xml);
+                    socket->disconnectFromHost();
+                });
+            });
+            connection->SetPort(this->serverPort());
+        }
+
+        //! Asks for the load and waits for all reports
+        void update(MetricUpdater* updater, int servers)
+        {
+            this->asked.clear();
+            QSignalSpy updated(updater, &MetricUpdater::metricsUpdated);
+            updater->start();
+            if (updated.isEmpty() && this->asked.isEmpty() && this->started)
+                updater->prod();
+            this->started = true;
+            QTRY_COMPARE_WITH_TIMEOUT(updated.count(), servers, 5000);
+            QTest::qWait(50); // No others
+            QCOMPARE(this->asked.size(), servers);
+            this->asked.sort();
+        }
+
+    private:
+        bool started = false;
+};
+
 class XenLibTests : public QObject
 {
     Q_OBJECT
@@ -5466,6 +5518,62 @@ private slots:
         QCOMPARE(values["vm:v1"]["memory"], 1024.0);
         QVERIFY(std::isnan(values["host:h1"]["gpu_temperature_0000/00/02.0"]));
         QVERIFY(!MetricUpdater::ParseRrd("<xport><meta>", values));
+    }
+
+    void loadOfAllServersIsFetched()
+    {
+        TransportTestServer api(QFINDTESTDATA("transport-testdata/server-cert.pem"), QFINDTESTDATA("transport-testdata/server-key.pem"),
+                                {TransportTestServer::Login});
+        api.setKeepAlive();
+        const int port = api.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected() && connection.IsConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+        const auto noSession = qScopeGuard([&connection]() { connection.SetSession(nullptr); });
+
+        connection.SetHostname("127.0.0.1");
+        LoadReportServer server(&connection);
+        XenCache* cache = connection.GetCache();
+        cache->Update(XenObjectType::Pool, "OpaqueRef:p", QVariantMap{{"uuid", "p"}, {"master", "OpaqueRef:h1"}});
+        const auto host = [cache](const QString& name, const QString& address, bool live)
+        {
+            cache->Update(XenObjectType::HostMetrics, "OpaqueRef:m" + name, QVariantMap{{"live", live}});
+            cache->Update(XenObjectType::Host, "OpaqueRef:" + name, QVariantMap{{"uuid", name}, {"address", address}, {"metrics", "OpaqueRef:m" + name}});
+        };
+        host("h1", "10.0.0.1", true); // Not reachable by that address from here
+        host("h2", "localhost", true);
+        host("h3", "down.invalid", false);
+        server.reports["127.0.0.1"] = {{"host:h1:cpu0", 0.1}, {"vm:a:cpu0", 0.2}};
+        server.reports["localhost"] = {{"host:h2:cpu0", 0.3}, {"vm:b:cpu0", 0.4}, {"vm:c:cpu0", 0.5}};
+
+        MetricUpdater* updater = connection.GetMetricUpdater();
+        server.update(updater, 2);
+        QCOMPARE(server.asked, (QStringList{"127.0.0.1", "localhost"}));
+        QCOMPARE(updater->getValue("host", "h1", "cpu0"), 0.1);
+        QCOMPARE(updater->getValue("vm", "a", "cpu0"), 0.2);
+        QCOMPARE(updater->getValue("host", "h2", "cpu0"), 0.3);
+        QCOMPARE(updater->getValue("vm", "b", "cpu0"), 0.4);
+
+        // One VM moves to the other server, one is shut down
+        server.reports["127.0.0.1"] = {{"host:h1:cpu0", 0.1}, {"vm:a:cpu0", 0.2}, {"vm:b:cpu0", 0.6}};
+        server.reports["localhost"] = {{"host:h2:cpu0", 0.7}};
+        server.update(updater, 2);
+        QCOMPARE(updater->getValue("vm", "b", "cpu0"), 0.6);
+        QVERIFY(!updater->hasMetrics("vm", "c"));
+        QCOMPARE(updater->getValue("host", "h2", "cpu0"), 0.7);
+
+        host("h2", "localhost", false);
+        server.update(updater, 1);
+        QCOMPARE(server.asked, QStringList{"127.0.0.1"});
+        QVERIFY(!updater->hasMetrics("host", "h2"));
+        QCOMPARE(updater->getValue("vm", "b", "cpu0"), 0.6);
+        updater->stop();
+        QVERIFY(!updater->hasMetrics("vm", "a"));
     }
 
     void resourceReportListsThePool()

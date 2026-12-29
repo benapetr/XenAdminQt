@@ -526,6 +526,8 @@ are omitted.
   booting.
 - An operation is no longer reported as successful if the connection to the server drops
   while it waits for the result.
+- Search results show the load of all servers of a pool and their VMs, not only of the
+  coordinator.
 
 ## [v0.2.0-beta] - 2026-11-26
 

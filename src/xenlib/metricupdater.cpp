@@ -28,8 +28,11 @@
 #include "metricupdater.h"
 #include "xen/network/connection.h"
 #include "xen/session.h"
+#include "xen/host.h"
+#include "xencache.h"
 #include <QXmlStreamReader>
 #include <QDateTime>
+#include <QSet>
 #include <QUrl>
 #include <QDebug>
 #include <QNetworkAccessManager>
@@ -42,7 +45,7 @@
 // C# Reference: xenadmin/XenModel/XenSearch/MetricUpdater.cs
 
 MetricUpdater::MetricUpdater(XenConnection* connection)
-    : QObject(connection), m_connection(connection), m_updateTimer(new QTimer(this)), m_networkManager(new QNetworkAccessManager(this)), m_running(false), m_paused(false), m_requestId(-1)
+    : QObject(connection), m_connection(connection), m_updateTimer(new QTimer(this)), m_networkManager(new QNetworkAccessManager(this)), m_running(false), m_paused(false)
 {
     this->m_updateTimer->setInterval(UPDATE_INTERVAL_MS);
     connect(this->m_updateTimer, &QTimer::timeout, this, &MetricUpdater::updateMetrics);
@@ -82,6 +85,7 @@ void MetricUpdater::stop()
 
     QMutexLocker locker(&this->m_metricsMutex);
     this->m_metricsCache.clear();
+    this->m_reportedBy.clear();
 }
 
 void MetricUpdater::pause()
@@ -157,29 +161,47 @@ void MetricUpdater::updateMetrics()
 
 void MetricUpdater::fetchRrdData()
 {
-    // C# Equivalent: ValuesFor(Host host) -> HTTPHelper.GET(GetUri(session, host), ...)
-    // C# Reference: MetricUpdater.cs lines 173-189
-    //
-    // Builds URL: http(s)://host:port/rrd_updates?session_id=xxx&start=timestamp&cf=AVERAGE&interval=5&host=true
-
-    const QUrl url = RrdUrl(this->m_connection, this->m_connection->GetHostname());
-    if (url.isEmpty())
+    // C# asks each server, as they only know the load of themselves and of their own VMs.
+    // The coordinator may have another address from here than inside of the pool.
+    QSet<QString> addresses{this->m_connection->GetHostname()};
+    for (const QSharedPointer<Host>& host : this->m_connection->GetCache()->GetAll<Host>(XenObjectType::Host))
     {
-        qDebug() << "MetricUpdater: Failed to build RRD URL";
-        return;
+        if (host && host->IsLive() && !host->IsMaster() && !host->GetAddress().isEmpty())
+            addresses.insert(host->GetAddress());
     }
 
-    //qDebug() << "MetricUpdater: Fetching RRD data from:" << url;
+    {
+        // Servers that have left or don't run any more
+        QMutexLocker locker(&this->m_metricsMutex);
+        for (auto it = this->m_reportedBy.begin(); it != this->m_reportedBy.end();)
+        {
+            if (addresses.contains(it.value()))
+            {
+                ++it;
+                continue;
+            }
+            this->m_metricsCache.remove(it.key());
+            it = this->m_reportedBy.erase(it);
+        }
+    }
 
-    // Create network request
-    QNetworkRequest request(url);
-    request.setHeader(QNetworkRequest::UserAgentHeader, "XenAdmin-Qt/1.0");
+    for (const QString& address : addresses)
+    {
+        const QUrl url = RrdUrl(this->m_connection, address);
+        if (url.isEmpty())
+        {
+            qDebug() << "MetricUpdater: Failed to build RRD URL";
+            return;
+        }
 
-    // Send HTTP GET request
-    QNetworkReply* reply = this->m_networkManager->get(request);
-    // Certificate errors go through the trust check (C# SSL.ValidateServerCertificate)
-    XenCertificateManager::instance()->GuardReply(reply, url.host());
-    reply->setProperty("requestTime", QDateTime::currentMSecsSinceEpoch());
+        QNetworkRequest request(url);
+        request.setHeader(QNetworkRequest::UserAgentHeader, "XenAdmin-Qt/1.0");
+        request.setTransferTimeout(REQUEST_TIMEOUT_MS); // Some may not be reachable from here
+        QNetworkReply* reply = this->m_networkManager->get(request);
+        // Certificate errors go through the trust check (C# SSL.ValidateServerCertificate)
+        XenCertificateManager::instance()->GuardReply(reply, address);
+        reply->setProperty("address", address);
+    }
 }
 
 QUrl MetricUpdater::RrdUrl(XenConnection* connection, const QString& address)
@@ -292,54 +314,40 @@ bool MetricUpdater::ParseRrd(const QByteArray& xmlData, QHash<QString, QMap<QStr
     return true;
 }
 
-void MetricUpdater::parseRrdXml(const QByteArray& xmlData)
+void MetricUpdater::onNetworkReplyFinished(QNetworkReply* reply)
 {
+    reply->deleteLater();
+    if (!this->m_running)
+        return;
+
+    const QString address = reply->property("address").toString();
+    if (reply->error() != QNetworkReply::NoError)
+    {
+        qWarning() << "MetricUpdater: No load figures from" << address << ":" << reply->errorString();
+        return;
+    }
+
     QHash<QString, QMap<QString, double>> values;
-    if (!ParseRrd(xmlData, values))
+    if (!ParseRrd(reply->readAll(), values))
         return;
 
     {
         QMutexLocker locker(&this->m_metricsMutex);
-        this->m_metricsCache = values;
+        for (auto it = this->m_reportedBy.begin(); it != this->m_reportedBy.end();)
+        {
+            if (it.value() != address || values.contains(it.key()))
+            {
+                ++it;
+                continue;
+            }
+            this->m_metricsCache.remove(it.key());
+            it = this->m_reportedBy.erase(it);
+        }
+        for (auto it = values.constBegin(); it != values.constEnd(); ++it)
+        {
+            this->m_metricsCache[it.key()] = it.value();
+            this->m_reportedBy[it.key()] = address; // A VM may have moved
+        }
     }
     emit this->metricsUpdated();
-}
-
-void MetricUpdater::onRrdDataReceived(const QByteArray& data)
-{
-    this->parseRrdXml(data);
-}
-
-void MetricUpdater::onRrdRequestFailed(const QString& error)
-{
-    qWarning() << "MetricUpdater: RRD request failed:" << error;
-}
-
-void MetricUpdater::onNetworkReplyFinished(QNetworkReply* reply)
-{
-    reply->deleteLater();
-
-    qint64 requestTime = reply->property("requestTime").toLongLong();
-    qint64 elapsed = QDateTime::currentMSecsSinceEpoch() - requestTime;
-
-    if (reply->error() != QNetworkReply::NoError)
-    {
-        QString errorMsg = QString("Network error: %1").arg(reply->errorString());
-        qWarning() << "MetricUpdater:" << errorMsg << "(took" << elapsed << "ms)";
-        onRrdRequestFailed(errorMsg);
-        return;
-    }
-
-    QByteArray data = reply->readAll();
-    //qDebug() << "MetricUpdater: Received" << data.size() << "bytes (took" << elapsed << "ms)";
-
-    if (data.isEmpty())
-    {
-        qWarning() << "MetricUpdater: Empty response from RRD endpoint";
-        return;
-    }
-
-    //qDebug() << "MetricUpdater: RRD response head:" << QString::fromUtf8(data.left(200));
-
-    this->onRrdDataReceived(data);
 }
