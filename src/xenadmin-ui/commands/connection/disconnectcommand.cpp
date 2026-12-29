@@ -150,5 +150,5 @@ void DisconnectCommand::doDisconnect()
     MainWindow::instance()->ShowStatusMessage("Disconnecting...");
 
     this->m_connection->EndConnect(true, false);
-    QMetaObject::invokeMethod(MainWindow::instance(), "SaveServerList", Qt::QueuedConnection);
+    MainWindow::instance()->SaveServerList();
 }

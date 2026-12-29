@@ -561,6 +561,8 @@ are omitted.
   server.
 - Importing OVF/OVA packages and disk images, downloading and decompressing show their
   progress again.
+- Disconnecting a server is remembered at once, not only when the program is closed
+  normally.
 
 ## [v0.2.0-beta] - 2026-11-26
 
