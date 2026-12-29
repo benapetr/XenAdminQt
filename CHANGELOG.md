@@ -577,6 +577,7 @@ are omitted.
   crashes the program.
 - Invalid sizes sent by a console's server no longer crash the program or leave the
   console stuck.
+- Typing or moving the mouse while a console connects no longer breaks the connection.
 
 ## [v0.2.0-beta] - 2026-11-26
 

@@ -198,6 +198,8 @@ class VNCGraphicsClient : public QWidget, public IRemoteConsole
         void sendSetPixelFormat();
         void sendSetEncodings();
         void sendFramebufferUpdateRequest(bool incremental);
+        //! Not while connecting: the server would take the input for a part of the handshake
+        bool canSendInput() const { return this->m_connected && this->m_state == Normal; }
         void sendKeyEvent(quint32 key, bool down);
         void sendScanCodeEvent(quint32 scanCode, quint32 keysym, bool down);
         void sendPointerEvent(quint8 buttonMask, quint16 x, quint16 y);

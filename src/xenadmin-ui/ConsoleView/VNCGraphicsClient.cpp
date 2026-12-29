@@ -1201,7 +1201,7 @@ static const quint8 QEMU_EXT_KEY_EVENT = 0; // QEMU extended key event subtype
 
 void VNCGraphicsClient::sendKeyEvent(quint32 key, bool down)
 {
-    if (!this->m_connected)
+    if (!this->canSendInput())
         return;
 
     writeU8(KEY_EVENT);    // Message type 4
@@ -1214,7 +1214,7 @@ void VNCGraphicsClient::sendKeyEvent(quint32 key, bool down)
 
 void VNCGraphicsClient::sendScanCodeEvent(quint32 scanCode, quint32 keysym, bool down)
 {
-    if (!this->m_connected)
+    if (!this->canSendInput())
         return;
 
     // Use QEMU extended key encoding if available (matches C# keyScanEvent)
@@ -1241,7 +1241,7 @@ void VNCGraphicsClient::sendScanCodeEvent(quint32 scanCode, quint32 keysym, bool
 
 void VNCGraphicsClient::sendPointerEvent(quint8 buttonMask, quint16 x, quint16 y)
 {
-    if (!this->m_connected)
+    if (!this->canSendInput())
         return;
 
     writeU8(5);          // Message type
@@ -1254,7 +1254,7 @@ void VNCGraphicsClient::sendPointerEvent(quint8 buttonMask, quint16 x, quint16 y
 
 void VNCGraphicsClient::sendClientCutText(const QString& text)
 {
-    if (!this->m_connected)
+    if (!this->canSendInput())
         return;
 
     QByteArray utf8Text = text.toUtf8();
