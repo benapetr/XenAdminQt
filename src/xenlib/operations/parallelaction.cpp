@@ -138,11 +138,6 @@ void ParallelAction::runSubOperations(QStringList& exceptions)
     {
         m_completionWaitCondition.wait(&m_completionMutex);
     }
-    locker.unlock();
-
-    // Not earlier, because this ends the group. MultipleAction::run() reports several errors.
-    if (exceptions.size() == 1)
-        setError(exceptions.first());
 }
 
 void ParallelAction::enqueueOperation(AsyncOperation* operation,

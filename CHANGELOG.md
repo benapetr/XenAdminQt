@@ -474,6 +474,10 @@ are omitted.
   It always showed it as off, so it could not be turned off.
 - Moving or migrating several virtual disks copies at most three at the same time, instead
   of all of them at once.
+- When changing the roles of several Active Directory users or logging them out fails for
+  one of them, the others are still processed, and those whose roles changed are logged
+  out. An action with several steps no longer reports its end while later steps are still
+  running.
 
 ## [v0.2.0-beta] - 2026-11-26
 

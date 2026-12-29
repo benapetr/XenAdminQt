@@ -4085,6 +4085,14 @@ private slots:
             QVERIFY(oneFails->GetDescription() != "Done");
             QTRY_COMPARE(ran.load(), 6);
 
+            // The group ends when all its members have, not with the first error
+            int ranAtEnd = 0;
+            const auto endsLast = group({member("a", fail), member("b", succeed), member("c", succeed)}, 1);
+            connect(endsLast.get(), &AsyncOperation::ended, endsLast.get(), [&ranAtEnd, &ran]() { ranAtEnd = ran; }, Qt::DirectConnection);
+            run(*endsLast);
+            QCOMPARE(ranAtEnd, 9);
+            ran = 6;
+
             const auto twoFail = group({member("a", fail), member("b", fail), member("c", succeed)}, 25);
             run(*twoFail);
             QCOMPARE(twoFail->GetState(), AsyncOperation::Failed);

@@ -119,6 +119,10 @@ void MultipleAction::run()
 
     this->runSubOperations(exceptions);
 
+    // Not earlier, because this ends the group while other members still run. Several errors are reported below.
+    if (exceptions.size() == 1)
+        this->setError(exceptions.first());
+
     // If all members ended before they could be cancelled, there was nothing left to cancel
     if (!this->HasError() && std::any_of(this->m_subOperations.cbegin(), this->m_subOperations.cend(),
                                          [](const AsyncOperation* subOp) { return !subOp->IsCompleted(); }))
@@ -136,9 +140,6 @@ void MultipleAction::run()
             qWarning() << "MultipleOperation: Exception:" << e;
         }
         this->setError(tr("Some errors were encountered during the operation"));
-    } else if (exceptions.size() == 1)
-    {
-        // Single exception - already set in runSubOperations
     }
 }
 
@@ -166,12 +167,6 @@ void MultipleAction::runSubOperations(QStringList& exceptions)
                 {
                     exceptions.append(errorMsg);
 
-                    // Record first exception
-                    if (!HasError())
-                    {
-                        setError(errorMsg);
-                    }
-
                     if (m_stopOnFirstException)
                     {
                         break;
@@ -183,12 +178,6 @@ void MultipleAction::runSubOperations(QStringList& exceptions)
             QString errorMsg = QString::fromStdString(e.what());
             exceptions.append(errorMsg);
 
-            // Record first exception
-            if (!HasError())
-            {
-                setError(errorMsg);
-            }
-
             if (m_stopOnFirstException)
             {
                 break;
@@ -197,11 +186,6 @@ void MultipleAction::runSubOperations(QStringList& exceptions)
         {
             QString errorMsg = tr("Unknown error occurred");
             exceptions.append(errorMsg);
-
-            if (!HasError())
-            {
-                setError(errorMsg);
-            }
 
             if (m_stopOnFirstException)
             {

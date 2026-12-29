@@ -762,10 +762,10 @@ void AdTabPage::logoutSubjects(const QList<QSharedPointer<Subject>>& subjects)
     }
     const QString title = others.size() > 1 ? tr("Terminating session for users '%1'").arg(names.join(", "))
                                             : tr("Terminating session for user '%1'").arg(names.join(", "));
-    auto* multiple = new MultipleAction(this->m_connection, title, tr("In progress"), tr("Completed"), actions, true, true, true);
-    // The action deletes itself; read it on its thread and hand the result over
+    auto* multiple = new MultipleAction(this->m_connection, title, tr("In progress"), tr("Completed"), actions, true, true);
+    // Also when some of them failed. The action deletes itself; read it on its thread and hand the result over
     QPointer<AdTabPage> self(this);
-    connect(multiple, &AsyncOperation::completed, multiple, [self, multiple, current]()
+    connect(multiple, &AsyncOperation::ended, multiple, [self, multiple, current]()
     {
         const bool cancelled = multiple->IsCancelled();
         QMetaObject::invokeMethod(qApp, [self, cancelled, current]()
@@ -793,7 +793,7 @@ void AdTabPage::logOutCurrentSubject(const QSharedPointer<Subject>& subject)
             XenAPI::SessionAPI::logout_subject_identifier(self->GetSession(), sid);
         });
     op->AddApiMethodToRoleCheck("session.logout_subject_identifier");
-    connect(op, &AsyncOperation::completed, op, [op, connection]()
+    connect(op, &AsyncOperation::ended, op, [op, connection]()
     {
         const bool cancelled = op->IsCancelled();
         QMetaObject::invokeMethod(qApp, [cancelled, connection]()
@@ -855,9 +855,9 @@ void AdTabPage::onChangeRoles()
     }
     const QString title = subjects.size() > 1 ? tr("Assigning new roles to subjects '%1'").arg(names.join(", "))
                                               : tr("Assigning new roles to subject '%1'").arg(names.join(", "));
-    auto* multiple = new MultipleAction(this->m_connection, title, tr("In progress"), tr("Completed"), actions, true, true, true);
+    auto* multiple = new MultipleAction(this->m_connection, title, tr("In progress"), tr("Completed"), actions, true, true);
     QPointer<AdTabPage> self(this);
-    connect(multiple, &AsyncOperation::completed, multiple, [self, multiple, succeeded, toLogout]()
+    connect(multiple, &AsyncOperation::ended, multiple, [self, multiple, succeeded, toLogout]()
     {
         const bool cancelled = multiple->IsCancelled();
         QMetaObject::invokeMethod(qApp, [self, cancelled, succeeded, toLogout]()
