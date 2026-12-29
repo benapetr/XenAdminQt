@@ -1541,6 +1541,34 @@ private slots:
         QCOMPARE(PoolJoinRules::HasCompatibleManagementInterface(&connection), compatible);
     }
 
+    void storageMigrationNeedsTheDriver()
+    {
+        XenConnection connection;
+        XenCache* cache = connection.GetCache();
+        const auto setVersion = [cache](const QString& platform)
+        {
+            cache->Update(XenObjectType::Pool, "OpaqueRef:p", QVariantMap{{"master", "OpaqueRef:h"}});
+            cache->Update(XenObjectType::Host, "OpaqueRef:h", QVariantMap{{"software_version", QVariantMap{{"platform_version", platform}}}});
+        };
+        const QMap<QString, QStringList> drivers{{"nfs", {"VDI_CREATE", "VDI_SNAPSHOT", "VDI_MIRROR"}}, {"old", {"VDI_CREATE", "VDI_SNAPSHOT"}}, {"raw", {"VDI_CREATE", "VDI_MIRROR"}}};
+        for (auto it = drivers.begin(); it != drivers.end(); ++it)
+            cache->Update(XenObjectType::SM, "OpaqueRef:sm-" + it.key(), QVariantMap{{"type", it.key()}, {"capabilities", it.value()}});
+        const auto supported = [cache](const QString& type, const QString& content = "user")
+        {
+            cache->Update(XenObjectType::SR, "OpaqueRef:sr", QVariantMap{{"type", type}, {"content_type", content}});
+            return cache->ResolveObject<SR>("OpaqueRef:sr")->SupportsStorageMigration();
+        };
+        setVersion("3.2.1");
+        QVERIFY(supported("nfs"));
+        QVERIFY(!supported("nfs", "iso"));
+        QVERIFY(!supported("old"));
+        QVERIFY(!supported("raw"));
+        QVERIFY(!supported("unknown"));
+        setVersion("2.1.0"); // VDI_MIRROR didn't exist yet
+        QVERIFY(supported("old"));
+        QVERIFY(!supported("raw"));
+    }
+
     void srReadCachingFollowsSmAndODirect()
     {
         XenConnection connection;

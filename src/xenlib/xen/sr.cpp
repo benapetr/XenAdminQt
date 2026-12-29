@@ -329,7 +329,13 @@ bool SR::SupportsStorageMigration() const
     if (type == "tmpfs")
         return false;
 
-    return true;
+    const QSharedPointer<SM> sm = this->GetSM();
+    if (!sm)
+        return false;
+
+    // VDI_MIRROR is only known since Ely
+    const QStringList capabilities = sm->Capabilities();
+    return capabilities.contains("VDI_SNAPSHOT") && (capabilities.contains("VDI_MIRROR") || !Host::ElyOrGreater(this->GetConnection()));
 }
 
 bool SR::HBALunPerVDI() const

@@ -400,6 +400,8 @@ class XENLIB_EXPORT Host : public XenObject
         //! or coordinator is not known (C# Helpers.XxxOrGreater(IXenConnection))
         static bool PlatformVersionAtLeast(XenConnection* connection, const QString& version);
 
+        //! C# Helpers.ElyOrGreater: platform version 2.1.1 or later
+        static bool ElyOrGreater(XenConnection* connection) { return PlatformVersionAtLeast(connection, "2.1.1"); }
         //! C# Helpers.InvernessOrGreater: platform version 2.3.50 or later
         static bool InvernessOrGreater(XenConnection* connection) { return PlatformVersionAtLeast(connection, "2.3.50"); }
         //! C# Helpers.NaplesOrGreater: platform version 2.9.50 or later
