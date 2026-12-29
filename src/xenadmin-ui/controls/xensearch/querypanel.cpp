@@ -194,6 +194,17 @@ void QueryPanel::SetSearch(Search* search)
     }
 }
 
+QList<QPair<QString, int>> QueryPanel::GetColumns() const
+{
+    QList<QPair<QString, int>> columns;
+    for (int i = 0; i < DEFAULT_COLUMNS.size(); ++i)
+    {
+        if (!this->isColumnHidden(i))
+            columns.append(qMakePair(DEFAULT_COLUMNS.at(i), this->columnWidth(i)));
+    }
+    return columns;
+}
+
 void QueryPanel::BuildList()
 {
     if (!this->search_)

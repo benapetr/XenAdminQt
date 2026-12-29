@@ -581,6 +581,8 @@ are omitted.
 - The console of a VM with its own VNC server can be switched back to the text console at
   any time.
 - The SSH button of the console works on macOS.
+- The search editor no longer loses the cursor while typing, conditions on the IP address
+  can be chosen, and a changed search keeps its name, sorting and columns.
 
 ## [v0.2.0-beta] - 2026-11-26
 

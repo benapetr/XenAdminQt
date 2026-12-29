@@ -81,6 +81,9 @@ class QueryPanel : public QTreeWidget
          */
         void SetSearch(Search* search);
 
+        //! The columns shown and their widths, as a search keeps them
+        QList<QPair<QString, int>> GetColumns() const;
+
         /**
          * @brief Get the current search
          */

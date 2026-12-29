@@ -170,16 +170,28 @@ void SearchTabPage::onSearchChanged()
     if (this->m_ignoreSearchUpdate)
         return;
 
-    this->m_ignoreSearchUpdate = true;
-
     Search* search = this->m_searcher ? this->m_searcher->GetSearch() : nullptr;
-    if (search)
-        this->setSearch(search);
+    if (!search)
+        return;
 
-    this->m_ignoreSearchUpdate = false;
+    // The editor knows neither the name nor how the results are shown
+    Search* oldSearch = this->m_search;
+    if (oldSearch)
+    {
+        search->SetName(oldSearch->GetName());
+        search->SetSorting(oldSearch->GetSorting());
+    }
+    if (QueryPanel* panel = this->m_output ? this->m_output->GetQueryPanel() : nullptr)
+        search->SetColumns(panel->GetColumns());
 
-    if (search)
-        emit this->searchChanged();
+    // Not setSearch(): loading what was just edited into the editor would interrupt typing
+    this->m_search = search;
+    if (this->m_output)
+        this->m_output->SetSearch(search);
+    if (oldSearch)
+        QTimer::singleShot(0, this, [oldSearch]() { delete oldSearch; });
+
+    emit this->searchChanged();
 }
 
 void SearchTabPage::onQueryPanelSearchChanged()
@@ -273,6 +285,8 @@ void SearchTabPage::onNewSearch()
 {
     // C# buttonNewSearch_Click
     this->m_searcher->ToggleExpandedState(true);
+    if (this->m_search)
+        this->m_search->SetName(tr("New Search"));
     this->m_searcher->BlankSearch();
 }
 
