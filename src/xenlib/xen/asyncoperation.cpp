@@ -1505,26 +1505,6 @@ void AsyncOperation::auditLogFailure(const QString& error)
     qWarning() << "Operation failed:" << this->m_title << "Error:" << error;
 }
 
-// Thread-safe property setters
-void AsyncOperation::setTitleSafe(const QString& title)
-{
-    // Use QMetaObject::invokeMethod to safely call setTitle from any thread
-    QMetaObject::invokeMethod(this, "setTitle", Qt::QueuedConnection,
-                              Q_ARG(QString, title));
-}
-
-void AsyncOperation::setDescriptionSafe(const QString& description)
-{
-    QMetaObject::invokeMethod(this, "setDescription", Qt::QueuedConnection,
-                              Q_ARG(QString, description));
-}
-
-void AsyncOperation::setPercentCompleteSafe(int percent)
-{
-    QMetaObject::invokeMethod(this, "setPercentComplete", Qt::QueuedConnection,
-                              Q_ARG(int, percent));
-}
-
 // AppliesTo helper - automatically adds object refs (matches C# SetAppliesTo)
 void AsyncOperation::setAppliesToFromObject(QSharedPointer<XenObject> xenObject)
 {

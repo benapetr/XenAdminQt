@@ -44,17 +44,17 @@ DecompressGzAction::DecompressGzAction(const QString& sourceGzPath,
 void DecompressGzAction::run()
 {
     this->SetCanCancel(true);
-    this->setDescriptionSafe(tr("Decompressing %1...").arg(QFileInfo(this->m_sourceGzPath).fileName()));
+    this->SetDescription(tr("Decompressing %1...").arg(QFileInfo(this->m_sourceGzPath).fileName()));
 
     QString error;
     const bool ok = GzFile::Decompress(this->m_sourceGzPath, this->m_destPath, [this](int percent)
     {
-        this->setPercentCompleteSafe(percent);
+        this->SetPercentComplete(percent);
         return !this->IsCancelRequested();
     }, error);
     if (ok)
     {
-        this->setPercentCompleteSafe(100);
+        this->SetPercentComplete(100);
         this->setState(Completed);
     } else if (error.isEmpty())
     {

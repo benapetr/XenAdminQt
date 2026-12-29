@@ -135,8 +135,8 @@ void ImportApplianceAction::run()
                 return;
             }
 
-            this->setDescriptionSafe("Extracting OVA archive...");
-            this->setPercentCompleteSafe(2);
+            this->SetDescription("Extracting OVA archive...");
+            this->SetPercentComplete(2);
             this->checkCancelled();
 
             QString extractErr;
@@ -169,8 +169,8 @@ void ImportApplianceAction::run()
         }
 
         // ── Step 1: Parse OVF package ─────────────────────────────────────
-        this->setDescriptionSafe("Parsing OVF package...");
-        this->setPercentCompleteSafe(5);
+        this->SetDescription("Parsing OVF package...");
+        this->SetPercentComplete(5);
         this->checkCancelled();
 
         OvfPackage pkg(effectiveOvfPath);
@@ -202,7 +202,7 @@ void ImportApplianceAction::run()
         }
         if (this->m_verifyManifest)
         {
-            this->setDescriptionSafe("Verifying manifest...");
+            this->SetDescription("Verifying manifest...");
             this->checkCancelled();
 
             const QString workingDir = QFileInfo(effectiveOvfPath).absolutePath();
@@ -226,15 +226,15 @@ void ImportApplianceAction::run()
         if (this->m_verifySignature)
             qWarning() << "ImportApplianceAction: certificate signature verification not yet implemented";
 
-        this->setPercentCompleteSafe(10);
+        this->SetPercentComplete(10);
         this->checkCancelled();
 
         // ── Step 3: Create VM_appliance if multi-VM ───────────────────────
-        this->setDescriptionSafe("Preparing import...");
+        this->SetDescription("Preparing import...");
         const bool isMultiVm = (this->m_vmMappings.size() > 1) || !pkg.PackageName().isEmpty();
         if (isMultiVm && !pkg.PackageName().isEmpty())
         {
-            this->setDescriptionSafe(QString("Creating appliance '%1'...").arg(pkg.PackageName()));
+            this->SetDescription(QString("Creating appliance '%1'...").arg(pkg.PackageName()));
             QVariantMap appRecord;
             appRecord["name_label"]       = pkg.PackageName();
             appRecord["name_description"] = QString("Imported from %1").arg(
@@ -252,7 +252,7 @@ void ImportApplianceAction::run()
             }
         }
 
-        this->setPercentCompleteSafe(15);
+        this->SetPercentComplete(15);
 
         // ── Step 4: Per-VM import loop ────────────────────────────────────
         const int vmCount = this->m_vmMappings.size();
@@ -267,8 +267,8 @@ void ImportApplianceAction::run()
             const QString systemId = mapping.virtualSystemId;
             const QString vmName = pkg.VirtualSystemNames().value(pkg.VirtualSystemIds().indexOf(systemId),
                                                                   systemId.isEmpty() ? pkg.PackageName() : systemId);
-            this->setDescriptionSafe(QString("Importing VM '%1'...").arg(vmName));
-            this->setPercentCompleteSafe(vmProgressBase);
+            this->SetDescription(QString("Importing VM '%1'...").arg(vmName));
+            this->SetPercentComplete(vmProgressBase);
             qDebug() << "ImportApplianceAction: importing VM" << vmName;
 
             // ── 4a: Build and submit VM.create record ─────────────────────
@@ -361,7 +361,7 @@ void ImportApplianceAction::run()
                 vmRecord["affinity"] = mapping.targetHostRef;
 
             QString vmRef;
-            this->setDescriptionSafe(QString("Creating VM record for '%1'...").arg(vmName));
+            this->SetDescription(QString("Creating VM record for '%1'...").arg(vmName));
             this->step(tr("Failed to create VM '%1'").arg(vmName), [&]() { vmRef = this->createVm(vmRecord, this->m_applianceRef); });
 
             this->m_createdVmRefs << vmRef;
@@ -404,7 +404,7 @@ void ImportApplianceAction::run()
                     const QString compression = pkg.FileCompression(dm.diskHref);
                     if (compression == "gzip")
                     {
-                        this->setDescriptionSafe(QString("Decompressing disk '%1' (%2/%3)...")
+                        this->SetDescription(QString("Decompressing disk '%1' (%2/%3)...")
                                                  .arg(dm.diskHref).arg(diskIdx + 1).arg(diskCount));
                         unpacked.reset(new QTemporaryDir());
                         if (!unpacked->isValid())
@@ -420,9 +420,9 @@ void ImportApplianceAction::run()
                         throw std::runtime_error(tr("Disk '%1' is compressed in an unknown way (%2).").arg(dm.diskHref, compression).toStdString());
                     }
 
-                    this->setDescriptionSafe(QString("Uploading disk '%1' (%2/%3)...")
+                    this->SetDescription(QString("Uploading disk '%1' (%2/%3)...")
                                              .arg(dm.diskHref).arg(diskIdx + 1).arg(diskCount));
-                    this->setPercentCompleteSafe(diskProgressStart);
+                    this->SetPercentComplete(diskProgressStart);
 
                     QString vdiRef;
                     this->step(tr("Failed to upload disk '%1'").arg(dm.diskHref), [&]()
@@ -431,7 +431,7 @@ void ImportApplianceAction::run()
                     });
 
                     // Attach as VBD (first disk is bootable)
-                    this->setDescriptionSafe(QString("Attaching disk '%1' (%2/%3)...")
+                    this->SetDescription(QString("Attaching disk '%1' (%2/%3)...")
                                              .arg(dm.diskHref).arg(diskIdx + 1).arg(diskCount));
                     this->step(tr("Failed to attach disk '%1'").arg(dm.diskHref),
                                [&]() { this->attachDisk(vmRef, vdiRef, (diskIdx == 0), "RW", "Disk"); });
@@ -446,7 +446,7 @@ void ImportApplianceAction::run()
                     if (nm.targetNetworkRef.isEmpty())
                         continue;
 
-                    this->setDescriptionSafe(QString("Creating network interface %1/%2 for '%3'...")
+                    this->SetDescription(QString("Creating network interface %1/%2 for '%3'...")
                                              .arg(vifIdx + 1)
                                              .arg(mapping.networkMappings.size())
                                              .arg(vmName));
@@ -460,7 +460,7 @@ void ImportApplianceAction::run()
                 if (this->m_runFixups)
                 {
                     this->checkCancelled();
-                    this->setDescriptionSafe(QString("Applying OS fixups for '%1'...").arg(vmName));
+                    this->SetDescription(QString("Applying OS fixups for '%1'...").arg(vmName));
                     if (!this->applyFixups(vmRef, this->m_fixupIsoSrRef))
                         qWarning() << "ImportApplianceAction: fixups requested but could not be applied for VM" << vmRef;
                 }
@@ -475,16 +475,16 @@ void ImportApplianceAction::run()
                 throw;
             }
 
-            this->setPercentCompleteSafe(vmProgressEnd);
+            this->SetPercentComplete(vmProgressEnd);
         }
 
-        this->setDescriptionSafe("Finalizing import...");
+        this->SetDescription("Finalizing import...");
 
         // ── Step 5: Auto-start ────────────────────────────────────────────
         if (this->m_startAutomatically)
         {
-            this->setDescriptionSafe("Starting virtual machine(s)...");
-            this->setPercentCompleteSafe(95);
+            this->SetDescription("Starting virtual machine(s)...");
+            this->SetPercentComplete(95);
             this->checkCancelled();
 
             // What was imported is kept, even if it can't be started
@@ -499,13 +499,13 @@ void ImportApplianceAction::run()
             });
         }
 
-        this->setPercentCompleteSafe(100);
-        this->setDescriptionSafe("Import complete.");
+        this->SetPercentComplete(100);
+        this->SetDescription("Import complete.");
         this->setState(Completed);
     }
     catch (const CancelledException&)
     {
-        this->setDescriptionSafe("Import cancelled.");
+        this->SetDescription("Import cancelled.");
         this->setState(Cancelled);
     }
     catch (const Failure& f)

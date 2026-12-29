@@ -294,10 +294,6 @@ class XENLIB_EXPORT AsyncOperation : public QObject
         void auditLogCancelled();
         void auditLogFailure(const QString& error);
 
-        // Thread-safe property access
-        void setTitleSafe(const QString& title);
-        void setDescriptionSafe(const QString& description);
-        void setPercentCompleteSafe(int percent);
 
         // AppliesTo helper - automatically adds object refs (matches C# SetAppliesTo)
         void setAppliesToFromObject(QSharedPointer<XenObject> xenObject);

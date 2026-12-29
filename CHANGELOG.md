@@ -559,6 +559,8 @@ are omitted.
   delays of the VMs.
 - Cancelling an operation that runs with another user's login now also stops it on the
   server.
+- Importing OVF/OVA packages and disk images, downloading and decompressing show their
+  progress again.
 
 ## [v0.2.0-beta] - 2026-11-26
 

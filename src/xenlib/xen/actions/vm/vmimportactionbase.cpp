@@ -167,7 +167,7 @@ QString VmImportActionBase::uploadDisk(const QString& srRef,
                 if (mapped != lastPct)
                 {
                     lastPct = mapped;
-                    this->setPercentCompleteSafe(mapped);
+                    this->SetPercentComplete(mapped);
                 }
             },
             [this]() -> bool { return this->IsCancelRequested(); }

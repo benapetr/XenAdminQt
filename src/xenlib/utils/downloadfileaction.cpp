@@ -69,8 +69,8 @@ void DownloadFileAction::run()
     connect(reply, &QNetworkReply::downloadProgress, &loop, [this](qint64 received, qint64 total)
     {
         if (total > 0)
-            this->setPercentCompleteSafe(qBound(0, static_cast<int>((received * 100) / total), 99));
-        this->setDescriptionSafe(tr("Downloading %1 (%2/%3 bytes)...")
+            this->SetPercentComplete(qBound(0, static_cast<int>((received * 100) / total), 99));
+        this->SetDescription(tr("Downloading %1 (%2/%3 bytes)...")
                                  .arg(this->m_sourceUrl.fileName())
                                  .arg(received)
                                  .arg(total));
@@ -126,6 +126,6 @@ void DownloadFileAction::run()
         return;
     }
 
-    this->setPercentCompleteSafe(100);
+    this->SetPercentComplete(100);
     this->setState(Completed);
 }

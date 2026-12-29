@@ -65,7 +65,7 @@ ImportImageAction::ImportImageAction(XenConnection* connection,
     , m_fixupIsoSrRef(fixupIsoSrRef)
 {
     this->m_sourcePath = filePath;
-    this->setDescriptionSafe(QString("Importing disk image '%1'...").arg(vmName));
+    this->SetDescription(QString("Importing disk image '%1'...").arg(vmName));
 
     // RBAC checks matching C# ApplianceAction
     this->AddApiMethodToRoleCheck("VM.create");
@@ -105,8 +105,8 @@ void ImportImageAction::run()
         }
 
         // ── Step 1: Create VM record ──────────────────────────────────────
-        this->setDescriptionSafe(QString("Creating VM '%1'...").arg(this->m_vmName));
-        this->setPercentCompleteSafe(5);
+        this->SetDescription(QString("Creating VM '%1'...").arg(this->m_vmName));
+        this->SetPercentComplete(5);
         this->checkCancelled();
 
         const qint64 memBytes  = this->m_memoryMb * 1024 * 1024;
@@ -168,14 +168,14 @@ void ImportImageAction::run()
         if (this->m_assignVtpm)
         {
             this->checkCancelled();
-            this->setDescriptionSafe(QString("Attaching vTPM to '%1'...").arg(this->m_vmName));
+            this->SetDescription(QString("Attaching vTPM to '%1'...").arg(this->m_vmName));
             this->step(tr("Failed to create a vTPM"), [&]() { XenAPI::VTPM::create(session, vmRef, /*isUnique=*/false); });
         }
 
-        this->setPercentCompleteSafe(15);
+        this->SetPercentComplete(15);
 
         // ── Step 2: Upload disk ───────────────────────────────────────────
-        this->setDescriptionSafe(QString("Uploading disk image..."));
+        this->SetDescription(QString("Uploading disk image..."));
         this->checkCancelled();
 
         const QString diskLabel = this->m_vmName + " disk";
@@ -185,18 +185,18 @@ void ImportImageAction::run()
             vdiRef = this->uploadDisk(this->m_srRef, diskLabel, this->m_sourcePath, this->m_diskCapacityBytes, 15, 85);
         });
 
-        this->setPercentCompleteSafe(85);
+        this->SetPercentComplete(85);
 
         // ── Step 3: Attach disk as boot VBD ──────────────────────────────
         this->checkCancelled();
-        this->setDescriptionSafe(QString("Attaching boot disk to '%1'...").arg(this->m_vmName));
+        this->SetDescription(QString("Attaching boot disk to '%1'...").arg(this->m_vmName));
         this->step(tr("Failed to attach the disk"), [&]() { this->attachDisk(vmRef, vdiRef, /*bootable=*/true, "RW", "Disk"); });
 
         // ── Step 4: Create VIF ────────────────────────────────────────────
         if (!this->m_networkRef.isEmpty())
         {
             this->checkCancelled();
-            this->setDescriptionSafe(QString("Creating network interface for '%1'...").arg(this->m_vmName));
+            this->SetDescription(QString("Creating network interface for '%1'...").arg(this->m_vmName));
             this->step(tr("Failed to create the network interface"), [&]() { this->createVif(vmRef, this->m_networkRef, 0, {}); });
         }
 
@@ -206,7 +206,7 @@ void ImportImageAction::run()
         if (this->m_runFixups)
         {
             this->checkCancelled();
-            this->setDescriptionSafe("Applying OS fixups...");
+            this->SetDescription("Applying OS fixups...");
             if (!this->applyFixups(vmRef, this->m_fixupIsoSrRef))
                 qWarning() << "ImportImageAction: fixups requested but could not be applied";
         }
@@ -215,12 +215,12 @@ void ImportImageAction::run()
         XenAPI::VM::remove_from_other_config(session, vmRef, "HideFromXenCenter");
         unfinishedVmRef.clear(); // Keep it from now on, even if it can't be started
 
-        this->setPercentCompleteSafe(90);
+        this->SetPercentComplete(90);
 
         // ── Step 6: Auto-start ────────────────────────────────────────────
         if (this->m_startAutomatically)
         {
-            this->setDescriptionSafe(QString("Starting VM '%1'...").arg(this->m_vmName));
+            this->SetDescription(QString("Starting VM '%1'...").arg(this->m_vmName));
             this->checkCancelled();
             this->step(tr("'%1' was imported, but it could not be started").arg(this->m_vmName), [&]()
             {
@@ -229,13 +229,13 @@ void ImportImageAction::run()
             });
         }
 
-        this->setPercentCompleteSafe(100);
-        this->setDescriptionSafe(QString("Import of '%1' complete.").arg(this->m_vmName));
+        this->SetPercentComplete(100);
+        this->SetDescription(QString("Import of '%1' complete.").arg(this->m_vmName));
         this->setState(Completed);
     } catch (const CancelledException&)
     {
         this->cleanupVm(unfinishedVmRef);
-        this->setDescriptionSafe("Import cancelled.");
+        this->SetDescription("Import cancelled.");
         this->setState(Cancelled);
     } catch (const std::exception& e)
     {

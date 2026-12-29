@@ -5902,15 +5902,19 @@ private slots:
         QVERIFY(!file.exists());
 
         const QString compressed = dir.filePath("disk.vhd.gz");
+        std::atomic<int> steps{0};
         const auto run = [&]()
         {
             DecompressGzAction action(compressed, file.fileName());
+            steps = 0;
+            connect(&action, &AsyncOperation::progressChanged, &action, [&steps]() { ++steps; }, Qt::DirectConnection);
             action.RunAsync();
             QTest::qWaitFor([&action]() { return action.GetState() > AsyncOperation::Running; }, 10000);
             QThreadPool::globalInstance()->waitForDone(5000);
             return action.GetState() == AsyncOperation::Completed ? QString("completed") : "failed: " + action.GetErrorMessage();
         };
         QCOMPARE(run(), QString("completed"));
+        QVERIFY(steps > 2); // The user sees it move
         QVERIFY(file.open(QIODevice::ReadOnly) && file.readAll() == content);
         file.close();
 
@@ -7262,6 +7266,18 @@ private slots:
             action.reset(new ImportImageAction(&connection, "web", 2, 1024, "OpaqueRef:sr", "OpaqueRef:network", QString(), dir.filePath("disk.vhd"),
                                                0, ImportImageAction::BootMode_UefiSecure, true, true, false, QString()));
         }
+        QMutex shownMutex;
+        QStringList shown;
+        connect(action.get(), &AsyncOperation::descriptionChanged, action.get(), [&](const QString& text)
+        {
+            const QMutexLocker locker(&shownMutex);
+            shown << text;
+        }, Qt::DirectConnection);
+        connect(action.get(), &AsyncOperation::progressChanged, action.get(), [&](int percent)
+        {
+            const QMutexLocker locker(&shownMutex);
+            shown << QString::number(percent);
+        }, Qt::DirectConnection);
         action->RunAsync();
         QTRY_VERIFY_WITH_TIMEOUT(action->GetState() > AsyncOperation::Running, 15000);
         QThreadPool::globalInstance()->waitForDone(5000);
@@ -7279,6 +7295,13 @@ private slots:
                 destroyed.append(request.value("params").toArray().at(1).toString());
         }
         QVERIFY2(action->GetState() == (refused.isEmpty() ? AsyncOperation::Completed : AsyncOperation::Failed), qPrintable(action->GetErrorMessage()));
+        if (refused.isEmpty())
+        {
+            const QMutexLocker locker(&shownMutex);
+            QVERIFY2(shown.contains(appliance ? "Creating VM record for 'web'..." : "Creating VM 'web'...") && shown.contains("15") && shown.contains("100"), qPrintable(shown.join(", ")));
+            QVERIFY2(shown.filter("Uploading disk").size() == 1, qPrintable(shown.join(", ")));
+            QCOMPARE(action->GetDescription(), QString(appliance ? "Import complete." : "Import of 'web' complete."));
+        }
         if (refused.isEmpty() || refused == "Async.VM.start") // An imported VM is kept, even if it doesn't start
             QCOMPARE(destroyed, QStringList());
         else if (refused == "VTPM.create" || !compression.isEmpty())
@@ -8312,11 +8335,14 @@ private slots:
 
         // Like the import wizard: the action belongs to this thread, whose event loop is running
         DownloadFileAction action(QUrl(QString("http://127.0.0.1:%1/disk.vhd").arg(port.load())), path);
+        std::atomic<bool> described{false};
+        connect(&action, &AsyncOperation::descriptionChanged, &action, [&described](const QString& text) { described = described || text.contains("Downloading disk.vhd ("); }, Qt::DirectConnection);
         action.RunAsync();
         QTRY_VERIFY_WITH_TIMEOUT(action.GetState() > AsyncOperation::Running, 20000);
         QThreadPool::globalInstance()->waitForDone(5000);
 
         QCOMPARE(action.GetState(), diskFull ? AsyncOperation::Failed : AsyncOperation::Completed);
+        QVERIFY(described);
         QFile file(path);
         QCOMPARE(file.exists(), !diskFull);
         if (diskFull)
