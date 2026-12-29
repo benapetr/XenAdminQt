@@ -27,13 +27,8 @@
 
 #include "destroysrcommand.h"
 #include "../../mainwindow.h"
-#include "xenlib/xen/pbd.h"
 #include "xenlib/xen/sr.h"
-#include "xenlib/xencache.h"
 #include "xenlib/xen/actions/sr/destroysraction.h"
-#include <QPointer>
-#include <QMessageBox>
-#include <QDebug>
 
 DestroySRCommand::DestroySRCommand(MainWindow* mainWindow, QObject* parent) : SRCommand(mainWindow, parent)
 {
@@ -41,101 +36,43 @@ DestroySRCommand::DestroySRCommand(MainWindow* mainWindow, QObject* parent) : SR
 
 bool DestroySRCommand::CanRun() const
 {
-    QSharedPointer<SR> sr = this->getSR();
-    if (!sr)
-        return false;
-
-    return this->canSRBeDestroyed();
+    return !this->getSRs([](const SR& sr) { return canRemove(sr, "destroy"); }).isEmpty();
 }
 
 void DestroySRCommand::Run()
 {
-    QSharedPointer<SR> sr = this->getSR();
-    if (!sr)
+    const QList<QSharedPointer<SR>> srs = this->getSRs([](const SR& sr) { return canRemove(sr, "destroy"); });
+    if (srs.isEmpty())
         return;
 
-    QString srRef = sr->OpaqueRef();
-    QString srName = sr->GetName();
+    const bool one = srs.size() == 1;
+    if (!this->confirmRemoval(srs,
+                              one ? tr("Destroy Storage Repository") : tr("Destroy Multiple Storage Repositories"),
+                              one ? tr("Are you sure you want to destroy '%1'?").arg(srs.first()->GetName())
+                                  : tr("Are you sure you want to destroy these storage repositories?"),
+                              one ? tr("Destroying this storage repository will permanently remove all associated virtual disks from the underlying storage device.")
+                                  : tr("Destroying these storage repositories will permanently remove all associated virtual disks from the underlying storage devices."),
+                              tr("&Yes, Destroy")))
+        return;
 
-    // Show critical warning dialog (double confirmation)
-    QMessageBox msgBox(mainWindow());
-    msgBox.setWindowTitle("Destroy Storage Repository");
-    msgBox.setText(QString("WARNING: Are you about to DESTROY storage repository '%1'!").arg(srName));
-    msgBox.setInformativeText(
-        "This will PERMANENTLY DELETE all data on the storage repository!\n\n"
-        "This action CANNOT be undone!\n\n"
-        "Are you absolutely sure you want to continue?");
-    msgBox.setIcon(QMessageBox::Critical);
-    msgBox.setStandardButtons(QMessageBox::Yes | QMessageBox::No);
-    msgBox.setDefaultButton(QMessageBox::No);
-
-    int ret = msgBox.exec();
-
-    if (ret != QMessageBox::Yes)
+    QList<AsyncOperation*> actions;
+    for (const QSharedPointer<SR>& sr : srs)
     {
-        return;
+        const QString name = sr->GetName();
+        DestroySrAction* action = new DestroySrAction(sr->GetConnection(), sr->OpaqueRef(), name, nullptr);
+
+        // Show the success in the status bar; failures are shown by OperationManager (also in the history)
+        connect(action, &AsyncOperation::completed, MainWindow::instance(), [name]()
+        {
+            MainWindow::instance()->ShowStatusMessage(tr("Successfully destroyed SR '%1'").arg(name), 5000);
+        });
+        actions.append(action);
     }
 
-    qDebug() << "DestroySRCommand: Destroying SR" << srName << "(" << srRef << ")";
-
-    // Get GetConnection from SR object for multi-GetConnection support
-    XenConnection* conn = sr->GetConnection();
-    if (!conn || !conn->IsConnected())
-    {
-        QMessageBox::warning(MainWindow::instance(), "Not Connected", "Not connected to XenServer");
-        return;
-    }
-
-    // Create and run destroy action
-    DestroySrAction* action = new DestroySrAction(conn, srRef, srName, nullptr);
-
-    QPointer<MainWindow> mainWindow = MainWindow::instance();
-    if (!mainWindow)
-    {
-        action->deleteLater();
-        return;
-    }
-
-    // Show the success in the status bar; failures are shown by OperationManager (also in the history)
-    connect(action, &AsyncOperation::completed, mainWindow, [srName, mainWindow]()
-    {
-        mainWindow->ShowStatusMessage(QString("Successfully destroyed SR '%1'").arg(srName), 5000);
-    });
-
-    // Run action asynchronously
-    action->RunAsync(true);
+    this->RunMultipleActions(actions, tr("Destroying SRs"), tr("Destroying SRs"), tr("SRs destroyed"), true);
 }
 
 QString DestroySRCommand::MenuText() const
 {
     return "Destroy Storage Repository";
-}
-
-bool DestroySRCommand::canSRBeDestroyed() const
-{
-    QSharedPointer<SR> sr = this->getSR();
-    if (!sr)
-        return false;
-
-    // Cannot destroy if SR has VDIs (contains data)
-    if (!sr->GetVDIRefs().isEmpty())
-        return false;
-
-    // Cannot destroy shared SRs (must be detached first)
-    if (sr->IsShared())
-    {
-        QList<QSharedPointer<PBD>> pbds = sr->GetPBDs();
-        foreach (QSharedPointer<PBD> pbd, pbds)
-        {
-            if (pbd->IsCurrentlyAttached())
-                return false; // SR is still attached
-        }
-    }
-
-    // Cannot destroy ISO or tools SR
-    QString contentType = sr->ContentType();
-    if (contentType == "iso" || contentType == "tools")
-        return false;
-
-    return true;
 }

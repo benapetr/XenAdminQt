@@ -546,6 +546,8 @@ are omitted.
   as created successfully, and creating it can be cancelled.
 - Opening the VM menu no longer disables Shut Down and Reboot for a selected server.
 - The Performance page no longer goes on loading data after another object is selected.
+- Destroying, forgetting and reclaiming freed space work for several selected storage
+  repositories, and Destroy is available exactly when the server allows it.
 
 ## [v0.2.0-beta] - 2026-11-26
 

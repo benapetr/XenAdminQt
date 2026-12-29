@@ -29,6 +29,7 @@
 #define SRCOMMAND_H
 
 #include "../command.h"
+#include <functional>
 
 class SR;
 
@@ -54,6 +55,25 @@ class SRCommand : public Command
          * @return QSharedPointer to SR object, or null if not an SR or not found
          */
         QSharedPointer<SR> getSR() const;
+
+        /**
+         * @brief Get the selected SRs the command can be run for.
+         * @return Empty if something else than SRs is selected as well (C# AllItemsAre<SR>)
+         */
+        QList<QSharedPointer<SR>> getSRs(const std::function<bool(const SR&)>& canRun) const;
+
+        /**
+         * @brief Whether the SR can be destroyed or forgotten. The server knows best: allowed_operations
+         * covers attached SRs and ones with disks.
+         */
+        static bool canRemove(const SR& sr, const QString& operation);
+
+        /**
+         * @brief Ask before destroying or forgetting SRs, with No as the default.
+         * @param srs The SRs that will be removed; they are listed if there are several
+         */
+        bool confirmRemoval(const QList<QSharedPointer<SR>>& srs, const QString& title, const QString& question,
+                            const QString& consequences, const QString& yesText) const;
 
         /**
          * @brief Get the opaque reference of the selected SR.

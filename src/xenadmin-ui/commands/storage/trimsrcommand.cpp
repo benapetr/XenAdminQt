@@ -25,12 +25,9 @@
  * POSSIBILITY OF SUCH DAMAGE.
  */
 
-#include <QPointer>
 #include <QMessageBox>
-#include <QDebug>
 #include "trimsrcommand.h"
 #include "../../mainwindow.h"
-#include "xenlib/xencache.h"
 #include "xenlib/xen/sr.h"
 #include "xenlib/xen/actions/sr/srtrimaction.h"
 
@@ -38,89 +35,50 @@ TrimSRCommand::TrimSRCommand(MainWindow* mainWindow, QObject* parent) : SRComman
 {
 }
 
-void TrimSRCommand::setTargetSR(const QString& srRef, XenConnection* connection)
+static bool canTrim(const SR& sr)
 {
-    this->m_overrideSRRef = srRef;
-    this->m_overrideConnection = connection;
-}
-
-static QSharedPointer<SR> resolveOverrideSR(const QString& srRef, XenConnection* connection)
-{
-    if (srRef.isEmpty() || !connection || !connection->GetCache())
-        return QSharedPointer<SR>();
-    return connection->GetCache()->ResolveObject<SR>(XenObjectType::SR, srRef);
+    return sr.SupportsTrim() && !sr.GetFirstAttachedStorageHost().isNull();
 }
 
 bool TrimSRCommand::CanRun() const
 {
-    QSharedPointer<SR> sr = this->m_overrideSRRef.isEmpty()
-        ? this->getSR()
-        : resolveOverrideSR(this->m_overrideSRRef, this->m_overrideConnection);
-    if (!sr)
-        return false;
-
-    // Can trim if SR supports it and is attached to a host
-    return sr->SupportsTrim() && !sr->GetFirstAttachedStorageHost().isNull();
+    return !this->getSRs(canTrim).isEmpty();
 }
 
 void TrimSRCommand::Run()
 {
-    QSharedPointer<SR> sr = this->m_overrideSRRef.isEmpty() ? this->getSR() : resolveOverrideSR(this->m_overrideSRRef, this->m_overrideConnection);
-    if (!sr)
+    const QList<QSharedPointer<SR>> srs = this->getSRs(canTrim);
+    if (srs.isEmpty())
         return;
 
-    QString srRef = sr->OpaqueRef();
-    QString srName = sr->GetName();
+    QStringList names;
+    for (const QSharedPointer<SR>& sr : srs)
+        names << sr->GetName();
 
-    // Show confirmation dialog
-    QMessageBox msgBox(MainWindow::instance());
-    msgBox.setWindowTitle("Trim Storage Repository");
-    msgBox.setText(QString("Are you sure you want to trim storage repository '%1'?").arg(srName));
-    msgBox.setInformativeText("Trimming will reclaim freed space from the storage repository.\n\nThis operation may take some time depending on the amount of space to reclaim.\n\nDo you want to continue?");
-    msgBox.setIcon(QMessageBox::Question);
-    msgBox.setStandardButtons(QMessageBox::Yes | QMessageBox::No);
+    QMessageBox msgBox(QMessageBox::Question, tr("Reclaim Freed Space"),
+                       tr("Do you want to reclaim the freed space of:\n\n%1").arg(names.join("\n")),
+                       QMessageBox::Yes | QMessageBox::No, MainWindow::instance());
+    msgBox.setTextFormat(Qt::PlainText);
+    msgBox.setInformativeText(tr("This may place significant load on the storage controller, temporarily affecting the storage's performance."));
     msgBox.setDefaultButton(QMessageBox::Yes);
-
-    int ret = msgBox.exec();
-
-    if (ret != QMessageBox::Yes)
+    if (msgBox.exec() != QMessageBox::Yes)
         return;
 
-    qDebug() << "TrimSRCommand: Trimming SR" << srName << "(" << srRef << ")";
-
-    // Get GetConnection from SR object for multi-GetConnection support
-    XenConnection* conn = sr->GetConnection();
-    if (!conn || !conn->IsConnected())
+    QList<AsyncOperation*> actions;
+    for (const QSharedPointer<SR>& sr : srs)
     {
-        QMessageBox::warning(MainWindow::instance(), "Not Connected", "Not connected to XenServer");
-        return;
+        const QString name = sr->GetName();
+        SrTrimAction* action = new SrTrimAction(sr->GetConnection(), sr, nullptr);
+
+        // Show the success in the status bar; failures are shown by OperationManager (also in the history)
+        connect(action, &AsyncOperation::completed, MainWindow::instance(), [name]()
+        {
+            MainWindow::instance()->ShowStatusMessage(tr("Successfully trimmed SR '%1'").arg(name), 5000);
+        });
+        actions.append(action);
     }
 
-    // Create and run trim action
-    SrTrimAction* action = new SrTrimAction(conn, sr, nullptr);
-
-    QPointer<MainWindow> mainWindow = MainWindow::instance();
-    if (!mainWindow)
-    {
-        action->deleteLater();
-        return;
-    }
-
-    // Show the success in the status bar; failures are shown by OperationManager (also in the history)
-    connect(action, &AsyncOperation::completed, mainWindow, [srName, mainWindow]()
-    {
-        mainWindow->ShowStatusMessage(QString("Successfully trimmed SR '%1'").arg(srName), 5000);
-
-        QMessageBox::information(
-            mainWindow,
-            "Trim Completed",
-            QString("Successfully reclaimed freed space from storage repository '%1'.\n\n"
-                    "The storage has been trimmed and space returned to the underlying storage.")
-                .arg(srName));
-    });
-
-    // Run action asynchronously
-    action->RunAsync(true);
+    this->RunMultipleActions(actions, tr("Reclaiming freed space"), tr("Reclaiming freed space"), tr("Completed"), true);
 }
 
 QString TrimSRCommand::MenuText() const

@@ -373,11 +373,11 @@ void PhysicalStorageTabPage::updateButtonStates()
     bool canTrim = false;
     bool canShowProperties = false;
 
-    if (mainWindow && selectionCount == 1)
+    if (mainWindow && this->m_connection && selectionCount == 1)
     {
         const QString selectedSrRef = selectedSrRefs.first();
         TrimSRCommand trimCmd(mainWindow);
-        trimCmd.setTargetSR(selectedSrRef, this->m_connection);
+        trimCmd.SetSelectionOverride({this->m_connection->GetCache()->ResolveObject<SR>(selectedSrRef)});
         canTrim = trimCmd.CanRun();
 
         StoragePropertiesCommand propsCmd(mainWindow);

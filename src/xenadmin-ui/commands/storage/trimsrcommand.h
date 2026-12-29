@@ -30,8 +30,6 @@
 
 #include "srcommand.h"
 
-class XenConnection;
-
 /**
  * @brief TrimSRCommand - Trim (reclaim freed space) from storage repository
  *
@@ -60,16 +58,6 @@ class TrimSRCommand : public SRCommand
         bool CanRun() const override;
         void Run() override;
         QString MenuText() const override;
-
-        /**
-         * @brief Explicitly set the SR this command should operate on
-         * @param srRef SR opaque reference
-         */
-        void setTargetSR(const QString& srRef, XenConnection* connection = nullptr);
-
-    private:
-        QString m_overrideSRRef;
-        XenConnection* m_overrideConnection = nullptr;
 };
 
 #endif // TRIMSRCOMMAND_H

@@ -27,6 +27,9 @@
 
 #include "srcommand.h"
 #include "xen/sr.h"
+#include "../../mainwindow.h"
+#include <QMessageBox>
+#include <QPushButton>
 
 SRCommand::SRCommand(MainWindow* mainWindow, QObject* parent) : Command(mainWindow, parent)
 {
@@ -39,6 +42,48 @@ QSharedPointer<SR> SRCommand::getSR() const
         return QSharedPointer<SR>();
 
     return qSharedPointerDynamicCast<SR>(xo);
+}
+
+QList<QSharedPointer<SR>> SRCommand::getSRs(const std::function<bool(const SR&)>& canRun) const
+{
+    QList<QSharedPointer<SR>> srs;
+    const QList<QSharedPointer<XenObject>> objects = this->getSelectedObjects();
+    for (const QSharedPointer<XenObject>& object : objects)
+    {
+        const QSharedPointer<SR> sr = qSharedPointerDynamicCast<SR>(object);
+        if (!sr)
+            return {};
+        if (canRun(*sr))
+            srs.append(sr);
+    }
+    return srs;
+}
+
+bool SRCommand::canRemove(const SR& sr, const QString& operation)
+{
+    return !sr.HasRunningVMs() && sr.AllowedOperations().contains(operation);
+}
+
+bool SRCommand::confirmRemoval(const QList<QSharedPointer<SR>>& srs, const QString& title, const QString& question,
+                               const QString& consequences, const QString& yesText) const
+{
+    QStringList lines{question};
+    if (srs.size() > 1)
+    {
+        QStringList names;
+        for (const QSharedPointer<SR>& sr : srs)
+            names << sr->GetName();
+        lines << names.join("\n");
+    }
+    if (this->getSelectedObjects().size() > srs.size())
+        lines << tr("This isn't possible for the other selected storage repositories at the moment. They will not be changed.");
+    lines << consequences << tr("This action is final and unrecoverable.");
+
+    QMessageBox box(QMessageBox::Warning, title, lines.join("\n\n"), QMessageBox::Yes | QMessageBox::No, MainWindow::instance());
+    box.setTextFormat(Qt::PlainText);
+    box.button(QMessageBox::Yes)->setText(yesText);
+    box.setDefaultButton(QMessageBox::No);
+    return box.exec() == QMessageBox::Yes;
 }
 
 QString SRCommand::getSelectedSRRef() const

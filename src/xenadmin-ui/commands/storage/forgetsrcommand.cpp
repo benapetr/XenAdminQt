@@ -28,12 +28,7 @@
 #include "forgetsrcommand.h"
 #include "xenlib/xen/actions/sr/forgetsraction.h"
 #include "xenlib/xen/sr.h"
-#include "xenlib/xen/vdi.h"
-#include "xenlib/xen/vbd.h"
-#include "xenlib/xen/vm.h"
 #include "../../mainwindow.h"
-#include <QPointer>
-#include <QMessageBox>
 
 ForgetSRCommand::ForgetSRCommand(MainWindow* mainWindow, QObject* parent) : SRCommand(mainWindow, parent)
 {
@@ -41,99 +36,38 @@ ForgetSRCommand::ForgetSRCommand(MainWindow* mainWindow, QObject* parent) : SRCo
 
 bool ForgetSRCommand::CanRun() const
 {
-    QSharedPointer<SR> sr = this->getSR();
-    if (!sr || !sr->IsValid())
-        return false;
-
-    // Check if SR has running VMs
-    QList<QSharedPointer<VDI>> vdis = sr->GetVDIs();
-    for (const QSharedPointer<VDI>& vdi : vdis)
-    {
-        if (!vdi || !vdi->IsValid())
-            continue;
-
-        QList<QSharedPointer<VBD>> vbds = vdi->GetVBDs();
-        for (const QSharedPointer<VBD>& vbd : vbds)
-        {
-            if (!vbd || !vbd->IsValid())
-                continue;
-
-            QSharedPointer<VM> vm = vbd->GetVM();
-            if (!vm)
-                continue;
-
-            QString powerState = vm->GetPowerState();
-            if (powerState == "Running" || powerState == "Paused")
-                return false;
-        }
-    }
-
-    // Check if SR allows forget operation
-    return sr->AllowedOperations().contains("forget");
+    return !this->getSRs([](const SR& sr) { return canRemove(sr, "forget"); }).isEmpty();
 }
 
 void ForgetSRCommand::Run()
 {
-    if (!this->CanRun())
-    {
-        qWarning() << "ForgetSRCommand: Cannot run";
-        return;
-    }
-
-    QSharedPointer<SR> sr = this->getSR();
-    if (!sr || !sr->IsValid())
+    const QList<QSharedPointer<SR>> srs = this->getSRs([](const SR& sr) { return canRemove(sr, "forget"); });
+    if (srs.isEmpty())
         return;
 
-    QString srRef = sr->OpaqueRef();
-    QString srName = sr->GetName();
-
-    if (srName.isEmpty())
-    {
-        srName = srRef;
-    }
-
-    // Show confirmation dialog
-    QMessageBox msgBox(MainWindow::instance());
-    msgBox.setWindowTitle("Forget Storage Repository");
-    msgBox.setText(QString("Are you sure you want to forget SR '%1'?").arg(srName));
-    msgBox.setInformativeText("This will remove the SR from the XenServer database.\n"
-                              "Backend storage will NOT be deleted, and the SR can be re-introduced later.\n\n"
-                              "WARNING: You should only forget SRs that were created with XenCenter.");
-    msgBox.setIcon(QMessageBox::Warning);
-    msgBox.setStandardButtons(QMessageBox::Yes | QMessageBox::No);
-    msgBox.setDefaultButton(QMessageBox::No);
-
-    int ret = msgBox.exec();
-
-    if (ret != QMessageBox::Yes)
-    {
+    const bool one = srs.size() == 1;
+    if (!this->confirmRemoval(srs,
+                              one ? tr("Forget Storage Repository") : tr("Forget Multiple Storage Repositories"),
+                              one ? tr("Are you sure you want to forget '%1'?").arg(srs.first()->GetName())
+                                  : tr("Are you sure you want to forget these storage repositories?"),
+                              one ? tr("Forgetting this storage repository will permanently remove the information used to connect the virtual machines to the virtual disks in the storage repository. The contents of the virtual disks themselves will remain intact.")
+                                  : tr("Forgetting these storage repositories will permanently remove the information used to connect the virtual machines to the virtual disks in the storage repositories. The contents of the virtual disks themselves will remain intact."),
+                              tr("&Yes, Forget")))
         return;
+
+    QList<AsyncOperation*> actions;
+    for (const QSharedPointer<SR>& sr : srs)
+    {
+        const QString name = sr->GetName();
+        ForgetSrAction* action = new ForgetSrAction(sr->GetConnection(), sr->OpaqueRef(), name, nullptr);
+
+        // Show the success in the status bar; failures are shown by OperationManager (also in the history)
+        connect(action, &AsyncOperation::completed, MainWindow::instance(), [name]()
+        {
+            MainWindow::instance()->ShowStatusMessage(tr("Successfully forgotten SR '%1'").arg(name), 5000);
+        });
+        actions.append(action);
     }
 
-    // Get GetConnection from SR object for multi-GetConnection support
-    XenConnection* conn = sr->GetConnection();
-    if (!conn || !conn->IsConnected())
-    {
-        QMessageBox::warning(MainWindow::instance(), "Not Connected", "Not connected to XenServer");
-        return;
-    }
-
-    // Create and run forget action
-    ForgetSrAction* action = new ForgetSrAction(conn, srRef, srName, nullptr);
-
-    QPointer<MainWindow> mainWindow = MainWindow::instance();
-    if (!mainWindow)
-    {
-        action->deleteLater();
-        return;
-    }
-
-    // Show the success in the status bar; failures are shown by OperationManager (also in the history)
-    connect(action, &AsyncOperation::completed, mainWindow, [srName, mainWindow]()
-    {
-        mainWindow->ShowStatusMessage(QString("Successfully forgotten SR '%1'").arg(srName), 5000);
-    });
-
-    // Run action asynchronously
-    action->RunAsync(true);
+    this->RunMultipleActions(actions, tr("Forgetting SRs"), tr("Forgetting SRs"), tr("SRs forgotten"), true);
 }

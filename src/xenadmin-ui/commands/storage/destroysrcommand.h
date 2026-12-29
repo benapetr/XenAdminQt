@@ -35,8 +35,7 @@
  * @brief Permanently destroys (deletes) a storage repository.
  *
  * This is a destructive operation that removes the SR metadata from the pool.
- * The SR must be empty (no VDIs) and detached from all hosts before destruction.
- * Cannot destroy ISO/tools SRs.
+ * The SR has to be detached from all hosts and must not have any disks but unmanaged ones.
  */
 class DestroySRCommand : public SRCommand
 {
@@ -49,9 +48,6 @@ class DestroySRCommand : public SRCommand
         bool CanRun() const override;
         void Run() override;
         QString MenuText() const override;
-
-    private:
-        bool canSRBeDestroyed() const;
 };
 
 #endif // DESTROYSRCOMMAND_H
