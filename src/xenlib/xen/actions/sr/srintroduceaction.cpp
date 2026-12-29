@@ -26,6 +26,7 @@
  */
 
 #include "srintroduceaction.h"
+#include "../pool/setsrasdefaultaction.h"
 #include "../../network/connection.h"
 #include "../../session.h"
 #include "../../../xencache.h"
@@ -34,7 +35,6 @@
 #include "../../pool.h"
 #include "../../xenapi/xenapi_SR.h"
 #include "../../xenapi/xenapi_PBD.h"
-#include "../../xenapi/xenapi_Pool.h"
 #include "../../xenapi/xenapi_Host.h"
 #include <QDebug>
 
@@ -205,39 +205,17 @@ void SrIntroduceAction::run()
         }
     }
 
+    // The PBD tasks have replaced the result
+    this->SetResult(srRef);
+
     // Set as default SR if this is the first shared non-ISO SR
-    if (this->isFirstSharedNonISOSR())
+    const QSharedPointer<Pool> pool = this->GetConnection()->GetCache()->GetPoolOfOne();
+    if (pool && this->isFirstSharedNonISOSR())
     {
-        qDebug() << "SrIntroduceAction: This is first shared non-ISO SR, setting as default";
-
-        try
-        {
-            // Get the pool reference (there's typically only one pool)
-            QVariant poolsVar = XenAPI::Pool::get_all(session);
-            QStringList poolRefs;
-
-            if (poolsVar.canConvert<QStringList>())
-            {
-                poolRefs = poolsVar.toStringList();
-            } else if (poolsVar.canConvert<QVariantList>())
-            {
-                for (const QVariant& pool : poolsVar.toList())
-                {
-                    poolRefs.append(pool.toString());
-                }
-            }
-
-            if (!poolRefs.isEmpty())
-            {
-                QString poolRef = poolRefs.first();
-                XenAPI::Pool::set_default_SR(session, poolRef, srRef);
-                qDebug() << "SrIntroduceAction: Set SR as default for pool";
-            }
-        } catch (const std::exception& e)
-        {
-            qWarning() << "SrIntroduceAction: Failed to set default SR (non-fatal):" << e.what();
-            // Non-fatal - SR is introduced successfully even if we can't set it as default
-        }
+        SetSrAsDefaultAction setDefault(pool, srRef);
+        setDefault.RunSync(session);
+        if (setDefault.HasError()) // Non-fatal, the SR itself is fine
+            qWarning() << "SrIntroduceAction: Failed to set default SR:" << setDefault.GetErrorMessage();
     }
 
     this->SetPercentComplete(100);

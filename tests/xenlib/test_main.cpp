@@ -55,6 +55,8 @@
 #include "xenlib/xen/vgputype.h"
 #include "xenlib/xen/actions/pool/setpoolpropertyaction.h"
 #include "xenlib/xen/actions/sr/iscsipopulateactions.h"
+#include "xenlib/xen/actions/sr/srcreateaction.h"
+#include "xenlib/xen/actions/sr/srintroduceaction.h"
 #include "xenlib/xen/actions/sr/srprobeaction.h"
 #include "xenlib/xen/actions/vdi/movevirtualdiskaction.h"
 #include "xenlib/xen/actions/vm/importapplianceaction.h"
@@ -5969,6 +5971,86 @@ private slots:
         QCOMPARE(deleted, QStringList({"snapshot", "disk of first", "disk of second"}));
         QCOMPARE(action.HasError(), fails);
         QCOMPARE(action.GetErrorMessage().contains(refused) && !refused.isEmpty(), fails);
+    }
+
+    void firstSharedStorageBecomesDefault_data()
+    {
+        QTest::addColumn<bool>("attach");
+        QTest::addColumn<bool>("another");
+        QTest::newRow("created") << false << false;
+        QTest::newRow("attached") << true << false;
+        QTest::newRow("another one created") << false << true;
+        QTest::newRow("another one attached") << true << true;
+    }
+
+    void firstSharedStorageBecomesDefault()
+    {
+        QFETCH(bool, attach);
+        QFETCH(bool, another);
+        TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"),
+                                   QFINDTESTDATA("transport-testdata/server-key.pem"), {TransportTestServer::Login});
+        server.setKeepAlive();
+        server.setHandler([](const QString& method, const QJsonArray& params, QJsonValue& answer)
+        {
+            const QString ref = params.size() > 1 ? params.at(1).toString() : QString();
+            if (method == "session.login_with_password")
+                return false;
+            if (method == "SR.create")
+                answer = "OpaqueRef:sr";
+            else if (method == "SR.get_PBDs")
+                answer = QJsonArray();
+            else if (method == "host.get_all")
+                answer = QJsonArray{"OpaqueRef:h"};
+            else if (method == "pool.get_all")
+                answer = QJsonArray{"OpaqueRef:p"};
+            else if (method.startsWith("Async."))
+                answer = "task of " + method;
+            else if (method == "task.get_record")
+                answer = QJsonObject{{"status", "success"}, {"progress", 1.0},
+                                     {"result", ref.endsWith("SR.introduce") ? "<value>OpaqueRef:sr</value>"
+                                                : ref.endsWith("PBD.create") ? "<value>OpaqueRef:pbd</value>" : ""}};
+            else
+                answer = "";
+            return true;
+        });
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+        const auto noSession = qScopeGuard([&connection]() { connection.SetSession(nullptr); });
+        XenCache* cache = connection.GetCache();
+        cache->Update(XenObjectType::Pool, "OpaqueRef:p", QVariantMap{{"uuid", "p"}, {"master", "OpaqueRef:h"}});
+        cache->Update(XenObjectType::Host, "OpaqueRef:h", QVariantMap{{"uuid", "h"}, {"name_label", "h"}});
+        // The event of the new SR can arrive before the action ends
+        for (const QString& ref : another ? QStringList{"OpaqueRef:sr", "OpaqueRef:other"} : QStringList{"OpaqueRef:sr"})
+            cache->Update(XenObjectType::SR, ref, QVariantMap{{"uuid", ref}, {"content_type", "user"}, {"shared", true}});
+
+        std::unique_ptr<AsyncOperation> action;
+        if (attach)
+            action.reset(new SrIntroduceAction(&connection, "uuid", "nfs", "", "nfs", "user", QVariantMap(), nullptr));
+        else
+            action.reset(new SrCreateAction(&connection, cache->ResolveObject<Host>("OpaqueRef:h"), "nfs", "", "nfs", "user", true,
+                                            QVariantMap(), QVariantMap(), nullptr));
+        action->RunSync(&session);
+        QVERIFY2(!action->HasError(), qPrintable(action->GetErrorMessage()));
+        QCOMPARE(action->GetResult(), QString("OpaqueRef:sr"));
+
+        QStringList set;
+        for (const QJsonObject& request : server.recordedRequests())
+        {
+            const QJsonArray params = request.value("params").toArray();
+            if (request.value("method").toString().startsWith("pool.set_"))
+                set << request.value("method").toString() + " " + params.at(1).toString() + " " + params.at(2).toString();
+        }
+        set.sort();
+        QCOMPARE(set, another ? QStringList() : QStringList({"pool.set_crash_dump_SR OpaqueRef:p OpaqueRef:sr",
+                                                             "pool.set_default_SR OpaqueRef:p OpaqueRef:sr",
+                                                             "pool.set_suspend_image_SR OpaqueRef:p OpaqueRef:sr"}));
     }
 
     void finishedExportIsKept_data()

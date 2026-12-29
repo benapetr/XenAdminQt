@@ -504,6 +504,8 @@ are omitted.
   stay unchecked when something else changes on the server.
 - The date filters 'Last 24 Hours' to 'Last 30 Days' of the Events page no longer hide
   what happens after they were chosen.
+- The first shared storage of a pool is also used for suspend images and crash dumps, and
+  storage that is attached instead of created reliably becomes the default as well.
 
 ## [v0.2.0-beta] - 2026-11-26
 
