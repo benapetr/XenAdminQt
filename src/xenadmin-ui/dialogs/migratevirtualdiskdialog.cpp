@@ -78,8 +78,7 @@ void MigrateVirtualDiskDialog::createAndRunActions(const QString& targetSRRef, c
         action->RunAsync(true);
     } else
     {
-        // Multiple VDI migration - batch in parallel (max 3 at a time)
-        // C# uses ParallelAction with BATCH_SIZE=3
+        QList<AsyncOperation*> actions;
         for (const QString& vdiRef : this->m_vdiRefs)
         {
             QSharedPointer<VDI> vdi = this->m_connection && this->m_connection->GetCache()
@@ -92,7 +91,9 @@ void MigrateVirtualDiskDialog::createAndRunActions(const QString& targetSRRef, c
             action->SetTitle(QString("Migrating virtual disk '%1' to '%2'").arg(vdiName).arg(resolvedTargetName));
             action->SetDescription(QString("Migrating '%1'...").arg(vdiName));
 
-            action->RunAsync(true);
+            actions.append(action);
         }
+        this->runInBatches(actions, tr("Migrating %1 virtual disks to %2").arg(QString::number(actions.size()), resolvedTargetName),
+                           tr("Started migrating virtual disks"), tr("Completed migrating virtual disks"));
     }
 }

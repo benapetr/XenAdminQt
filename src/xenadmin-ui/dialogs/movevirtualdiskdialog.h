@@ -45,6 +45,7 @@ class VDI;
 class XenObject;
 class MainWindow;
 class Command;
+class AsyncOperation;
 
 /**
  * @brief Dialog for moving one or more VDIs to a different SR
@@ -130,6 +131,9 @@ class MoveVirtualDiskDialog : public QDialog
          * and use MigrateVirtualDiskAction instead of MoveVirtualDiskAction.
          */
         virtual void createAndRunActions(const QString& targetSRRef, const QString& targetSRName);
+
+        //! Runs the actions of several disks as one, three at a time like C#, because each one copies a whole disk
+        void runInBatches(const QList<AsyncOperation*>& actions, const QString& title, const QString& startDescription, const QString& endDescription);
 
         virtual SrPicker::SRPickerType srPickerType() const;
         void setupUI();

@@ -472,6 +472,8 @@ are omitted.
   window that adds AD users no longer wait forever when the server refuses a request
 - The Security page of the properties shows whether servers before 8.2 accept legacy SSL.
   It always showed it as off, so it could not be turned off.
+- Moving or migrating several virtual disks copies at most three at the same time, instead
+  of all of them at once.
 
 ## [v0.2.0-beta] - 2026-11-26
 

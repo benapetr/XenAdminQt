@@ -35,6 +35,7 @@
 #include "xen/sr.h"
 #include "xencache.h"
 #include "xen/actions/vdi/movevirtualdiskaction.h"
+#include "operations/parallelaction.h"
 #include "../controls/srpicker.h"
 #include <QMessageBox>
 
@@ -194,8 +195,7 @@ void MoveVirtualDiskDialog::createAndRunActions(const QString& targetSRRef, cons
         action->RunAsync(true);
     } else
     {
-        // Multiple VDI move - batch in parallel (max 3 at a time)
-        // C# uses ParallelAction with BATCH_SIZE=3
+        QList<AsyncOperation*> actions;
         for (const QString& vdiRef : this->m_vdiRefs)
         {
             QSharedPointer<VDI> vdi = this->m_connection && this->m_connection->GetCache()
@@ -208,7 +208,17 @@ void MoveVirtualDiskDialog::createAndRunActions(const QString& targetSRRef, cons
             action->SetTitle(QString("Moving virtual disk '%1' to '%2'").arg(vdiName).arg(targetSRName));
             action->SetDescription(QString("Moving '%1'...").arg(vdiName));
 
-            action->RunAsync(true);
+            actions.append(action);
         }
+        this->runInBatches(actions, tr("Moving %1 virtual disks to %2").arg(QString::number(actions.size()), targetSRName),
+                           tr("Started moving virtual disks"), tr("Completed moving virtual disks"));
     }
+}
+
+void MoveVirtualDiskDialog::runInBatches(const QList<AsyncOperation*>& actions, const QString& title,
+                                         const QString& startDescription, const QString& endDescription)
+{
+    const int BATCH_SIZE = 3;
+    auto* group = new ParallelAction(title, startDescription, endDescription, actions, this->m_connection, false, false, BATCH_SIZE);
+    group->RunAsync(true);
 }
