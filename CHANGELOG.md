@@ -491,6 +491,8 @@ are omitted.
   tab was open.
 - The memory overhead of servers and VMs, and the video RAM of vGPU types, are read
   correctly from 2 GB up; the video RAM column was empty or wrong for such types.
+- The menus of the Back and Forward buttons list the most recent entry first and go to the
+  entry that was chosen.
 
 ## [v0.2.0-beta] - 2026-11-26
 

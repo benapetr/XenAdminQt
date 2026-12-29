@@ -179,14 +179,14 @@ class LimitedStack
             return m_stack.size();
         }
 
-        // Iterator support for dropdown menu population
-        typename QStack<T>::const_iterator begin() const
+        // Iterates from the newest item to the oldest, like C#
+        typename QStack<T>::const_reverse_iterator begin() const
         {
-            return m_stack.begin();
+            return m_stack.rbegin();
         }
-        typename QStack<T>::const_iterator end() const
+        typename QStack<T>::const_reverse_iterator end() const
         {
-            return m_stack.end();
+            return m_stack.rend();
         }
 
     private:
