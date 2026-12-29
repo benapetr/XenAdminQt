@@ -36,7 +36,7 @@
 #include "shinybar.h"
 #include "globals.h"
 #include "xenlib/utils/misc.h"
-#include "xenlib/xencache.h"
+#include "xenlib/xen/vmmetrics.h"
 
 // Color constants
 const QColor VMShinyBar::COLOR_USED = QColor(34, 139, 34);      // ForestGreen
@@ -114,19 +114,9 @@ qint64 VMShinyBar::CalcMemoryUsed(const QList<QSharedPointer<VM>>& vms)
         
         if (powerState == "Running" || powerState == "Paused")
         {
-            QString metricsRef = data.value("metrics").toString();
-            if (!metricsRef.isEmpty())
-            {
-                // Get metrics from cache
-                auto cache = vm->GetCache();
-                if (cache)
-                {
-                    QVariantMap metricsData = cache->ResolveObjectData(XenObjectType::VMGuestMetrics, metricsRef);
-                    qint64 memoryActual = metricsData.value("memory_actual").toLongLong();
-                    if (memoryActual > 0)
-                        memories.append(memoryActual);
-                }
-            }
+            const QSharedPointer<VMMetrics> metrics = vm->GetMetrics();
+            if (metrics)
+                memories.append(metrics->GetMemoryActual());
         }
     }
     

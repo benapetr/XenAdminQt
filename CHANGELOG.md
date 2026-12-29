@@ -478,6 +478,8 @@ are omitted.
   one of them, the others are still processed, and those whose roles changed are logged
   out. An action with several steps no longer reports its end while later steps are still
   running.
+- The memory bars of the VMs on a server's Memory tab and in the memory settings show how
+  much memory a running VM uses again; that part of the bar was missing.
 
 ## [v0.2.0-beta] - 2026-11-26
 
