@@ -51,15 +51,12 @@ class DetachSRCommand : public SRCommand
             return "Detach SR";
         }
 
-        void setTargetSR(const QString& srRef);
         bool CanRun() const override;
         void Run() override;
 
     private:
         QList<QSharedPointer<SR>> selectedSRs() const;
         bool canRunForSr(const QSharedPointer<SR>& sr, QString* reason = nullptr) const;
-        QString currentSR() const;
-        QString m_overrideSRRef;
 };
 
 #endif // DETACHSRCOMMAND_H

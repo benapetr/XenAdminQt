@@ -563,6 +563,7 @@ are omitted.
   progress again.
 - Disconnecting a server is remembered at once, not only when the program is closed
   normally.
+- Detach Storage Repository can be used in the Storage tab of a server.
 
 ## [v0.2.0-beta] - 2026-11-26
 

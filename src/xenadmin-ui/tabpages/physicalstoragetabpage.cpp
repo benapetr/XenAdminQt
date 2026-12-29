@@ -637,13 +637,14 @@ void PhysicalStorageTabPage::onStorageTableCustomContextMenuRequested(const QPoi
             const QString srRef = selectedSrRefs.first();
 
             DetachSRCommand detachCmd(mainWindow);
-            detachCmd.setTargetSR(srRef);
+            const QSharedPointer<SR> sr = this->m_connection ? this->m_connection->GetCache()->ResolveObject<SR>(srRef) : QSharedPointer<SR>();
+            detachCmd.SetSelectionOverride({sr});
             QAction* detachAction = menu.addAction(tr("Detach Storage Repository"));
             detachAction->setEnabled(detachCmd.CanRun());
-            connect(detachAction, &QAction::triggered, this, [mainWindow, srRef]()
+            connect(detachAction, &QAction::triggered, this, [mainWindow, sr]()
             {
                 DetachSRCommand cmd(mainWindow);
-                cmd.setTargetSR(srRef);
+                cmd.SetSelectionOverride({sr});
                 if (cmd.CanRun())
                     cmd.Run();
             });

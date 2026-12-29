@@ -40,37 +40,9 @@ DetachSRCommand::DetachSRCommand(MainWindow* mainWindow, QObject* parent) : SRCo
 {
 }
 
-void DetachSRCommand::setTargetSR(const QString& srRef)
-{
-    this->m_overrideSRRef = srRef;
-}
-
 QList<QSharedPointer<SR>> DetachSRCommand::selectedSRs() const
 {
-    QList<QSharedPointer<SR>> srs;
-    QStringList selection = this->GetSelection();
-    QSharedPointer<SR> baseSr = this->getSR();
-
-    if (selection.isEmpty())
-    {
-        if (baseSr)
-            srs.append(baseSr);
-        return srs;
-    }
-
-    XenConnection* conn = baseSr ? baseSr->GetConnection() : nullptr;
-    XenCache* cache = conn ? conn->GetCache() : nullptr;
-    if (!cache)
-        return srs;
-
-    for (const QString& ref : selection)
-    {
-        QSharedPointer<SR> sr = cache->ResolveObject<SR>(XenObjectType::SR, ref);
-        if (sr)
-            srs.append(sr);
-    }
-
-    return srs;
+    return this->getSRs([](const SR&) { return true; });
 }
 
 bool DetachSRCommand::canRunForSr(const QSharedPointer<SR>& sr, QString* reason) const
@@ -225,19 +197,4 @@ void DetachSRCommand::Run()
         false,
         nullptr);
     multi->RunAsync(true);
-}
-
-QString DetachSRCommand::currentSR() const
-{
-    if (!this->m_overrideSRRef.isEmpty())
-    {
-        return this->m_overrideSRRef;
-    }
-
-    if (this->getSelectedObjectType() != XenObjectType::SR)
-    {
-        return QString();
-    }
-
-    return this->getSelectedObjectRef();
 }
