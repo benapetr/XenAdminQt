@@ -5909,6 +5909,80 @@ private slots:
         QCOMPARE(QDir(dir.path()).entryList(QDir::Files), QStringList({"in.xva"}));
     }
 
+    void finishedExportIsKept_data()
+    {
+        QTest::addColumn<bool>("blocked");
+        QTest::newRow("old file replaced") << false;
+        QTest::newRow("cannot be renamed") << true;
+    }
+
+    void finishedExportIsKept()
+    {
+        if (!QSslSocket::supportsSsl())
+            QSKIP("TLS backend unavailable");
+        QFETCH(bool, blocked);
+        const QString cert = QFINDTESTDATA("transport-testdata/server-cert.pem");
+        const QString key = QFINDTESTDATA("transport-testdata/server-key.pem");
+        TransportTestServer api(cert, key, {TransportTestServer::Login});
+        api.setKeepAlive();
+        api.setHandler([](const QString& method, const QJsonArray&, QJsonValue& answer)
+        {
+            if (method == "task.create")
+                answer = "OpaqueRef:task";
+            else if (method == "task.get_record")
+                answer = QJsonObject{{"status", "success"}, {"progress", 1.0}, {"result", ""}};
+            else if (method == "VM.get_record")
+                answer = QJsonObject{{"uuid", "vm-uuid"}};
+            else if (method == "task.destroy")
+                answer = "";
+            else
+                return false;
+            return true;
+        });
+        const int port = api.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected() && connection.IsConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+        const auto noSession = qScopeGuard([&connection]() { connection.SetSession(nullptr); });
+        connection.GetCache()->Update(XenObjectType::VM, "OpaqueRef:vm", QVariantMap{{"name_label", "web"}, {"uuid", "vm-uuid"}});
+
+        UploadTestServer server(cert, key, {UploadTestServer::Accept});
+        server.setDownload("new export");
+        const int transferPort = server.startListening();
+        QVERIFY(transferPort > 0);
+        QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::HttpProxy, "127.0.0.1", quint16(transferPort)));
+        const auto noProxy = qScopeGuard([]() { QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::NoProxy)); });
+
+        // Neither a folder with something in it nor its content can be replaced
+        QTemporaryDir dir;
+        const QString target = dir.filePath("out.xva");
+        const QString old = blocked ? target + "/old" : target;
+        QVERIFY(!blocked || QDir().mkdir(target));
+        const auto content = [](const QString& name)
+        {
+            QFile file(name);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray("not there");
+        };
+        {
+            QFile file(old);
+            QVERIFY(file.open(QIODevice::WriteOnly) && file.write("old export") == 10);
+        }
+
+        ExportVmAction action(connection.GetCache()->ResolveObject<VM>("OpaqueRef:vm"), QSharedPointer<Host>(), target);
+        action.RunAsync();
+        QTRY_VERIFY_WITH_TIMEOUT(action.GetState() > AsyncOperation::Running, 8000);
+        QVERIFY(QThreadPool::globalInstance()->waitForDone(5000));
+        QCOMPARE(action.GetState(), blocked ? AsyncOperation::Failed : AsyncOperation::Completed);
+        QCOMPARE(content(old), blocked ? QByteArray("old export") : QByteArray("new export"));
+        QCOMPARE(content(target + ".tmp"), blocked ? QByteArray("new export") : QByteArray("not there"));
+        QCOMPARE(action.GetErrorMessage().contains("out.xva.tmp"), blocked);
+    }
+
     void importReportsWhatWentWrong_data()
     {
         QTest::addColumn<bool>("appliance");

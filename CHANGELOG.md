@@ -494,6 +494,8 @@ are omitted.
 - The menus of the Back and Forward buttons list the most recent entry first and go to the
   entry that was chosen.
 - Saving a saved search under another name no longer replaces the original.
+- A finished VM export is no longer deleted when it cannot be given its final name; the
+  message says where the complete file is.
 
 ## [v0.2.0-beta] - 2026-11-26
 

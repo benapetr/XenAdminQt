@@ -38,6 +38,7 @@
 #include "../../failure.h"
 #include "../../../xencache.h"
 #include "../../../xva/xvaverifier.h"
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QDebug>
@@ -308,8 +309,10 @@ void ExportVmAction::run()
     
     if (!QFile::rename(tmpFile, this->filename_))
     {
-        QFile::remove(tmpFile);
-        this->setError("Failed to rename temporary file");
+        // The export itself is complete, so don't throw it away
+        this->SetDescription(tr("Export could not be renamed"));
+        this->setError(tr("The VM was exported, but the file could not be renamed to '%1'. The complete export was kept as '%2'.")
+                           .arg(QDir::toNativeSeparators(this->filename_), QDir::toNativeSeparators(tmpFile)));
         this->setState(OperationState::Failed);
         return;
     }
