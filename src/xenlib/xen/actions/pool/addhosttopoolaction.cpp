@@ -74,18 +74,10 @@ void AddHostToPoolAction::run()
         this->SetPercentComplete(0);
         this->SetDescription("Preparing to join pool...");
 
-        // Get pool coordinator address and credentials from pool's session
-        // In C# they get Pool.Connection.Hostname and Pool.Connection.Username/Password
-        QString coordinatorAddress = this->m_poolConnection->GetHostname();
-
-        // Get credentials from the pool's session
-        XenAPI::Session* poolSession = this->m_poolConnection->GetSession();
-        if (!poolSession)
-        {
-            throw std::runtime_error("Pool connection has no session");
-        }
-        QString username = poolSession->GetUsername();
-        QString password = poolSession->GetPassword();
+        // As in C#, not from the pool's session: that has the password of the login, which may have been changed since
+        const QString coordinatorAddress = this->m_poolConnection->GetHostname();
+        const QString username = this->m_poolConnection->GetUsername();
+        const QString password = this->m_poolConnection->GetPassword();
 
         if (coordinatorAddress.isEmpty() || username.isEmpty() || password.isEmpty())
         {

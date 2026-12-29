@@ -6,6 +6,7 @@
 #include "xenlib/xen/vm.h"
 #include "xenlib/xen/vdi.h"
 #include "xenlib/xen/actions/host/savepoweronsettingsaction.h"
+#include "xenlib/xen/actions/pool/addhosttopoolaction.h"
 #include "xenlib/xen/actions/pool/createpoolaction.h"
 #include "xenlib/xen/actions/vm/vmcloneaction.h"
 #include "xenlib/xen/actions/vm/resumeandstartvmsaction.h"
@@ -3682,7 +3683,7 @@ private slots:
                             answer = QJsonObject{{"api_error", QJsonArray{"POOL_AUTH_ENABLE_FAILED_WRONG_CREDENTIALS", "OpaqueRef:host" + number, "no"}}};
                     }
                     if (method == "Async.pool.join")
-                        made.append("join " + number);
+                        made.append((params.at(3).toString() == "changed" ? "join " : "old password ") + number);
                     else if (method == "task.cancel")
                         made.append("cancel " + number);
                     wasCancelled = made.contains("cancel " + number);
@@ -3717,6 +3718,8 @@ private slots:
             hosts.append(connection->GetCache()->ResolveObject<Host>(host));
         }
 
+        connections[0]->SetPassword("changed"); // Since the login
+
         CreatePoolAction action(connections[0], hosts[0], {connections[1], connections[2]}, {hosts[1], hosts[2]}, "pool", "");
         action.SetAdCredentialsPrompt([&passwords](const QString& name, QString* user, QString* password)
         {
@@ -3741,6 +3744,61 @@ private slots:
         QCOMPARE(made, calls);
         QCOMPARE(int(action.GetState()), state);
         QCOMPARE(int(!connections[1].isNull()) + int(!connections[2].isNull()), connectionsLeft);
+    }
+
+    void hostIsAddedToPool()
+    {
+        TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"),
+                                   QFINDTESTDATA("transport-testdata/server-key.pem"), {TransportTestServer::Login, TransportTestServer::Login});
+        server.setKeepAlive();
+        server.setHandler([](const QString& method, const QJsonArray&, QJsonValue& answer)
+        {
+            if (method == "session.login_with_password")
+                return false;
+            answer = "";
+            if (method == "Async.pool.join")
+                answer = "OpaqueRef:task";
+            else if (method == "task.get_record")
+                answer = QJsonObject{{"status", "success"}, {"progress", 1.0}};
+            return true;
+        });
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+        XenConnection pool, host;
+        for (XenConnection* connection : {&pool, &host})
+        {
+            QVERIFY(connection->ConnectToHost("127.0.0.1", port, "root", "at login"));
+            QTRY_VERIFY_WITH_TIMEOUT(connection->IsTransportConnected() && connection->IsConnected(), 5000);
+        }
+        XenAPI::Session poolSession(&pool), hostSession(&host);
+        for (XenAPI::Session* session : {&poolSession, &hostSession})
+        {
+            QVERIFY(session->Login("root", "at login"));
+            session->SetOwnsSessionToken(false);
+        }
+        pool.SetSession(&poolSession);
+        host.SetSession(&hostSession);
+        const auto noSession = qScopeGuard([&]() { pool.SetSession(nullptr); host.SetSession(nullptr); });
+        pool.GetCache()->Update(XenObjectType::Pool, "OpaqueRef:pool", QVariantMap{{"master", "OpaqueRef:h"}, {"default_SR", "OpaqueRef:local"}});
+        pool.GetCache()->Update(XenObjectType::SR, "OpaqueRef:local", QVariantMap{{"shared", false}});
+        pool.SetPassword("changed");
+
+        AddHostToPoolAction action(&pool, &host, QSharedPointer<Host>(), false);
+        action.RunSync(&hostSession);
+        QVERIFY2(!action.HasError(), qPrintable(action.GetErrorMessage()));
+        QStringList calls;
+        for (const QJsonObject& request : server.recordedRequests())
+        {
+            const QJsonArray params = request.value("params").toArray();
+            const QString method = request.value("method").toString();
+            if (method == "Async.pool.join")
+                calls << params.at(2).toString() + "/" + params.at(3).toString();
+            else if (method.startsWith("pool.set_"))
+                calls << method + " " + params.at(1).toString() + " " + params.at(2).toString();
+        }
+        QCOMPARE(calls, QStringList({"root/changed", "pool.set_default_SR OpaqueRef:pool OpaqueRef:NULL",
+                                     "pool.set_crash_dump_SR OpaqueRef:pool OpaqueRef:NULL",
+                                     "pool.set_suspend_image_SR OpaqueRef:pool OpaqueRef:NULL"}));
     }
 
     void protectedVmStart_data()

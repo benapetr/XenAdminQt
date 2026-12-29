@@ -511,6 +511,8 @@ are omitted.
 - The 'Operating System' search condition offers the operating systems of the VMs.
 - A search that is open or being edited is no longer replaced by the default one when the
   selected object changes on the server.
+- Creating a pool or adding a server to one works after the server password was changed in
+  the application, without reconnecting first.
 
 ## [v0.2.0-beta] - 2026-11-26
 

@@ -216,16 +216,10 @@ void CreatePoolAction::run()
 
             SetDescription(QString("Adding member %1 of %2...").arg(i + 1).arg(m_members.size()));
 
-            // Get coordinator credentials from session
-            QString coordinatorAddress = m_coordinatorConnection->GetHostname();
-
-            XenAPI::Session* coordinatorSession = m_coordinatorConnection->GetSession();
-            if (!coordinatorSession)
-            {
-                throw std::runtime_error("Coordinator connection has no session");
-            }
-            QString username = coordinatorSession->GetUsername();
-            QString password = coordinatorSession->GetPassword();
+            // As in C#, not from the session: that has the password of the login, which may have been changed since
+            const QString coordinatorAddress = this->m_coordinatorConnection->GetHostname();
+            const QString username = this->m_coordinatorConnection->GetUsername();
+            const QString password = this->m_coordinatorConnection->GetPassword();
 
             // Call Pool.async_join from the member's session (matches C# NewSession)
             if (!memberConnection)
