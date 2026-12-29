@@ -2170,6 +2170,32 @@ private slots:
         QVERIFY(!matches(""));
     }
 
+    void clusterNetworkMayUseItsOwnNic()
+    {
+        XenConnection pool, server;
+        pool.GetCache()->Update(XenObjectType::PIF, "OpaqueRef:cp", QVariantMap{{"uuid", "cp"}, {"device", "eth1"}, {"VLAN", -1}});
+        pool.GetCache()->Update(XenObjectType::ClusterHost, "OpaqueRef:ch", QVariantMap{{"uuid", "ch"}, {"PIF", "OpaqueRef:cp"}});
+
+        XenCache* cache = server.GetCache();
+        cache->Update(XenObjectType::Host, "OpaqueRef:h", QVariantMap{{"uuid", "h"}, {"PIFs", QVariantList{"OpaqueRef:p0", "OpaqueRef:p1"}}});
+        cache->Update(XenObjectType::Network, "OpaqueRef:n", QVariantMap{{"uuid", "n"}, {"name_label", "n"}});
+        const auto pif = [cache](const QString& ref, const QString& device, bool management, const QString& mode)
+        {
+            cache->Update(XenObjectType::PIF, ref, QVariantMap{{"uuid", ref}, {"device", device}, {"VLAN", -1}, {"management", management}, {"ip_configuration_mode", mode},
+                                                               {"network", "OpaqueRef:n"}, {"host", "OpaqueRef:h"}});
+        };
+        const QSharedPointer<Host> host = cache->ResolveObject<Host>(XenObjectType::Host, "OpaqueRef:h");
+        bool inBond = true;
+        pif("OpaqueRef:p0", "eth0", true, "DHCP");
+        pif("OpaqueRef:p1", "eth1", false, "None");
+        QVERIFY(!PoolJoinRules::HasIpForClusterNetwork(&pool, host, &inBond));
+        QVERIFY(!inBond);
+        pif("OpaqueRef:p1", "eth1", false, "Static");
+        QVERIFY(PoolJoinRules::HasIpForClusterNetwork(&pool, host, &inBond));
+        pif("OpaqueRef:p1", "eth1", true, "Static");
+        QVERIFY(PoolJoinRules::HasIpForClusterNetwork(&pool, host, &inBond));
+    }
+
     void searchForAGroupOwnsItsGrouping()
     {
         using XenSearch::PropertyNames;

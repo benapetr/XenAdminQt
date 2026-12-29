@@ -599,7 +599,8 @@ bool PoolJoinRules::HasIpForClusterNetwork(XenConnection* coordinatorConnection,
     {
         if (!pif || !pif->IsValid())
             continue;
-        if (pif->Management() && ids.contains(pif->GetDevice()))
+        // The cluster may use another interface with an IP address than the management one
+        if ((pif->IsPrimaryManagementInterface() || pif->IsSecondaryManagementInterface(false)) && ids.contains(pif->GetDevice()))
             ++pifsWithIp;
     }
 
