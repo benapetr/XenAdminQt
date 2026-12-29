@@ -76,6 +76,7 @@
 #include "xenlib/xen/actions/vm/vmimportactionbase.h"
 #include "xenlib/xen/actions/vm/vmrebootaction.h"
 #include "xenlib/xen/actions/network/createbondaction.h"
+#include "xenlib/xen/actions/network/createsriovaction.h"
 #include "xenlib/xen/actions/vm/vmshutdownaction.h"
 #include "xenlib/xensearch/group.h"
 #include "xenlib/xensearch/iacceptgroups.h"
@@ -6674,6 +6675,103 @@ private slots:
         QCOMPARE(calls, QStringList{only});
         QCOMPARE(int(action->GetState()), int(AsyncOperation::Cancelled));
         QVERIFY(!action->GetDescription().contains("Successfully"));
+    }
+
+    void sriovIsEnabledOnAllServersOrFails_data()
+    {
+        QTest::addColumn<int>("failsAt"); // Which server; 0 is none
+        QTest::addColumn<int>("cancelAt");
+        QTest::addColumn<bool>("tooLate"); // The server ends the task normally nevertheless
+        QTest::addColumn<QString>("expected");
+        QTest::addColumn<int>("state");
+        const int failed = int(AsyncOperation::Failed), cancelled = int(AsyncOperation::Cancelled);
+        QTest::newRow("fine") << 0 << 0 << false << "network.create, pif1, pif2, pif3" << int(AsyncOperation::Completed);
+        QTest::newRow("coordinator fails") << 1 << 0 << false << "network.create, pif1, network.destroy" << failed;
+        QTest::newRow("another server fails") << 2 << 0 << false << "network.create, pif1, pif2" << failed;
+        QTest::newRow("last server fails") << 3 << 0 << false << "network.create, pif1, pif2, pif3" << failed;
+        QTest::newRow("cancelled at the first") << 0 << 1 << false << "network.create, pif1, network.destroy" << cancelled;
+        QTest::newRow("cancelled at the second") << 0 << 2 << false << "network.create, pif1, pif2" << cancelled;
+        QTest::newRow("cancelled too late") << 0 << 2 << true << "network.create, pif1, pif2" << cancelled;
+    }
+
+    void sriovIsEnabledOnAllServersOrFails()
+    {
+        if (!QSslSocket::supportsSsl())
+            QSKIP("TLS backend unavailable");
+        QFETCH(int, failsAt);
+        QFETCH(int, cancelAt);
+        QFETCH(bool, tooLate);
+        QFETCH(QString, expected);
+        QFETCH(int, state);
+
+        QMutex mutex;
+        QStringList calls;
+        QSemaphore reached, mayGoOn;
+        TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"),
+                                   QFINDTESTDATA("transport-testdata/server-key.pem"), {TransportTestServer::Login});
+        server.setKeepAlive();
+        server.setHandler([&](const QString& method, const QJsonArray& params, QJsonValue& answer)
+        {
+            if (method == "session.login_with_password")
+                return false;
+            const QString ref = params.at(1).toString();
+            const int number = ref.right(1).toInt();
+            answer = "";
+            if (method == "task.get_record")
+            {
+                const bool isCancelled = number == cancelAt && !tooLate;
+                answer = QJsonObject{{"status", isCancelled ? "cancelled" : number == failsAt ? "failure" : "success"},
+                                     {"progress", 1.0}, {"result", ""}, {"error_info", QJsonArray{"NETWORK_SRIOV_ENABLE_FAILED", ref, "x"}}};
+            } else if (method.startsWith("network.") || method == "Async.network_sriov.create")
+            {
+                const bool isCreation = method == "Async.network_sriov.create";
+                {
+                    const QMutexLocker locker(&mutex);
+                    calls << (isCreation ? ref : method);
+                }
+                answer = isCreation ? "task" + ref.right(1) : "net";
+                if (isCreation && number == cancelAt)
+                {
+                    reached.release();
+                    mayGoOn.tryAcquire(1, 10000);
+                }
+            }
+            return true;
+        });
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected() && connection.IsConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+        const auto noSession = qScopeGuard([&connection]() { connection.SetSession(nullptr); });
+
+        XenCache* cache = connection.GetCache();
+        cache->Update(XenObjectType::Pool, "pool", {{"uuid", "pool"}, {"master", "host1"}});
+        for (const QString& n : {QString("1"), QString("2"), QString("3")})
+        {
+            cache->Update(XenObjectType::Host, "host" + n, {{"uuid", "host" + n}, {"name_label", "host" + n}});
+            cache->Update(XenObjectType::PIF, "pif" + n, {{"uuid", "pif" + n}, {"device", "eth0"}, {"host", "host" + n}, {"VLAN", -1}});
+        }
+
+        CreateSriovAction action(&connection, "fast", "", {"pif2", "pif1", "pif3"}, false);
+        action.RunAsync();
+        bool wasReached = true;
+        if (cancelAt > 0)
+        {
+            wasReached = QTest::qWaitFor([&reached]() { return reached.tryAcquire(); }, 10000);
+            action.Cancel();
+            mayGoOn.release();
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(action.GetState() > AsyncOperation::Running, 15000);
+        QThreadPool::globalInstance()->waitForDone(5000);
+        QVERIFY(wasReached);
+        const QMutexLocker locker(&mutex);
+        QCOMPARE(calls.join(", "), expected);
+        QCOMPARE(int(action.GetState()), state);
     }
 
     void newStorageMayWaitForServers_data()

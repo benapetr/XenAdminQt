@@ -542,6 +542,8 @@ are omitted.
 - Shutting down a server warns if it is the coordinator of a pool or runs a storage
   virtual appliance.
 - The tabs of a deleted object no longer stay on screen.
+- An SR-IOV network that can't be enabled on all servers of a pool is no longer reported
+  as created successfully, and creating it can be cancelled.
 
 ## [v0.2.0-beta] - 2026-11-26
 

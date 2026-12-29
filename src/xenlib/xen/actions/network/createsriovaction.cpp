@@ -138,6 +138,8 @@ void CreateSriovAction::run()
 
             try
             {
+                // The server may have been unable to cancel what it was doing
+                this->checkCancelled();
                 QString taskRef = XenAPI::Network_sriov::async_create(this->GetSession(), pifRef, networkRef);
                 this->pollToCompletion(taskRef, 10 + progress, 10 + progress + inc);
                 progress += inc;
@@ -155,15 +157,20 @@ void CreateSriovAction::run()
                     {
                         // Ignore cleanup errors
                     }
-                    throw;
+                } else
+                {
+                    qWarning() << "Failed to enable SR-IOV on" << hostName << ":" << e.what();
                 }
-                // For other PIFs, log but continue
-                qWarning() << "Failed to enable SR-IOV on" << hostName << ":" << e.what();
+                // The network stays on the servers that are done, but the user has to know about the others
+                throw;
             }
         }
 
         this->SetDescription(QString("SR-IOV network '%1' created").arg(this->m_networkName));
 
+    } catch (const CancelledException&)
+    {
+        throw;
     } catch (const std::exception& e)
     {
         this->setError(QString("Failed to create SR-IOV network: %1").arg(e.what()));
