@@ -44,7 +44,6 @@ class Pool;
  * Note: This is a simplified version. The C# implementation includes:
  * - License compatibility checks and relicensing
  * - Active Directory configuration synchronization
- * - Non-shared SR cleanup
  * These features are deferred for initial implementation.
  */
 
@@ -65,11 +64,13 @@ class AddHostToPoolAction : public AsyncOperation
         //! Without a prompt, a server needing AD configuration fails to join (xapi rejects it)
         void SetAdCredentialsPrompt(EnableAdAction::CredentialsPrompt prompt) { this->m_adPrompt = std::move(prompt); }
 
+        //! Clears the default, crash dump and suspend SRs of a pool if the default is local storage
+        static void ClearNonSharedSrs(XenConnection* poolConnection, XenAPI::Session* session);
+
     protected:
         void run() override;
 
     private:
-        void clearNonSharedSrs();
         void fixAd();
 
         EnableAdAction::CredentialsPrompt m_adPrompt;

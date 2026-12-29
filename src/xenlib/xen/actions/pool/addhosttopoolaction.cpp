@@ -35,6 +35,7 @@
 #include "../../sr.h"
 #include "../../xenobject.h"
 #include "../../../xencache.h"
+#include <memory>
 #include <stdexcept>
 
 AddHostToPoolAction::AddHostToPoolAction(XenConnection* poolConnection, XenConnection* hostConnection, QSharedPointer<Host> joiningHost, bool auto_delete, QObject* parent)
@@ -103,7 +104,10 @@ void AddHostToPoolAction::run()
 
         // C# then takes a session on the pool (the joining server's own session dies as its
         // database is reset) and clears the pool's default SRs if the default isn't shared
-        this->clearNonSharedSrs();
+        const std::unique_ptr<XenAPI::Session> session(XenAPI::Session::DuplicateSession(this->m_poolConnection->GetSession(), nullptr));
+        if (!session)
+            throw std::runtime_error("Could not open a session on the pool");
+        ClearNonSharedSrs(this->m_poolConnection, session.get());
 
         // Not ported from C#: FixLicensing (XCP-ng has no licensing).
         // Removing the joined server's own connection is done by AddHostToPoolCommand once
@@ -123,33 +127,18 @@ void AddHostToPoolAction::run()
     }
 }
 
-void AddHostToPoolAction::clearNonSharedSrs()
+void AddHostToPoolAction::ClearNonSharedSrs(XenConnection* poolConnection, XenAPI::Session* session)
 {
-    // C# PoolAbstractAction.ClearNonSharedSrs: a pool whose default SR is local storage is a
+    // C# PoolAction.ClearNonSharedSrs: a pool whose default SR is local storage is a
     // configuration the GUI doesn't allow, so clear the default, crash dump and suspend SRs
-    XenCache* cache = this->m_poolConnection ? this->m_poolConnection->GetCache() : nullptr;
-    QSharedPointer<Pool> pool = cache ? cache->GetPoolOfOne() : QSharedPointer<Pool>();
-    QSharedPointer<SR> defaultSr = pool ? pool->GetDefaultSR() : QSharedPointer<SR>();
+    const QSharedPointer<Pool> pool = poolConnection->GetCache()->GetPoolOfOne();
+    const QSharedPointer<SR> defaultSr = pool ? pool->GetDefaultSR() : QSharedPointer<SR>();
     if (!defaultSr || defaultSr->IsShared())
         return;
 
-    XenAPI::Session* session = XenAPI::Session::DuplicateSession(this->m_poolConnection->GetSession(), nullptr);
-    if (!session)
-        throw std::runtime_error("Could not open a session on the pool");
-
-    try
-    {
-        XenAPI::Pool::set_default_SR(session, pool->OpaqueRef(), XENOBJECT_NULL);
-        XenAPI::Pool::set_crash_dump_SR(session, pool->OpaqueRef(), XENOBJECT_NULL);
-        XenAPI::Pool::set_suspend_image_SR(session, pool->OpaqueRef(), XENOBJECT_NULL);
-    } catch (...)
-    {
-        session->Logout();
-        delete session;
-        throw;
-    }
-    session->Logout();
-    delete session;
+    XenAPI::Pool::set_default_SR(session, pool->OpaqueRef(), XENOBJECT_NULL);
+    XenAPI::Pool::set_crash_dump_SR(session, pool->OpaqueRef(), XENOBJECT_NULL);
+    XenAPI::Pool::set_suspend_image_SR(session, pool->OpaqueRef(), XENOBJECT_NULL);
 }
 
 void AddHostToPoolAction::fixAd()

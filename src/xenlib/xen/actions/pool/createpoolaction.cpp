@@ -26,6 +26,7 @@
  */
 
 #include "createpoolaction.h"
+#include "addhosttopoolaction.h"
 #include "../../network/connection.h"
 #include "../../network/connectionsmanager.h"
 #include "../../session.h"
@@ -102,6 +103,8 @@ void CreatePoolAction::run()
         // Set pool name and description on the coordinator
         XenAPI::Pool::set_name_label(this->GetSession(), poolRef, this->m_name);
         XenAPI::Pool::set_name_description(this->GetSession(), poolRef, this->m_description);
+
+        AddHostToPoolAction::ClearNonSharedSrs(this->m_coordinatorConnection, this->GetSession());
 
         this->SetPercentComplete(20);
 

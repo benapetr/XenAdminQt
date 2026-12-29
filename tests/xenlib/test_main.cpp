@@ -3644,7 +3644,7 @@ private slots:
 
         // The coordinator, 0, and two members, each with a server of its own
         QMutex mutex;
-        QStringList made;
+        QStringList made, cleared;
         QSemaphore reached, mayGoOn;
         std::vector<std::unique_ptr<TransportTestServer>> servers;
         std::vector<std::unique_ptr<XenAPI::Session>> sessions;
@@ -3682,6 +3682,8 @@ private slots:
                         if (!right)
                             answer = QJsonObject{{"api_error", QJsonArray{"POOL_AUTH_ENABLE_FAILED_WRONG_CREDENTIALS", "OpaqueRef:host" + number, "no"}}};
                     }
+                    if (method.startsWith("pool.set_") && method.endsWith("_SR") && number == "0" && params.at(2).toString() == XENOBJECT_NULL)
+                        cleared.append(method);
                     if (method == "Async.pool.join")
                         made.append((params.at(3).toString() == "changed" ? "join " : "old password ") + number);
                     else if (method == "task.cancel")
@@ -3712,7 +3714,8 @@ private slots:
             sessions.back()->SetOwnsSessionToken(false);
             connection->SetSession(sessions.back().get());
             const QString host = "OpaqueRef:host" + number;
-            connection->GetCache()->Update(XenObjectType::Pool, "OpaqueRef:pool" + number, QVariantMap{{"master", host}});
+            connection->GetCache()->Update(XenObjectType::Pool, "OpaqueRef:pool" + number, QVariantMap{{"master", host}, {"default_SR", "OpaqueRef:local"}});
+            connection->GetCache()->Update(XenObjectType::SR, "OpaqueRef:local", QVariantMap{{"shared", false}});
             connection->GetCache()->Update(XenObjectType::Host, host, QVariantMap{{"name_label", "host" + number},
                 {"external_auth_type", domain && i != 1 ? "AD" : ""}, {"external_auth_service_name", domain && i != 1 ? "example.com" : ""}});
             hosts.append(connection->GetCache()->ResolveObject<Host>(host));
@@ -3742,6 +3745,8 @@ private slots:
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         const QMutexLocker locker(&mutex);
         QCOMPARE(made, calls);
+        // New VMs must not go to the local storage of the coordinator
+        QCOMPARE(cleared, calls.contains("join 1") ? QStringList({"pool.set_default_SR", "pool.set_crash_dump_SR", "pool.set_suspend_image_SR"}) : QStringList());
         QCOMPARE(int(action.GetState()), state);
         QCOMPARE(int(!connections[1].isNull()) + int(!connections[2].isNull()), connectionsLeft);
     }

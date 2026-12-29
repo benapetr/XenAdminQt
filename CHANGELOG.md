@@ -513,6 +513,8 @@ are omitted.
   selected object changes on the server.
 - Creating a pool or adding a server to one works after the server password was changed in
   the application, without reconnecting first.
+- A new pool no longer keeps the local storage of its coordinator as default storage and
+  for suspend images and crash dumps.
 
 ## [v0.2.0-beta] - 2026-11-26
 

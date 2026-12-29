@@ -44,7 +44,6 @@ class Host;
  *
  * Note: This is a simplified version. The C# implementation includes:
  * - License compatibility checks and relicensing for all members
- * - Non-shared SR cleanup on coordinator
  * These features are deferred for initial implementation.
  */
 
