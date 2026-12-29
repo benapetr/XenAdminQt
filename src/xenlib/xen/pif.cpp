@@ -178,6 +178,11 @@ bool PIF::IsPhysical() const
     return this->GetVLAN() == -1 && !this->IsTunnelAccessPIF() && !this->IsSriovLogicalPIF();
 }
 
+bool PIF::Physical() const
+{
+    return this->boolProperty("physical");
+}
+
 bool PIF::IsCurrentlyAttached() const
 {
     return this->boolProperty("currently_attached");

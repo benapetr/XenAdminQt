@@ -65,6 +65,8 @@ class PIF : public XenObject
         qlonglong GetVLAN() const;
         QString MetricsRef() const;
         bool IsPhysical() const;
+        //! The server's "physical" field. Unlike IsPhysical(), false for a bond.
+        bool Physical() const;
         bool IsCurrentlyAttached() const;
 
         // IP configuration

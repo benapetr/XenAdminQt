@@ -494,7 +494,7 @@ bool PoolJoinRules::HasSupporterAnyNonPhysicalPif(XenConnection* supporterConnec
     {
         if (!pif || !pif->IsValid())
             continue;
-        if (!pif->IsPhysical())
+        if (!pif->Physical())
             return true;
     }
 
@@ -512,7 +512,7 @@ bool PoolJoinRules::HasCompatibleManagementInterface(XenConnection* supporterCon
     {
         if (!pif || !pif->IsValid())
             continue;
-        if (!pif->IsPhysical())
+        if (!pif->Physical())
             ++nonPhysical;
     }
 
@@ -526,7 +526,7 @@ bool PoolJoinRules::HasCompatibleManagementInterface(XenConnection* supporterCon
     {
         if (!pif || !pif->IsValid())
             continue;
-        if (!pif->IsPhysical() && pif->Management() && pif->GetVLAN() != -1)
+        if (!pif->Physical() && pif->Management() && pif->GetVLAN() != -1)
             return true;
     }
 

@@ -566,6 +566,8 @@ are omitted.
 - Detach Storage Repository can be used in the Storage tab of a server.
 - Many long operations at once, such as exports, no longer stop all other operations and
   consoles until one is finished.
+- Servers with bonded network interfaces are no longer offered for joining a pool, which
+  the server always refused.
 
 ## [v0.2.0-beta] - 2026-11-26
 

@@ -51,6 +51,7 @@
 #include "xenlib/xen/actions/vm/createvmaction.h"
 #include "xenlib/xen/actions/vm/vmstartabstractaction.h"
 #include "xenlib/xen/network/connection.h"
+#include "xenlib/xen/pooljoinrules.h"
 #include "xenlib/xen/network/connectionsmanager.h"
 #include "xenlib/xen/network/heartbeat.h"
 #include "xenlib/xen/network/httpclient.h"
@@ -1512,6 +1513,32 @@ private slots:
 
         Pool* pool = cache->ResolveObject<Pool>(XenObjectType::Pool, "OpaqueRef:p").data();
         QCOMPARE(XenSearch::PropertyAccessorHelper::GetPoolHAStatus(pool), QString("1 failure tolerated"));
+    }
+
+    void bondedServersCannotJoinAPool_data()
+    {
+        QTest::addColumn<QVariantMap>("extra"); // An interface besides the two network cards
+        QTest::addColumn<bool>("onlyPhysical");
+        QTest::addColumn<bool>("compatible");
+        QTest::newRow("only network cards") << QVariantMap() << true << true;
+        QTest::newRow("bond") << QVariantMap{{"device", "bond0"}, {"VLAN", -1}, {"physical", false}, {"management", true}, {"bond_master_of", QVariantList{"OpaqueRef:bond"}}} << false << false;
+        QTest::newRow("management on a VLAN") << QVariantMap{{"device", "eth0"}, {"VLAN", 5}, {"physical", false}, {"management", true}} << false << true;
+        QTest::newRow("another VLAN") << QVariantMap{{"device", "eth0"}, {"VLAN", 5}, {"physical", false}, {"management", false}} << false << false;
+    }
+
+    void bondedServersCannotJoinAPool()
+    {
+        QFETCH(QVariantMap, extra);
+        QFETCH(bool, onlyPhysical);
+        QFETCH(bool, compatible);
+        XenConnection connection;
+        XenCache* cache = connection.GetCache();
+        for (const QString& n : {QString("eth0"), QString("eth1")})
+            cache->Update(XenObjectType::PIF, "OpaqueRef:" + n, QVariantMap{{"device", n}, {"VLAN", -1}, {"physical", true}});
+        if (!extra.isEmpty())
+            cache->Update(XenObjectType::PIF, "OpaqueRef:extra", extra);
+        QCOMPARE(PoolJoinRules::HasSupporterAnyNonPhysicalPif(&connection), !onlyPhysical);
+        QCOMPARE(PoolJoinRules::HasCompatibleManagementInterface(&connection), compatible);
     }
 
     void srReadCachingFollowsSmAndODirect()
