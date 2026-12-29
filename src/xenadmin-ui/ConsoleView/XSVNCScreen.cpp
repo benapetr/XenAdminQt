@@ -1188,13 +1188,19 @@ void XSVNCScreen::onVncClientAuthenticationFailed(QObject* sender, const QString
 bool XSVNCScreen::promptForPassword(const QString& vmUuid, bool passwordIncorrect, QString* password)
 {
     // C# PromptForPassword
-    VNCPasswordDialog dialog(passwordIncorrect, this);
-    if (dialog.exec() != QDialog::Accepted)
-        return false;
+    const QPointer<VNCPasswordDialog> dialog = new VNCPasswordDialog(passwordIncorrect, this);
+    this->m_passwordDialog = dialog;
+    const bool accepted = dialog->exec() == QDialog::Accepted;
+    if (!dialog)
+        return false; // The console was closed, this object is gone too
 
-    *password = dialog.GetPassword();
-    SettingsManager::instance().SetVNCPassword(vmUuid, password); // stored for next time
-    return true;
+    if (accepted)
+    {
+        *password = dialog->GetPassword();
+        SettingsManager::instance().SetVNCPassword(vmUuid, password); // stored for next time
+    }
+    delete dialog.data();
+    return accepted;
 }
 
 QString XSVNCScreen::sourceVmUuid() const
@@ -1411,11 +1417,7 @@ void XSVNCScreen::connectToRemoteConsole()
 
     if (this->_vncClient)
     {
-        // Queue connection attempt on thread pool (C#: ThreadPool.QueueUserWorkItem)
-        // Pass VNCGraphicsClient* and null exception
-        QThreadPool::globalInstance()->start([this]() {
-            this->connect();
-        });
+        QTimer::singleShot(0, this, [this]() { this->connect(); });
     } else if (this->_rdpClient)
     {
 #ifdef HAVE_FREERDP
@@ -1445,7 +1447,7 @@ void XSVNCScreen::connectToRemoteConsole()
             QObject::connect(this->_vncClient, &VNCGraphicsClient::desktopResized, this, &XSVNCScreen::onDesktopResized);
         }
 
-        QThreadPool::globalInstance()->start([this]() { this->connect(); });
+        QTimer::singleShot(0, this, [this]() { this->connect(); });
 #endif
     }
 }
@@ -1469,10 +1471,7 @@ void XSVNCScreen::connectionSuccess()
  */
 void XSVNCScreen::connect()
 {
-    qDebug() << "XSVNCScreen: connect() - background thread";
-
-    // C#: Program.AssertOffEventThread();
-    Q_ASSERT(QThread::currentThread() != QApplication::instance()->thread());
+    qDebug() << "XSVNCScreen: connect()";
 
     if (!this->_vncClient)
     {
@@ -1480,110 +1479,118 @@ void XSVNCScreen::connect()
         return;
     }
 
-    try
+    // C#: if (UseSource) { ConnectHostedConsole logic }
+    if (this->GetUseSource())
     {
-        // C#: if (UseSource) { ConnectHostedConsole logic }
-        if (this->GetUseSource())
-        {
-            // Use hosted console connection (console objects from XenAPI)
-            // This tries all available rfb consoles until one works
-            qDebug() << "XSVNCScreen: Using hosted console connection (UseSource=true)";
+        // Use hosted console connection (console objects from XenAPI)
+        // This tries all available rfb consoles until one works
+        qDebug() << "XSVNCScreen: Using hosted console connection (UseSource=true)";
+        this->connectNewHostedConsole();
+        return;
+    }
 
-            // Invoke connectNewHostedConsole on main thread
-            // It will handle trying all hosted consoles with retry logic
-            QMetaObject::invokeMethod(this, &XSVNCScreen::connectNewHostedConsole, Qt::QueuedConnection);
+    if (this->_vncIp.isEmpty())
+    {
+        qDebug() << "XSVNCScreen: vncIP is null. Abort VNC connection attempt";
+        this->onVncConnectionAttemptCancelled();
+        return;
+    }
+
+    // A retry that was still pending; the answer goes on connecting
+    if (this->m_passwordDialog)
+        return;
+
+    // The user may close the console while the password is asked for or the guest is connected
+    const QPointer<XSVNCScreen> self(this);
+
+    // C#: _vncPassword = Settings.GetVNCPassword(_sourceVm.uuid)
+    const QString vmUuid = this->sourceVmUuid();
+    QString password;
+    if (!SettingsManager::instance().GetVNCPassword(vmUuid, &password))
+    {
+        // C#: no prompt while a lifecycle operation (start, reboot...) is running
+        bool lifecycleOperationInProgress = false;
+        if (XenCache* cache = this->_connection ? this->_connection->GetCache() : nullptr)
+        {
+            const QVariantMap operations = cache->ResolveObjectData(XenObjectType::VM, this->_sourceRef)
+                                               .value("current_operations").toMap();
+            for (const QVariant& operation : operations)
+            {
+                // C# VM.is_lifecycle_operation: anything but memory changes
+                const QString op = operation.toString();
+                if (op != "changing_dynamic_range" && op != "changing_static_range" && op != "changing_memory_limits")
+                    lifecycleOperationInProgress = true;
+            }
+        }
+
+        if (this->_haveTriedLoginWithoutPassword && !lifecycleOperationInProgress)
+        {
+            const bool passwordIncorrect = this->m_lastAuthFailed && !this->_ignoreNextError;
+            const bool entered = this->promptForPassword(vmUuid, passwordIncorrect, &password);
+            if (!self)
+                return;
+            this->_ignoreNextError = false;
+            this->m_lastAuthFailed = false;
+            if (!entered)
+            {
+                qDebug() << "XSVNCScreen: User cancelled VNC password prompt: aborting connection attempt";
+                emit this->userCancelledAuth();
+                return;
+            }
+        } else
+        {
+            qDebug() << "XSVNCScreen: Attempting passwordless VNC login";
+            password.clear();
+            this->_ignoreNextError = true;
+            this->_haveTriedLoginWithoutPassword = true;
+        }
+    }
+    this->_vncPassword = password.toUtf8();
+
+    const QPointer<VNCGraphicsClient> client(this->_vncClient);
+    const auto connected = [self, client, vmUuid, password](QTcpSocket* stream, const QString& error)
+    {
+        if (!self || !client)
+        {
+            if (stream)
+                stream->deleteLater();
+            return;
+        }
+        if (!stream)
+        {
+            self->retryConnection(client, error);
             return;
         }
 
-        // Else branch: direct VNC connection (when UseSource is false)
-        {
-            if (this->_vncIp.isEmpty())
-            {
-                qDebug() << "XSVNCScreen: vncIP is null. Abort VNC connection attempt";
-                QMetaObject::invokeMethod(this, &XSVNCScreen::onVncConnectionAttemptCancelled, Qt::QueuedConnection);
-                return;
-            }
+        self->invokeConnection(client, stream, QString());
 
-            // C#: _vncPassword = Settings.GetVNCPassword(_sourceVm.uuid). Settings and dialogs
-            // belong to the GUI thread.
-            const QString vmUuid = this->sourceVmUuid();
-            QString password;
-            bool known = false;
-            QMetaObject::invokeMethod(this, [&]() { known = SettingsManager::instance().GetVNCPassword(vmUuid, &password); },
-                                      Qt::BlockingQueuedConnection);
+        // C#: store the empty password after a passwordless login; a rejection clears it
+        if (self->_haveTriedLoginWithoutPassword && password.isEmpty())
+            SettingsManager::instance().SetVNCPassword(vmUuid, &password);
+    };
 
-            if (!known)
-            {
-                // C#: no prompt while a lifecycle operation (start, reboot...) is running
-                bool lifecycleOperationInProgress = false;
-                if (XenCache* cache = this->_connection ? this->_connection->GetCache() : nullptr)
-                {
-                    const QVariantMap operations = cache->ResolveObjectData(XenObjectType::VM, this->_sourceRef)
-                                                       .value("current_operations").toMap();
-                    for (const QVariant& operation : operations)
-                    {
-                        // C# VM.is_lifecycle_operation: anything but memory changes
-                        const QString op = operation.toString();
-                        if (op != "changing_dynamic_range" && op != "changing_static_range" && op != "changing_memory_limits")
-                            lifecycleOperationInProgress = true;
-                    }
-                }
-
-                if (this->_haveTriedLoginWithoutPassword && !lifecycleOperationInProgress)
-                {
-                    const bool passwordIncorrect = this->m_lastAuthFailed && !this->_ignoreNextError;
-                    bool entered = false;
-                    QMetaObject::invokeMethod(this, [&]() { entered = this->promptForPassword(vmUuid, passwordIncorrect, &password); },
-                                              Qt::BlockingQueuedConnection);
-                    this->_ignoreNextError = false;
-                    this->m_lastAuthFailed = false;
-                    if (!entered)
-                    {
-                        qDebug() << "XSVNCScreen: User cancelled VNC password prompt: aborting connection attempt";
-                        QMetaObject::invokeMethod(this, [this]() { emit this->userCancelledAuth(); }, Qt::QueuedConnection);
-                        return;
-                    }
-                } else
-                {
-                    qDebug() << "XSVNCScreen: Attempting passwordless VNC login";
-                    password.clear();
-                    this->_ignoreNextError = true;
-                    this->_haveTriedLoginWithoutPassword = true;
-                }
-            }
-            this->_vncPassword = password.toUtf8();
-
-            // Get or create TCP connection
-            QTcpSocket* stream = this->takePendingVNCConnection();
-
-            if (stream)
-            {
-                qDebug() << "XSVNCScreen: Using pending VNC connection";
-            } else
-            {
-                qDebug() << "XSVNCScreen: Connecting to vncIP=" << this->_vncIp << ", port=" << VNC_PORT;
-                stream = connectGuest(this->_vncIp, VNC_PORT, this->_connection);
-                qDebug() << "XSVNCScreen: Connected to vncIP=" << this->_vncIp << ", port=" << VNC_PORT;
-            }
-
-            // Invoke connection with the stream
-            this->invokeConnection(this->_vncClient, stream, QString());
-
-            // C#: store the empty password after a passwordless login; a rejection clears it
-            if (this->_haveTriedLoginWithoutPassword && password.isEmpty())
-            {
-                QMetaObject::invokeMethod(this, [vmUuid]()
-                {
-                    const QString empty;
-                    SettingsManager::instance().SetVNCPassword(vmUuid, &empty);
-                }, Qt::QueuedConnection);
-            }
-        }
-    } catch (const std::exception& exn)
+    if (QTcpSocket* stream = this->takePendingVNCConnection())
     {
-        qWarning() << "XSVNCScreen: Exception during connection:" << exn.what();
-        this->retryConnection(dynamic_cast<VNCGraphicsClient*>(this->_vncClient), exn.what());
+        qDebug() << "XSVNCScreen: Using pending VNC connection";
+        connected(stream, QString());
+        return;
     }
+
+    const QString address = this->_vncIp;
+    QThreadPool::globalInstance()->start([connected, address]()
+    {
+        QTcpSocket* stream = nullptr;
+        QString error;
+        try
+        {
+            stream = connectGuest(address, VNC_PORT, nullptr); // now on the GUI thread
+        } catch (const std::exception& exn)
+        {
+            qWarning() << "XSVNCScreen: Exception during connection:" << exn.what();
+            error = QString::fromUtf8(exn.what());
+        }
+        QMetaObject::invokeMethod(qApp, [connected, stream, error]() { connected(stream, error); }, Qt::QueuedConnection);
+    });
 }
 
 /**
@@ -2016,7 +2023,7 @@ void XSVNCScreen::retryConnection(VNCGraphicsClient* vncClient, const QString& e
 }
 
 /**
- * @brief Sleep and retry connection (background thread)
+ * @brief Connect again, unless the console was replaced meanwhile
  * Reference: XenAdmin/ConsoleView/XSVNCScreen.cs lines 1166-1186
  */
 void XSVNCScreen::sleepAndRetryConnection(IRemoteConsole* console)
@@ -2026,20 +2033,14 @@ void XSVNCScreen::sleepAndRetryConnection(IRemoteConsole* console)
     if (!console)
         return;
 
-    // Queue retry on thread pool (C#: ThreadPool.QueueUserWorkItem)
-    QThreadPool::globalInstance()->start([this, console]() {
-        // Sleep determined by caller (already done via QTimer)
-
-        // Retry connection
-        if (this->_vncClient == console)
-        {
-            qDebug() << "XSVNCScreen: Retrying VNC connection...";
-            this->connect();
-        } else
-        {
-            qDebug() << "XSVNCScreen: Console was replaced, not retrying";
-        }
-    });
+    if (this->_vncClient == console)
+    {
+        qDebug() << "XSVNCScreen: Retrying VNC connection...";
+        this->connect();
+    } else
+    {
+        qDebug() << "XSVNCScreen: Console was replaced, not retrying";
+    }
 }
 
 /**

@@ -41,6 +41,7 @@
 
 // Forward declarations
 class VNCGraphicsClient;
+class VNCPasswordDialog;
 class RdpClient;
 class IRemoteConsole;
 class ConsoleKeyHandler;
@@ -471,7 +472,7 @@ class XSVNCScreen : public QWidget
         void connectionSuccess();
 
         /**
-         * @brief Main connection logic (runs on background thread)
+         * @brief Main connection logic (GUI thread; only the connection to the guest is made on a worker thread)
          * Equivalent to C#: private void Connect(object o)
          */
         void connect();
@@ -501,7 +502,7 @@ class XSVNCScreen : public QWidget
         void retryConnection(VNCGraphicsClient* vncClient, const QString& errorMessage);
 
         /**
-         * @brief Sleep and retry connection (background thread)
+         * @brief Connect again, unless the console was replaced meanwhile
          * Equivalent to C#: private void SleepAndRetryConnection(object o)
          */
         void sleepAndRetryConnection(IRemoteConsole* console);
@@ -595,6 +596,7 @@ class XSVNCScreen : public QWidget
         bool m_hostedConsoleConnectionPending = false; // Prevent concurrent hosted console attempts
         bool m_guestPollRunning = false;               // A guest port probe is on a worker thread
         volatile bool m_lastAuthFailed = false;        // The last guest VNC login was rejected
+        QPointer<VNCPasswordDialog> m_passwordDialog;  // Open while the guest's VNC password is asked for
 
         // Hosted consoles
         QMutex _hostedConsolesLock;     // Lock for console list (C#: object _hostedConsolesLock)

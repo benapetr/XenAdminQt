@@ -571,6 +571,8 @@ are omitted.
 - Live migration of disks is only offered for storage whose driver supports it.
 - OVF/OVA packages that only mention encryption, for example in the licence or a name, can
   be imported.
+- Closing a console while it connects to the VM's own VNC server or asks for its password
+  no longer crashes the program.
 
 ## [v0.2.0-beta] - 2026-11-26
 
