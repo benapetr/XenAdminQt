@@ -465,6 +465,8 @@ are omitted.
   ignored
 - The dialog for a VM's network interface no longer offers networks of bonded NICs, hidden
   ones and, unless the VM's template allows it, SR-IOV networks
+- A warning is shown when the MAC address entered for a network interface already belongs
+  to another VM
 
 ## [v0.2.0-beta] - 2026-11-26
 

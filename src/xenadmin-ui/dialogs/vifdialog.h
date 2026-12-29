@@ -115,6 +115,9 @@ class VIFDialog : public QDialog
          */
         bool hasChanges() const;
 
+    public slots:
+        void accept() override;
+
     protected:
         void showEvent(QShowEvent* event) override;
 
@@ -134,7 +137,8 @@ class VIFDialog : public QDialog
         bool isValidQoS(QString* error = nullptr) const;
         QString getSelectedNetworkRef() const;
         QString getSelectedMAC() const;
-        bool isDuplicateMAC(const QString& mac) const;
+        //! Another VM that uses this MAC address, on any connected server
+        QSharedPointer<VM> findVMWithMAC(const QString& mac) const;
 
         Ui::VIFDialog* ui;
         XenConnection* m_connection;
