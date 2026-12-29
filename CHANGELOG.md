@@ -564,6 +564,8 @@ are omitted.
 - Disconnecting a server is remembered at once, not only when the program is closed
   normally.
 - Detach Storage Repository can be used in the Storage tab of a server.
+- Many long operations at once, such as exports, no longer stop all other operations and
+  consoles until one is finished.
 
 ## [v0.2.0-beta] - 2026-11-26
 

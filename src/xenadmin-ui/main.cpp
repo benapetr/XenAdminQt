@@ -32,6 +32,7 @@
 #include <QCoreApplication>
 #include <QDebug>
 #include <QTextStream>
+#include <QThreadPool>
 #include <QTimer>
 #include "globals.h"
 #include "mainwindow.h"
@@ -103,6 +104,10 @@ int main(int argc, char* argv[])
     app.setStyle(new FormLayoutStyle());
 #endif
     XenLib::RegisterMetaTypes();
+
+    // Operations and consoles hold a thread while they only wait for the server. With one per CPU core, as is
+    // the default, a few exports would block everything else (C#'s thread pool grows).
+    QThreadPool::globalInstance()->setMaxThreadCount(256);
 
     // Set application properties
     app.setApplicationName(XENADMIN_BRANDING_APP_NAME);
