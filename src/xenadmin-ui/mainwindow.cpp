@@ -345,6 +345,13 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
     connect(this->m_navigationPane, &NavigationPane::dragDropCommandActivated, this, &MainWindow::onNavigationPaneDragDropCommandActivated);
     connect(this->m_navigationPane, &NavigationPane::connectToServerRequested, this, &MainWindow::connectToServer);
 
+    // Search results change together with the tree
+    connect(this->m_navigationPane, &NavigationPane::treeViewRefreshed, this, [this]()
+    {
+        if (this->m_searchTabPage && this->ui->mainTabWidget->currentWidget() == this->m_searchTabPage)
+            this->m_searchTabPage->buildList();
+    });
+
     // C# WinformsXenAdminConfigProvider.HideObject/ShowObject call RequestRefreshTreeView; the
     // list changes on action threads, so the refresh is queued to the GUI thread
     connect(HiddenObjects::instance(), &HiddenObjects::Changed, this, [this]()

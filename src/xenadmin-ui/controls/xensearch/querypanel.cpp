@@ -25,7 +25,9 @@
  * POSSIBILITY OF SUCH DAMAGE.
  */
 
+#include <QApplication>
 #include <QHeaderView>
+#include <QScrollBar>
 #include <QMenu>
 #include <QAction>
 #include <QContextMenuEvent>
@@ -220,6 +222,13 @@ void QueryPanel::BuildList()
 
 void QueryPanel::buildListInternal()
 {
+    // An open menu belongs to a row of the list
+    if (QApplication::activePopupWidget())
+    {
+        this->updateThrottleTimer_->start();
+        return;
+    }
+
     this->updatePending_ = false;
     
     if (!this->search_)
@@ -1056,43 +1065,49 @@ QList<QAction*> QueryPanel::GetChooseColumnsMenu()
     return actions;
 }
 
+namespace
+{
+    //! Names a row by its parents and itself (C# GridRow.Path)
+    QString rowPath(const QTreeWidgetItem* item)
+    {
+        QStringList path;
+        for (; item; item = item->parent())
+        {
+            const QSharedPointer<XenObject> xenObj = item->data(0, Qt::UserRole).value<QSharedPointer<XenObject>>();
+            path.prepend(xenObj ? xenObj->OpaqueRef() : item->text(0));
+        }
+        return path.join('\n');
+    }
+}
+
 void QueryPanel::saveRowStates()
 {
     this->expandedState_.clear();
+    this->selectedRows_.clear();
+    this->scrollPosition_ = this->verticalScrollBar()->value();
     
-    QTreeWidgetItemIterator it(this);
-    while (*it)
+    for (QTreeWidgetItemIterator it(this); *it; ++it)
     {
-        QTreeWidgetItem* item = *it;
-        if (item->childCount() > 0)
-        {
-            // Use opaque_ref as key if available
-            const QSharedPointer<XenObject> xenObj = item->data(0, Qt::UserRole).value<QSharedPointer<XenObject>>();
-            if (xenObj)
-            {
-                this->expandedState_[xenObj->OpaqueRef()] = item->isExpanded();
-            }
-        }
-        ++it;
+        if ((*it)->childCount() > 0)
+            this->expandedState_[rowPath(*it)] = (*it)->isExpanded();
+        if ((*it)->isSelected())
+            this->selectedRows_.insert(rowPath(*it));
     }
 }
 
 void QueryPanel::restoreRowStates()
 {
-    QTreeWidgetItemIterator it(this);
-    while (*it)
+    for (QTreeWidgetItemIterator it(this); *it; ++it)
     {
-        QTreeWidgetItem* item = *it;
-        if (item->childCount() > 0)
-        {
-            const QSharedPointer<XenObject> xenObj = item->data(0, Qt::UserRole).value<QSharedPointer<XenObject>>();
-            if (xenObj && this->expandedState_.contains(xenObj->OpaqueRef()))
-            {
-                item->setExpanded(this->expandedState_[xenObj->OpaqueRef()]);
-            }
-        }
-        ++it;
+        const QString path = rowPath(*it);
+        if (this->expandedState_.contains(path))
+            (*it)->setExpanded(this->expandedState_.value(path));
+        if (this->selectedRows_.contains(path))
+            (*it)->setSelected(true);
     }
+
+    this->executeDelayedItemsLayout(); // Otherwise the scroll bar has no range yet
+    this->verticalScrollBar()->setValue(this->scrollPosition_);
 }
 
 QList<QPair<QString, bool>> QueryPanel::GetSorting() const
@@ -1209,8 +1224,13 @@ void QueryPanel::onMetricsUpdateTimerTimeout()
     }
     else
     {
-        // Just update display
-        this->viewport()->update();
+        for (QTreeWidgetItem* item = this->itemAt(0, 0); item; item = this->itemBelow(item))
+        {
+            if (this->visualItemRect(item).top() > this->viewport()->height())
+                break;
+            const QSharedPointer<XenObject> xenObj = item->data(0, Qt::UserRole).value<QSharedPointer<XenObject>>();
+            this->populateRow(item, xenObj.data());
+        }
     }
 }
 

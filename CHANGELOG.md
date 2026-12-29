@@ -584,6 +584,7 @@ are omitted.
 - The search editor no longer loses the cursor while typing, conditions on the IP address
   can be chosen, and a changed search keeps its name, sorting and columns.
 - The drive selected on a VM's Storage tab stays selected when something changes.
+- Search results are updated while they are shown.
 
 ## [v0.2.0-beta] - 2026-11-26
 

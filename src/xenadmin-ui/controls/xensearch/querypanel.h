@@ -205,8 +205,10 @@ class QueryPanel : public QTreeWidget
         // Default columns (matching C# DEFAULT_COLUMNS)
         static const QStringList DEFAULT_COLUMNS;
         
-        // Row state for expand/collapse
+        // Row states, kept when the list is built again
         QMap<QString, bool> expandedState_;
+        QSet<QString> selectedRows_;
+        int scrollPosition_ = 0;
         
         // Metrics update timer
         static QTimer* metricsUpdateTimer_;
