@@ -9,6 +9,7 @@
 #include "xenlib/xen/actions/pool/addhosttopoolaction.h"
 #include "xenlib/xen/actions/sr/detachsraction.h"
 #include "xenlib/xen/actions/sr/srrepairaction.h"
+#include "xenlib/xen/actions/host/installservercertificateaction.h"
 #include "xenlib/xen/actions/network/destroybondaction.h"
 #include "xenlib/xen/actions/pool/createpoolaction.h"
 #include "xenlib/xen/actions/vm/vmcloneaction.h"
@@ -6772,6 +6773,88 @@ private slots:
         const QMutexLocker locker(&mutex);
         QCOMPARE(calls.join(", "), expected);
         QCOMPARE(int(action.GetState()), state);
+    }
+
+    void certificateInstallationWithoutAnswer_data()
+    {
+        QTest::addColumn<QString>("install"); // The answers: fine, lost, or an error
+        QTest::addColumn<QString>("firstQuery"); // What the first question about the certificate gets
+        QTest::addColumn<bool>("succeeds");
+        QTest::addColumn<bool>("certificateError");
+        QTest::newRow("answered") << "" << "new" << true << false;
+        QTest::newRow("answer lost") << "lost" << "new" << true << false;
+        QTest::newRow("lost afterwards") << "" << "lost" << true << false;
+        QTest::newRow("still the old one") << "lost" << "old" << true << false;
+        QTest::newRow("refused") << "SERVER_CERTIFICATE_INVALID" << "new" << false << true;
+        QTest::newRow("query fails") << "" << "SESSION_INVALID" << false << false;
+    }
+
+    void certificateInstallationWithoutAnswer()
+    {
+        if (!QSslSocket::supportsSsl())
+            QSKIP("TLS backend unavailable");
+        QFETCH(QString, install);
+        QFETCH(QString, firstQuery);
+        QFETCH(bool, succeeds);
+        QFETCH(bool, certificateError);
+
+        std::atomic<int> installations{0}, queries{0};
+        const QString certFile = QFINDTESTDATA("transport-testdata/server-cert.pem"), keyFile = QFINDTESTDATA("transport-testdata/server-key.pem");
+        TransportTestServer server(certFile, keyFile, {TransportTestServer::Login});
+        server.setKeepAlive();
+        server.setHandler([&](const QString& method, const QJsonArray& params, QJsonValue& answer)
+        {
+            if (method == "session.login_with_password")
+                return false;
+            const auto special = [&answer](const QString& what)
+            {
+                if (what == "lost")
+                    answer = QJsonObject{{"cut_off", true}};
+                else
+                    answer = QJsonObject{{"api_error", QJsonArray{what, "x"}}};
+            };
+            answer = "";
+            if (method == "host.install_server_certificate")
+            {
+                ++installations;
+                if (!install.isEmpty())
+                    special(install);
+            } else if (method == "host.get_record")
+            {
+                const bool isFirst = queries++ == 0;
+                if (isFirst && firstQuery != "new" && firstQuery != "old")
+                    special(firstQuery);
+                else
+                    answer = QJsonObject{{"certificates", QJsonArray{isFirst ? firstQuery : QString("new")}}};
+            } else if (method.toLower() == "certificate.get_record")
+                answer = QJsonObject{{"uuid", params.at(1)}};
+            return true;
+        });
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected() && connection.IsConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+        const auto noSession = qScopeGuard([&connection]() { connection.SetSession(nullptr); });
+
+        XenCache* cache = connection.GetCache();
+        cache->Update(XenObjectType::Pool, "pool", {{"uuid", "pool"}, {"master", "host1"}});
+        cache->Update(XenObjectType::HostMetrics, "metrics", {{"uuid", "metrics"}, {"live", true}});
+        cache->Update(XenObjectType::Certificate, "old", {{"uuid", "old"}, {"host", "host1"}});
+        cache->Update(XenObjectType::Host, "host1", {{"uuid", "host1"}, {"name_label", "host1"}, {"metrics", "metrics"}, {"certificates", QVariantList{"old"}}});
+
+        InstallServerCertificateAction action(cache->ResolveObject<Host>("host1"), keyFile, certFile, {});
+        action.RunAsync();
+        QTRY_VERIFY_WITH_TIMEOUT(action.GetState() > AsyncOperation::Running, 20000);
+        QThreadPool::globalInstance()->waitForDone(5000);
+        QCOMPARE(int(action.GetState()), int(succeeds ? AsyncOperation::Completed : AsyncOperation::Failed));
+        QCOMPARE(!action.CertificateError().isEmpty(), certificateError);
+        QCOMPARE(installations.load(), 1); // Never sent again
+        QVERIFY(connection.IsConnected() && !connection.GetExpectDisruption());
     }
 
     void newStorageMayWaitForServers_data()

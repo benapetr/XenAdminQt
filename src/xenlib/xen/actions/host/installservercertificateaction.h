@@ -53,7 +53,6 @@ class XENLIB_EXPORT InstallServerCertificateAction : public AsyncOperation
 
     private:
         void collectFileContents(QString* privateKey, QString* certificate, QString* chain);
-        XenAPI::Session* waitForReconnect();
         void waitForNewCertificate(XenAPI::Session* session);
         void mapFailure(const QStringList& errorDetails);
 

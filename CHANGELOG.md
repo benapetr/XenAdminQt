@@ -548,6 +548,9 @@ are omitted.
 - The Performance page no longer goes on loading data after another object is selected.
 - Destroying, forgetting and reclaiming freed space work for several selected storage
   repositories, and Destroy is available exactly when the server allows it.
+- Installing a server certificate is no longer reported as failed if the server drops the
+  connection while it starts using the certificate, and no longer as successful if that
+  couldn't be checked.
 
 ## [v0.2.0-beta] - 2026-11-26
 

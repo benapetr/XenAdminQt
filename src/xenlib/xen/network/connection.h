@@ -77,6 +77,8 @@ class XENLIB_EXPORT XenConnection : public QObject
         void DisconnectTransport();
         bool IsConnected() const;
         bool IsTransportConnected() const;
+        //! Whether the last attempt to connect ended because the server certificate wasn't accepted
+        bool IsCertificateRejected() const;
         //! Ends a request that another thread is waiting for, and any later one. To be called from any thread, as
         //! long as the connection isn't deleted meanwhile.
         void InterruptTransport();

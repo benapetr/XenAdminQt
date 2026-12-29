@@ -1452,6 +1452,11 @@ bool XenConnection::IsTransportConnected() const
     return this->d->worker && this->d->worker->IsTransportConnected();
 }
 
+bool XenConnection::IsCertificateRejected() const
+{
+    return this->d->worker && this->d->worker->IsCertificateRejected();
+}
+
 Session* XenConnection::GetConnectSession() const
 {
     return this->d->connectTask ? this->d->connectTask->Session : nullptr;

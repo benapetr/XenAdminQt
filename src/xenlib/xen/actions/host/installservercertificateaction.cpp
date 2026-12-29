@@ -34,8 +34,10 @@
 #include "../../xenapi/xenapi_Host.h"
 #include "../../../xencache.h"
 #include <QDateTime>
+#include <QDebug>
 #include <QFile>
 #include <QLocale>
+#include <QScopeGuard>
 #include <QThread>
 #include <stdexcept>
 
@@ -146,42 +148,29 @@ void InstallServerCertificateAction::run()
 
     const bool previousExpectDisruption = connection->GetExpectDisruption();
     connection->SetExpectDisruption(true);
-    XenAPI::Session* reconnectSession = nullptr;
+    const auto noDisruption = qScopeGuard([connection, previousExpectDisruption]() { connection->SetExpectDisruption(previousExpectDisruption); });
 
     try
     {
-        const bool gotResponse = XenAPI::Host::install_server_certificate(session, this->m_hostRef, certificate, privateKey, chain);
-        if (!gotResponse)
+        try
         {
-            this->SetDescription(tr("Waiting for server to reconnect after certificate installation..."));
-            this->SetPercentComplete(60);
-            connection->Interrupt(this);
-            reconnectSession = this->waitForReconnect();
-            session = reconnectSession;
-        } else
+            XenAPI::Host::install_server_certificate(session, this->m_hostRef, certificate, privateKey, chain);
+        } catch (const std::exception& e)
         {
-            this->SetPercentComplete(50);
+            // The server restarts its TLS service, so the answer may get lost (C# catches the WebException)
+            if (!isUnanswered(e))
+                throw;
+            qWarning() << "InstallServerCertificateAction: No answer to the installation:" << e.what();
         }
 
+        this->SetPercentComplete(50);
         this->waitForNewCertificate(session);
     } catch (const Failure& failure)
     {
         const QStringList details = failure.errorDescription();
         this->mapFailure(details);
         this->setError(failure.message(), details);
-    } catch (...)
-    {
-        connection->SetExpectDisruption(previousExpectDisruption);
-        if (reconnectSession)
-            reconnectSession->Logout();
-        delete reconnectSession;
-        throw;
     }
-
-    connection->SetExpectDisruption(previousExpectDisruption);
-    if (reconnectSession)
-        reconnectSession->Logout();
-    delete reconnectSession;
 
     if (this->HasError())
         return;
@@ -228,66 +217,34 @@ void InstallServerCertificateAction::collectFileContents(QString* privateKey, QS
     *chain = chainContents.join(QStringLiteral("\n"));
 }
 
-XenAPI::Session* InstallServerCertificateAction::waitForReconnect()
-{
-    XenConnection* connection = this->GetConnection();
-    if (!connection)
-        throw std::runtime_error(tr("No active XenAPI connection is available.").toLocal8Bit().constData());
-
-    // The connection retries a lost host every 120 seconds (C# RECONNECT_HOST_TIMEOUT_MS), so
-    // allow for a failed first attempt
-    const QDateTime start = QDateTime::currentDateTimeUtc();
-    while (start.msecsTo(QDateTime::currentDateTimeUtc()) < 300000)
-    {
-        if (connection->IsConnected() && connection->GetSession() && connection->GetSession()->IsLoggedIn())
-        {
-            XenAPI::Session* duplicate = XenAPI::Session::DuplicateSession(connection->GetSession(), nullptr);
-            if (duplicate)
-                return duplicate;
-        }
-
-        QThread::sleep(5);
-    }
-
-    throw std::runtime_error(tr("Timed out waiting for the server to reconnect.").toLocal8Bit().constData());
-}
-
 void InstallServerCertificateAction::waitForNewCertificate(XenAPI::Session* session)
 {
     this->SetDescription(tr("Waiting for server certificate refresh..."));
     const QDateTime start = QDateTime::currentDateTimeUtc();
 
-    while (start.msecsTo(QDateTime::currentDateTimeUtc()) < 120000)
+    while (start.msecsTo(QDateTime::currentDateTimeUtc()) < 300000)
     {
-        QVariantMap hostResult;
         try
         {
-            hostResult = XenAPI::Host::get_record(session, this->m_hostRef);
-        } catch (const std::exception&)
-        {
-            return;
-        }
-
-        const QString certRef = firstCertificateRefFromHostRecord(hostResult);
-        if (!certRef.isEmpty())
-        {
-            QVariantMap certResult;
-            try
+            const QString certRef = firstCertificateRefFromHostRecord(XenAPI::Host::get_record(session, this->m_hostRef));
+            if (!certRef.isEmpty())
             {
-                certResult = XenAPI::Certificate::get_record(session, certRef);
-            } catch (const std::exception&)
-            {
-                return;
+                const QString newUuid = certificateUuidFromRecord(XenAPI::Certificate::get_record(session, certRef));
+                if (!newUuid.isEmpty() && newUuid != this->m_oldCertificateUuid)
+                    return;
             }
-
-            const QString newUuid = certificateUuidFromRecord(certResult);
-            if (!newUuid.isEmpty() && newUuid != this->m_oldCertificateUuid)
-                return;
+        } catch (const std::exception& e)
+        {
+            // The next request opens a new connection, unless the user doesn't accept the new certificate
+            if (!isUnanswered(e) || session->GetConnection()->IsCertificateRejected())
+                throw;
         }
 
         this->SetPercentComplete(qMin(95, this->GetPercentComplete() + 5));
         QThread::sleep(3);
     }
+
+    throw std::runtime_error(tr("Timed out waiting for the server to use the new certificate.").toLocal8Bit().constData());
 }
 
 void InstallServerCertificateAction::mapFailure(const QStringList& errorDetails)
