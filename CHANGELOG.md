@@ -531,6 +531,8 @@ are omitted.
 - Sorting search results by memory uses the memory that VMs really use.
 - Creating a pool no longer reports a failure for a server that has joined.
 - Bonding a NIC no longer takes the name of a VLAN interface on it away.
+- Remove Host is only offered for servers that aren't connected and for coordinators, and
+  it says what will be removed.
 
 ## [v0.2.0-beta] - 2026-11-26
 

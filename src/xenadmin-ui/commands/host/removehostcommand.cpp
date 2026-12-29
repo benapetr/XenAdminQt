@@ -27,6 +27,7 @@
 
 #include "removehostcommand.h"
 #include "../../mainwindow.h"
+#include "../../selectionmanager.h"
 #include "../../settingsmanager.h"
 #include "../../connectionprofile.h"
 #include "xenlib/xen/network/connection.h"
@@ -37,110 +38,61 @@
 #include "xenlib/xencache.h"
 #include <QMessageBox>
 #include <QDebug>
-#include <QSet>
+#include <QPointer>
+#include <QTreeWidget>
 
 RemoveHostCommand::RemoveHostCommand(MainWindow* mainWindow, QObject* parent) : HostCommand(mainWindow, parent)
 {
 }
 
-RemoveHostCommand::RemoveHostCommand(const QList<XenConnection*>& connections, MainWindow* mainWindow, QObject* parent) : HostCommand(mainWindow, parent), m_connections(connections)
-{
-}
-
 bool RemoveHostCommand::CanRun() const
 {
-    QList<XenConnection*> connections = this->getConnections();
-    if (!connections.isEmpty())
-    {
-        for (XenConnection* connection : connections)
-        {
-            if (!connection)
-                continue;
-
-            if (!connection->IsConnected())
-                return true;
-
-            QSharedPointer<Pool> pool = connection->GetCache()->GetPool();
-            if (pool)
-            {
-                QSharedPointer<Host> master = pool->GetMasterHost();
-                if (master && master->GetConnection() == connection)
-                    return true;
-            }
-        }
-    }
-
-    QSharedPointer<Host> host = this->getSelectedHost();
-    return this->canHostBeRemoved(host);
+    return !this->getConnections().isEmpty();
 }
 
 void RemoveHostCommand::Run()
 {
-    QList<XenConnection*> connections = this->getConnections();
-    if (connections.isEmpty())
+    QList<QPointer<XenConnection>> connections; // They may go away while the question is open
+    QStringList names;
+    for (XenConnection* connection : this->getConnections())
     {
-        QSharedPointer<Host> host = this->getSelectedHost();
-        if (host && host->GetConnection())
-            connections.append(host->GetConnection());
+        connections.append(connection);
+        const QSharedPointer<Pool> pool = connection->GetCache() ? connection->GetCache()->GetPool() : QSharedPointer<Pool>();
+        names.append(pool ? tr("pool '%1'").arg(pool->GetName()) : QString("'%1'").arg(connection->GetName()));
     }
-
     if (connections.isEmpty())
         return;
 
-    QList<XenConnection*> uniqueConnections;
-    QSet<XenConnection*> seenConnections;
-    for (XenConnection* connection : connections)
-    {
-        if (!connection || seenConnections.contains(connection))
-            continue;
+    const bool isOne = names.size() == 1;
+    constexpr int maxNames = 10;
+    QString list = QStringList(names.mid(0, maxNames)).join("\n");
+    if (names.size() > maxNames)
+        list += "\n" + tr("and %1 more").arg(names.size() - maxNames);
 
-        seenConnections.insert(connection);
-        uniqueConnections.append(connection);
-    }
-
-    if (uniqueConnections.isEmpty())
-        return;
-
-    XenConnection* connection = uniqueConnections.first();
-
-    QString connection_hostname = connection->GetHostname();
-    QString hostName = connection_hostname;
-    QSharedPointer<Pool> pool = connection->GetCache() ? connection->GetCache()->GetPool() : QSharedPointer<Pool>();
-    if (pool && pool->GetMasterHost())
-        hostName = pool->GetMasterHost()->GetName();
-
-    // Show confirmation dialog
     QMessageBox msgBox(MainWindow::instance());
-    msgBox.setWindowTitle("Remove Host Connection");
-    msgBox.setText(QString("Are you sure you want to remove the connection to '%1'?").arg(hostName));
-    msgBox.setInformativeText("This will remove the host from your server list.\n"
-                              "You can add it back later by connecting to it again.");
+    msgBox.setWindowTitle(tr("Remove Host Connection"));
+    msgBox.setText(isOne ? tr("Are you sure you want to remove the connection to %1?").arg(names.first())
+                         : tr("Are you sure you want to remove these %1 connections?").arg(names.size()) + "\n\n" + list);
+    msgBox.setInformativeText(isOne ? tr("This will remove it from your server list.\n"
+                                         "You can add it back later by connecting to it again.")
+                                    : tr("This will remove them from your server list.\n"
+                                         "You can add them back later by connecting to them again."));
     msgBox.setIcon(QMessageBox::Question);
     msgBox.setStandardButtons(QMessageBox::Yes | QMessageBox::No);
     msgBox.setDefaultButton(QMessageBox::No);
-
-    int ret = msgBox.exec();
-
-    if (ret != QMessageBox::Yes)
+    if (msgBox.exec() != QMessageBox::Yes)
         return;
 
-    qDebug() << "RemoveHostCommand: Removing host connection" << hostName << "(" << connection_hostname << ")";
-
-    Xen::ConnectionsManager* connectionManager = Xen::ConnectionsManager::instance();
-    if (!connectionManager)
-        return;
-
-    for (XenConnection* currentConnection : uniqueConnections)
+    for (const QPointer<XenConnection>& connection : connections)
     {
-        if (!currentConnection)
+        if (!connection)
             continue;
-
-        qDebug() << "RemoveHostCommand: Removing live connection"
-                 << currentConnection->GetHostname() << "(" << currentConnection->GetPort() << ")";
-        ForgetConnection(currentConnection);
+        qDebug() << "RemoveHostCommand: Removing connection" << connection->GetHostname() << "(" << connection->GetPort() << ")";
+        ForgetConnection(connection);
     }
 
-    MainWindow::instance()->ShowStatusMessage(QString("Removed connection to '%1'").arg(hostName), 5000);
+    MainWindow::instance()->ShowStatusMessage(isOne ? tr("Removed connection to %1").arg(names.first())
+                                                    : tr("Removed %1 connections").arg(names.size()), 5000);
     MainWindow::instance()->RefreshServerTree();
 }
 
@@ -149,58 +101,40 @@ QString RemoveHostCommand::MenuText() const
     return "Remove Host from XenAdmin";
 }
 
-bool RemoveHostCommand::canHostBeRemoved(QSharedPointer<Host> host) const
-{
-    if (!host)
-        return false;
-
-    XenConnection* connection = host->GetConnection();
-    if (!connection)
-        return false;
-
-    // Can remove if:
-    // 1. Connection is disconnected
-    // 2. OR host is the pool coordinator (master)
-
-    if (!connection->IsConnected())
-    {
-        // Disconnected host - can always remove
-        return true;
-    }
-
-    // Connected - can only remove if this is the coordinator
-    return this->isHostCoordinator(host);
-}
-
-bool RemoveHostCommand::isHostCoordinator(QSharedPointer<Host> host) const
-{
-    if (!host)
-        return false;
-
-    // Use the isMaster() method from Host class
-    return host->IsMaster();
-}
-
 QList<XenConnection*> RemoveHostCommand::getConnections() const
 {
-    if (!this->m_connections.isEmpty())
-        return this->m_connections;
-
-    QList<XenConnection*> connections;
-    const QList<QSharedPointer<Host>> hosts = this->getHosts();
-    for (const QSharedPointer<Host>& host : hosts)
+    // C# selection.AllItemsAre<Host>(CanRun). A server that isn't connected has only its connection in the tree.
+    QList<QVariant> items;
+    SelectionManager* selection = this->GetSelectionManager();
+    if (this->HasSelectionOverride())
     {
-        if (host && host->GetConnection())
-            connections.append(host->GetConnection());
+        for (const QSharedPointer<XenObject>& object : this->getSelectedObjects())
+            items.append(QVariant::fromValue(object));
+    } else if (selection)
+    {
+        for (QTreeWidgetItem* item : selection->SelectedItems())
+            items.append(item->data(0, Qt::UserRole));
     }
 
-    if (!connections.isEmpty())
-        return connections;
-
-    QSharedPointer<XenObject> obj = this->getSelectedObject();
-    if (obj && obj->GetConnection())
-        connections.append(obj->GetConnection());
-
+    QList<XenConnection*> connections;
+    for (const QVariant& item : items)
+    {
+        XenConnection* connection = nullptr;
+        if (item.canConvert<XenConnection*>())
+        {
+            connection = item.value<XenConnection*>();
+        } else
+        {
+            const QSharedPointer<Host> host = qSharedPointerDynamicCast<Host>(item.value<QSharedPointer<XenObject>>());
+            connection = host ? host->GetConnection() : nullptr;
+            if (connection && connection->IsConnected() && !host->IsMaster())
+                return {};
+        }
+        if (!connection)
+            return {};
+        if (!connections.contains(connection))
+            connections.append(connection);
+    }
     return connections;
 }
 

@@ -1229,7 +1229,7 @@ void ContextMenuBuilder::buildDisconnectedHostContextMenu(QMenu* menu, QTreeWidg
         ForgetSavedPasswordCommand* forgetCmd = new ForgetSavedPasswordCommand(connections, this->m_mainWindow, this);
         this->addCommand(menu, forgetCmd);
 
-        RemoveHostCommand* removeCmd = new RemoveHostCommand(connections, this->m_mainWindow, this);
+        RemoveHostCommand* removeCmd = new RemoveHostCommand(this->m_mainWindow, this);
         this->addCommand(menu, removeCmd);
 
         RestartToolstackCommand* restartToolstackCmd = new RestartToolstackCommand(this->m_mainWindow, this);

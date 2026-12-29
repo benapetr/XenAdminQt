@@ -53,7 +53,6 @@ class RemoveHostCommand : public HostCommand
 
     public:
         explicit RemoveHostCommand(MainWindow* mainWindow, QObject* parent = nullptr);
-        explicit RemoveHostCommand(const QList<XenConnection*>& connections, MainWindow* mainWindow, QObject* parent = nullptr);
 
         bool CanRun() const override;
         void Run() override;
@@ -67,21 +66,8 @@ class RemoveHostCommand : public HostCommand
         static void ForgetConnection(XenConnection* connection);
 
     private:
-        /**
-         * @brief Check if host can be removed
-         * @param host Host object
-         * @return true if host can be removed
-         */
-        bool canHostBeRemoved(QSharedPointer<Host> host) const;
-
-        /**
-         * @brief Check if host is pool coordinator
-         * @param host Host object
-         * @return true if host is pool coordinator
-         */
-        bool isHostCoordinator(QSharedPointer<Host> host) const;
+        //! Connections of the selected servers; none if anything else is selected too, or a connected server that isn't a coordinator
         QList<XenConnection*> getConnections() const;
-        QList<XenConnection*> m_connections;
 };
 
 #endif // REMOVEHOSTCOMMAND_H
