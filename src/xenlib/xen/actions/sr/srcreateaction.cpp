@@ -29,6 +29,7 @@
 #include "../pool/setsrasdefaultaction.h"
 #include "../../network/connection.h"
 #include "../../session.h"
+#include "../../failure.h"
 #include "../../../xencache.h"
 #include "../../host.h"
 #include "../../sr.h"
@@ -187,10 +188,10 @@ void SrCreateAction::run()
                     XenAPI::PBD::plug(session, pbdRef);
                 } catch (const std::exception& plugErr)
                 {
-                    QString errorMsg(plugErr.what());
-
-                    // Ignore host offline/booting errors
-                    if (errorMsg.contains("HOST_OFFLINE") || errorMsg.contains("HOST_STILL_BOOTING"))
+                    // Ignore host offline/booting errors, it is plugged when the host starts
+                    const Failure* failure = dynamic_cast<const Failure*>(&plugErr);
+                    const QString code = failure ? failure->errorCode() : QString();
+                    if (code == Failure::HOST_OFFLINE || code == Failure::HOST_STILL_BOOTING)
                     {
                         qWarning() << "SrCreateAction: Unable to verify PBD plug (host down)";
                         continue;

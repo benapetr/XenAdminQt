@@ -6323,6 +6323,61 @@ private slots:
                                                              "pool.set_suspend_image_SR OpaqueRef:p OpaqueRef:sr"}));
     }
 
+    void newStorageMayWaitForServers_data()
+    {
+        QTest::addColumn<QString>("error");
+        QTest::addColumn<bool>("kept");
+        QTest::newRow("offline") << "HOST_OFFLINE" << true;
+        QTest::newRow("booting") << "HOST_STILL_BOOTING" << true;
+        QTest::newRow("cannot be reached from the server") << "SR_BACKEND_FAILURE_73" << false;
+    }
+
+    void newStorageMayWaitForServers()
+    {
+        QFETCH(QString, error);
+        QFETCH(bool, kept);
+        TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"),
+                                   QFINDTESTDATA("transport-testdata/server-key.pem"), {TransportTestServer::Login});
+        server.setKeepAlive();
+        server.setHandler([error](const QString& method, const QJsonArray& params, QJsonValue& answer)
+        {
+            const QString ref = params.size() > 1 ? params.at(1).toString() : QString();
+            answer = "";
+            if (method == "session.login_with_password")
+                return false;
+            if (method == "SR.create")
+                answer = "OpaqueRef:sr";
+            else if (method == "SR.get_PBDs")
+                answer = QJsonArray{"down", "up"};
+            else if (method == "PBD.get_currently_attached")
+                answer = ref == "up";
+            else if (method == "PBD.plug")
+                answer = QJsonObject{{"api_error", QJsonArray{error, "OpaqueRef:h2"}}};
+            return true;
+        });
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+        const auto noSession = qScopeGuard([&connection]() { connection.SetSession(nullptr); });
+        connection.GetCache()->Update(XenObjectType::Host, "OpaqueRef:h", QVariantMap{{"uuid", "h"}, {"name_label", "h"}});
+
+        SrCreateAction action(&connection, connection.GetCache()->ResolveObject<Host>("OpaqueRef:h"), "nfs", "", "nfs", "user", true,
+                              QVariantMap(), QVariantMap(), nullptr);
+        action.RunSync(&session);
+        QCOMPARE(action.HasError(), !kept);
+        QStringList methods;
+        for (const QJsonObject& request : server.recordedRequests())
+            methods << request.value("method").toString();
+        QCOMPARE(methods.contains("SR.forget"), !kept);
+        QCOMPARE(methods.contains("SR.set_other_config"), kept);
+    }
+
     void operatingSystemNames_data()
     {
         QTest::addColumn<QString>("reported");

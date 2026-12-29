@@ -522,6 +522,8 @@ are omitted.
 - Changing the position of a disk of a running VM no longer leaves the disk unplugged.
 - A new VM keeps the virtual GPUs of its template when another one is added in the wizard,
   and an error is shown if they cannot be created.
+- Creating shared storage is no longer undone if a server of the pool is offline or still
+  booting.
 
 ## [v0.2.0-beta] - 2026-11-26
 
