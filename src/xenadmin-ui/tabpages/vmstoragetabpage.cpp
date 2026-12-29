@@ -404,6 +404,8 @@ void VMStorageTabPage::populateVMStorage()
 
 void VMStorageTabPage::refreshCDDVDDrives()
 {
+    const QString selectedVbd = this->ui->driveComboBox->currentData().toString();
+
     // Clear previous data
     this->m_vbdRefs.clear();
     this->ui->driveComboBox->clear();
@@ -445,11 +447,12 @@ void VMStorageTabPage::refreshCDDVDDrives()
     // Update visibility based on drive count
     this->updateCDDVDVisibility();
 
-    // Select first drive if available
+    // Keep the selected drive, otherwise select the first one
     if (this->ui->driveComboBox->count() > 0)
     {
-        this->ui->driveComboBox->setCurrentIndex(0);
-        this->onDriveComboBoxChanged(0);
+        const int index = qMax(0, this->ui->driveComboBox->findData(selectedVbd));
+        this->ui->driveComboBox->setCurrentIndex(index);
+        this->onDriveComboBoxChanged(index);
     }
 }
 
