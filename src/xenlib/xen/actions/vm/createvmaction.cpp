@@ -438,7 +438,7 @@ void CreateVMAction::run()
         }
         if (!hiddenVmRef.isEmpty() && !destroyed)
             HiddenObjects::Show(hiddenVmRef);
-        this->setError(QString("Failed to create VM: %1").arg(e.what()));
+        this->setError((pointOfNoReturn ? tr("The VM was created, but not set up completely: %1") : tr("Failed to create VM: %1")).arg(e.what()));
     }
 }
 
@@ -449,36 +449,14 @@ void CreateVMAction::assignVgpu(XenAPI::Session* session, const QString& vmRef)
 
     this->SetDescription(QString("Configuring vGPU assignments"));
 
-    QVariantMap vmRecord = XenAPI::VM::get_record(session, vmRef);
-    QSet<QString> vgpusToRemove;
-    const QVariantList currentVgpus = vmRecord.value("VGPUs").toList();
-    for (const QVariant& refVar : currentVgpus)
-    {
-        const QString ref = refVar.toString();
-        if (!ref.isEmpty() && ref != XENOBJECT_NULL)
-            vgpusToRemove.insert(ref);
-    }
-
-    QSet<QString> vgpusToKeep;
-    for (const QVariant& rowVar : this->m_vgpuData)
-    {
-        const QVariantMap row = rowVar.toMap();
-        const QString ref = row.value("opaque_ref").toString();
-        if (!ref.isEmpty() && ref != XENOBJECT_NULL)
-            vgpusToKeep.insert(ref);
-    }
-
-    vgpusToRemove.subtract(vgpusToKeep);
-    for (const QString& ref : vgpusToRemove)
-        XenAPI::VGPU::destroy(session, ref);
+    // C#: all are created anew. The references in the list are of the template's vGPUs, the VM has copies of these.
+    const QVariantList copiedVgpus = XenAPI::VM::get_record(session, vmRef).value("VGPUs").toList();
+    for (const QVariant& ref : copiedVgpus)
+        XenAPI::VGPU::destroy(session, ref.toString());
 
     for (const QVariant& rowVar : this->m_vgpuData)
     {
         const QVariantMap row = rowVar.toMap();
-        const QString existingRef = row.value("opaque_ref").toString();
-        if (!existingRef.isEmpty() && existingRef != XENOBJECT_NULL)
-            continue;
-
         const QString gpuGroupRef = row.value("GPU_group").toString();
         const QString typeRef = row.value("type").toString();
         const QString device = row.value("device", "0").toString();
@@ -492,7 +470,7 @@ void CreateVMAction::assignVgpu(XenAPI::Session* session, const QString& vmRef)
             taskRef = XenAPI::VGPU::async_create(session, vmRef, gpuGroupRef, device, QVariantMap(), typeRef);
 
         if (!taskRef.isEmpty())
-            this->pollToCompletion(taskRef, 0, 0, true);
+            this->pollToCompletion(taskRef, 0, 0);
     }
 }
 

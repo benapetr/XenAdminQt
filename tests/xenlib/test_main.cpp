@@ -3499,6 +3499,72 @@ private slots:
         QCOMPARE(destroyed, failing.isEmpty() ? QStringList() : QStringList{"OpaqueRef:new"}); // Not left behind half-made
     }
 
+    void newVmGetsAllVgpus_data()
+    {
+        QTest::addColumn<bool>("fails");
+        QTest::newRow("created") << false;
+        QTest::newRow("refused") << true;
+    }
+
+    // The template has one, and another one was added in the wizard
+    void newVmGetsAllVgpus()
+    {
+        QFETCH(bool, fails);
+        TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"),
+                                   QFINDTESTDATA("transport-testdata/server-key.pem"), {TransportTestServer::Login});
+        server.setKeepAlive();
+        server.setHandler([fails](const QString& method, const QJsonArray& params, QJsonValue& answer)
+        {
+            const QString ref = params.size() > 1 ? params.at(1).toString() : QString();
+            answer = "";
+            if (method == "session.login_with_password")
+                return false;
+            if (method.startsWith("Async."))
+                answer = method;
+            else if (method == "task.get_record" && fails && ref == "Async.VGPU.create")
+                answer = QJsonObject{{"status", "failure"}, {"error_info", QJsonArray{"VM_PCI_BUS_FULL", "OpaqueRef:new"}}};
+            else if (method == "task.get_record")
+                answer = QJsonObject{{"status", "success"}, {"progress", 1.0}, {"result", ref == "Async.VM.clone" ? "OpaqueRef:new" : ""}};
+            else if (method == "VM.get_record")
+                answer = QJsonObject{{"power_state", "Halted"}, {"VGPUs", QJsonArray{"OpaqueRef:copy"}}};
+            return true;
+        });
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected() && connection.IsConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+        const auto noSession = qScopeGuard([&connection]() { connection.SetSession(nullptr); });
+        connection.GetCache()->Update(XenObjectType::VM, "OpaqueRef:template", QVariantMap{{"name_label", "template"}, {"is_a_template", true}});
+        connection.GetCache()->Update(XenObjectType::VM, "OpaqueRef:new", QVariantMap{{"name_label", "new"}});
+
+        const QVariantList vgpus{QVariantMap{{"opaque_ref", "OpaqueRef:original"}, {"GPU_group", "group"}, {"type", "small"}, {"device", "0"}},
+                                 QVariantMap{{"opaque_ref", ""}, {"GPU_group", "group"}, {"type", "big"}, {"device", "1"}}};
+        CreateVMAction action(&connection, "OpaqueRef:template", "new", "", CreateVMAction::InstallMethod::None, "", "", "",
+                              CreateVMAction::BootMode::Auto, "", 0, 0, 0, 0, 0, 0, {}, {}, false, false, vgpus, true);
+        action.RunSync(&session);
+        QCOMPARE(action.HasError(), fails);
+        QCOMPARE(action.GetErrorMessage().startsWith("The VM was created, but"), fails);
+        QStringList changes;
+        for (const QJsonObject& request : server.recordedRequests())
+        {
+            const QJsonArray params = request.value("params").toArray();
+            const QString method = request.value("method").toString();
+            if (method == "Async.VGPU.create")
+                changes << "create " + params.at(1).toString() + " " + params.at(3).toString() + " " + params.at(5).toString();
+            else if (method.endsWith(".destroy") && !method.startsWith("task."))
+                changes << method + " " + params.at(1).toString();
+        }
+        QStringList expected{"VGPU.destroy OpaqueRef:copy", "create OpaqueRef:new 0 small"};
+        if (!fails)
+            expected << "create OpaqueRef:new 1 big";
+        QCOMPARE(changes, expected);
+    }
+
     // Each setting is written with the whole map that it is in, which must not undo another one
     void newVmKeepsAllItsBootSettings()
     {

@@ -520,6 +520,8 @@ are omitted.
 - The snapshot tree shows the current state of the VM (Now) also if the VM is based on a
   snapshot.
 - Changing the position of a disk of a running VM no longer leaves the disk unplugged.
+- A new VM keeps the virtual GPUs of its template when another one is added in the wizard,
+  and an error is shown if they cannot be created.
 
 ## [v0.2.0-beta] - 2026-11-26
 
