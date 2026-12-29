@@ -487,6 +487,8 @@ are omitted.
   only Delete is offered, like in XenAdmin.
 - Changing the allowed vGPU types is shown as finished or failed in the history; it stayed
   there as running forever.
+- Fixed a crash when something changed on the server while a dialog opened from the GPU
+  tab was open.
 
 ## [v0.2.0-beta] - 2026-11-26
 

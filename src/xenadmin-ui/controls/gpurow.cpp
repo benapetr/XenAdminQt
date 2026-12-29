@@ -322,6 +322,7 @@ void GpuRow::onEditClicked()
     if (selected.isEmpty())
         return;
 
-    GpuConfiguration dialog(selected, this);
+    // Not our child: the tab may replace this row while the dialog is open
+    GpuConfiguration dialog(selected, this->window());
     dialog.exec();
 }

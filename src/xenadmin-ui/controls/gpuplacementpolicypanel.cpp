@@ -162,12 +162,13 @@ void GpuPlacementPolicyPanel::onEditClicked()
     if (!this->m_object)
         return;
 
+    // The dialogs are not our children: the tab may replace this panel while they are open
     if (this->m_object->GetObjectType() == XenObjectType::Pool)
     {
         QSharedPointer<Pool> pool = qSharedPointerDynamicCast<Pool>(this->m_object);
         if (!pool)
             return;
-        PoolPropertiesDialog dlg(pool, this);
+        PoolPropertiesDialog dlg(pool, this->window());
         dlg.SelectPoolGpuEditPage();
         dlg.exec();
         return;
@@ -178,7 +179,7 @@ void GpuPlacementPolicyPanel::onEditClicked()
         QSharedPointer<Host> host = qSharedPointerDynamicCast<Host>(this->m_object);
         if (!host)
             return;
-        HostPropertiesDialog dlg(host, this);
+        HostPropertiesDialog dlg(host, this->window());
         dlg.SelectPoolGpuEditPage();
         dlg.exec();
     }
