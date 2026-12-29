@@ -557,6 +557,8 @@ are omitted.
   is in use is reported instead.
 - Going back in the HA wizard no longer resets the restart priorities, start order and
   delays of the VMs.
+- Cancelling an operation that runs with another user's login now also stops it on the
+  server.
 
 ## [v0.2.0-beta] - 2026-11-26
 

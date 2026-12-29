@@ -2332,6 +2332,47 @@ private slots:
         QCOMPARE(noValue.Match(host, "host", &connection), QVariant(false));
     }
 
+    void anotherUsersTaskIsCancelledOnARealConnection()
+    {
+        FakePool pool(QFINDTESTDATA("transport-testdata/server-cert.pem"), QFINDTESTDATA("transport-testdata/server-key.pem"));
+        const int port = pool.api.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection; // Unlike after ConnectToHost(), only its session's connection can send
+        connection.SetHostname("127.0.0.1");
+        connection.SetPort(port);
+        connection.SetUsername("root");
+        connection.SetPassword("test");
+        QSignalSpy results(&connection, &XenConnection::ConnectionResult);
+        connection.BeginConnect(false);
+        QTRY_COMPARE_WITH_TIMEOUT(results.count(), 1, 20000);
+        QVERIFY(connection.IsConnected());
+
+        QSemaphore started, mayFinish;
+        DelegatedAsyncOperation action(&connection, "Task", "", true, [&](DelegatedAsyncOperation* self)
+        {
+            self->SetRelatedTaskRef("OpaqueRef:task");
+            self->SetCanCancel(true);
+            started.release();
+            mayFinish.tryAcquire(1, 10000);
+            throw AsyncOperation::CancelledException();
+        });
+        action.SetElevatedLogin({"admin", "secret", "OpaqueRef:elevated-session"});
+        action.RunAsync();
+        QVERIFY(QTest::qWaitFor([&started]() { return started.tryAcquire(); }, 10000));
+        action.Cancel();
+        mayFinish.release();
+        QTRY_COMPARE_WITH_TIMEOUT(int(action.GetState()), int(AsyncOperation::Cancelled), 10000);
+        QVERIFY(QThreadPool::globalInstance()->waitForDone(5000));
+        QStringList cancelledBy;
+        for (const QJsonObject& request : pool.api.recordedRequests())
+        {
+            if (request.value("method").toString() == "task.cancel")
+                cancelledBy << request.value("params").toArray().first().toString();
+        }
+        QCOMPARE(cancelledBy, QStringList("OpaqueRef:elevated-session"));
+        connection.EndConnect();
+    }
+
     void searchWithUnfinishedConditionShowsEverything()
     {
         class NameCollector : public IAcceptGroups

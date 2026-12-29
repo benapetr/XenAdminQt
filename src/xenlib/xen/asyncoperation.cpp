@@ -947,7 +947,9 @@ bool AsyncOperation::acquireSession()
         {
             if (!this->m_session)
             {
-                XenAPI::Session unused(this->m_connection);
+                // Sent by the session's connection, as in cancelRelatedTask()
+                const XenAPI::Session* base = this->m_connection->GetSession();
+                XenAPI::Session unused(base ? base->GetConnection() : this->m_connection.data());
                 unused.AdoptLogin(login.sessionId, login.username, login.password, true);
                 unused.Logout();
             } else
@@ -1407,7 +1409,7 @@ void AsyncOperation::cancelRelatedTask()
     }
 
     // Another user's task can only be cancelled with their login
-    XenAPI::Session elevated(conn);
+    XenAPI::Session elevated(sess->GetConnection()); // A connection made by BeginConnect() can't send itself
     {
         QMutexLocker locker(&this->m_mutex);
         if (!this->m_runningSessionId.isEmpty() && this->m_runningSessionId != sess->GetSessionID())
