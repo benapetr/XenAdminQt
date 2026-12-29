@@ -480,6 +480,8 @@ are omitted.
   running.
 - The memory bars of the VMs on a server's Memory tab and in the memory settings show how
   much memory a running VM uses again; that part of the bar was missing.
+- Rotating the pool secret works; the server refused the call because of an extra
+  parameter.
 
 ## [v0.2.0-beta] - 2026-11-26
 

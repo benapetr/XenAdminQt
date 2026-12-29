@@ -50,6 +50,7 @@
 #include "xenlib/xen/network/httpclient.h"
 #include "xenlib/xen/actions/network/changenetworkingaction.h"
 #include "xenlib/xen/actions/network/setsecondarymanagementpurposeaction.h"
+#include "xenlib/xen/actions/pool/rotatepoolsecretaction.h"
 #include "xenlib/xen/actions/pool/setpoolpropertyaction.h"
 #include "xenlib/xen/actions/sr/iscsipopulateactions.h"
 #include "xenlib/xen/actions/sr/srprobeaction.h"
@@ -2591,6 +2592,37 @@ private slots:
             cache->Update(XenObjectType::VM, "OpaqueRef:vm", QVariantMap{{"is_a_template", false}, {"reference_label", label}});
             QCOMPARE(cache->ResolveObject<VM>("OpaqueRef:vm")->HasSriovRecommendation(), QString(label) == "yes");
         }
+    }
+
+    // The call takes no pool; the server refuses it with one
+    void rotatePoolSecret()
+    {
+        TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"),
+                                   QFINDTESTDATA("transport-testdata/server-key.pem"), {TransportTestServer::Login});
+        server.setKeepAlive();
+        server.setHandler([](const QString& method, const QJsonArray&, QJsonValue& answer)
+        {
+            answer = "";
+            return method == "pool.rotate_secret";
+        });
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+        connection.GetCache()->Update(XenObjectType::Pool, "OpaqueRef:pool", QVariantMap{{"uuid", "pool"}});
+
+        RotatePoolSecretAction action(connection.GetCache()->ResolveObject<Pool>("OpaqueRef:pool"));
+        action.RunSync(&session);
+        QVERIFY2(!action.HasError(), qPrintable(action.GetErrorMessage()));
+        const QJsonObject request = server.recordedRequests().last();
+        QCOMPARE(request.value("method").toString(), QString("pool.rotate_secret"));
+        QCOMPARE(request.value("params").toArray().size(), 1);
+        connection.SetSession(nullptr);
     }
 
     // C# Pool.ssl_legacy: one server is enough

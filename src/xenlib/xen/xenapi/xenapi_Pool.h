@@ -347,7 +347,6 @@ namespace XenAPI
             /**
              * @brief Rotate the pool secret
              * @param session Active XenSession
-             * @param pool Pool opaque reference
              *
              * Rotates the shared secret used for authentication between hosts in the pool.
              * After rotation, all hosts will use the new secret for inter-host communication.
@@ -355,7 +354,7 @@ namespace XenAPI
              *
              * First published in XenServer 8.0.
              */
-            static void rotate_secret(Session* session, const QString& pool);
+            static void rotate_secret(Session* session);
 
             /**
              * @brief Make the servers of the pool verify each other's TLS certificates. There is no call to turn it off for

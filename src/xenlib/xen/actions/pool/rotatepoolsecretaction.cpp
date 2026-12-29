@@ -54,7 +54,7 @@ void RotatePoolSecretAction::run()
         this->SetDescription("Rotating pool secret...");
 
         // Call Pool.rotate_secret API
-        XenAPI::Pool::rotate_secret(this->GetSession(), this->m_pool->OpaqueRef());
+        XenAPI::Pool::rotate_secret(this->GetSession());
 
         this->SetPercentComplete(100);
         this->SetDescription("Pool secret rotated successfully");

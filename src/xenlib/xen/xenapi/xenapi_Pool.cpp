@@ -544,13 +544,13 @@ namespace XenAPI
         return api.ParseJsonRpcResponse(response).toString();
     }
 
-    void Pool::rotate_secret(Session* session, const QString& pool)
+    void Pool::rotate_secret(Session* session)
     {
         if (!session || !session->IsLoggedIn())
             throw std::runtime_error("Not connected to XenServer");
 
         QVariantList params;
-        params << session->GetSessionID() << pool;
+        params << session->GetSessionID();
 
         XenRpcAPI api(session);
         QByteArray request = api.BuildJsonRpcCall("pool.rotate_secret", params);
