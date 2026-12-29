@@ -573,6 +573,8 @@ are omitted.
   be imported.
 - Closing a console while it connects to the VM's own VNC server or asks for its password
   no longer crashes the program.
+- Answering the certificate question of a console after more than 30 seconds no longer
+  crashes the program.
 
 ## [v0.2.0-beta] - 2026-11-26
 

@@ -97,6 +97,7 @@ void HTTPConnect::connectToConsoleAsync(const QUrl& consoleUrl, const QString& s
     // Set socket options
     this->m_socket->setSocketOption(QAbstractSocket::LowDelayOption, 1);
     this->m_socket->setReadBufferSize(0); // Unlimited read buffer
+    this->m_socket->setPauseMode(QAbstractSocket::PauseOnSslErrors); // onSslError() goes on later
 
     // Connect signals (async)
     connect(this->m_socket, &QSslSocket::encrypted, this, &HTTPConnect::onSslEncrypted);
@@ -329,18 +330,37 @@ void HTTPConnect::onSslError(const QList<QSslError>& errors)
     }
     qDebug() << "HTTPConnect:" << errorStr;
 
-    // C# SSL.ValidateServerCertificate (trust on first use, may ask the user)
     if (!this->m_socket)
         return;
 
-    if (XenCertificateManager::instance()->ValidateServerCertificate(this->m_socket->peerCertificate(), errors,
-                                                                    this->m_consoleUrl.host()))
+    // The user may take longer than the timeout to answer
+    if (this->m_timeoutTimer)
+        this->m_timeoutTimer->stop();
+
+    // The socket is paused. Not asked from within its signal, as it and this object may be gone after the question.
+    QTimer::singleShot(0, this, [this, errors, socket = this->m_socket]()
     {
-        this->m_socket->ignoreSslErrors();
-    } else
-    {
-        this->failWithError(tr("The security certificate of %1 was not accepted").arg(this->m_consoleUrl.host()));
-    }
+        if (!socket || socket != this->m_socket)
+            return;
+
+        // C# SSL.ValidateServerCertificate (trust on first use, may ask the user)
+        const QPointer<HTTPConnect> self(this);
+        const bool accepted = XenCertificateManager::instance()->ValidateServerCertificate(socket->peerCertificate(), errors,
+                                                                                           this->m_consoleUrl.host());
+        if (!self || !socket || socket != this->m_socket)
+            return;
+
+        if (!accepted)
+        {
+            this->failWithError(tr("The security certificate of %1 was not accepted").arg(this->m_consoleUrl.host()));
+            return;
+        }
+
+        if (this->m_timeoutTimer)
+            this->m_timeoutTimer->start(30000);
+        socket->ignoreSslErrors();
+        socket->resume();
+    });
 }
 
 void HTTPConnect::onSocketError(QAbstractSocket::SocketError socketError)
