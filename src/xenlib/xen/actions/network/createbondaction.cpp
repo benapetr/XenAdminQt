@@ -213,7 +213,7 @@ void CreateBondAction::run()
                 NewBond newBond;
                 newBond.bondRef = bondRef;
                 newBond.bondInterfaceRef = bondInterfaceRef;
-                newBond.memberRefs = hostPifRefs;
+                newBond.memberRefs = physicalPifRefs; // The VLANs on them keep their names
                 this->m_newBonds.append(newBond);
 
                 progress += inc;

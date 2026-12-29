@@ -7047,7 +7047,7 @@ private slots:
         QFETCH(QString, bondName);
 
         QMutex mutex;
-        QMap<QString, QString> names{{"p1", "storage"}, {"p2", "backup"}};
+        QMap<QString, QString> names{{"p1", "storage"}, {"p2", "backup"}, {"v1", "vlan"}}; // v1 is a VLAN on p1
         if (!bondName.isEmpty())
             names.insert("b1", bondName);
         QStringList destroyed;
@@ -7093,13 +7093,14 @@ private slots:
 
         XenCache* cache = connection.GetCache();
         cache->Update(XenObjectType::Pool, "pool", {{"uuid", "pool"}, {"master", "host"}});
-        cache->Update(XenObjectType::Host, "host", {{"uuid", "host"}, {"name_label", "host"}, {"PIFs", QVariantList{"p1", "p2", "b1"}}});
-        for (const QString& ref : {QString("p1"), QString("p2"), QString("b1")})
+        cache->Update(XenObjectType::Host, "host", {{"uuid", "host"}, {"name_label", "host"}, {"PIFs", QVariantList{"p1", "p2", "b1", "v1"}}});
+        for (const QString& ref : {QString("p1"), QString("p2"), QString("b1"), QString("v1")})
         {
             QVariantMap otherConfig;
             if (names.contains(ref))
                 otherConfig.insert("management_purpose", names.value(ref));
-            cache->Update(XenObjectType::PIF, ref, {{"uuid", ref}, {"device", ref}, {"host", "host"}, {"physical", ref != "b1"}, {"other_config", otherConfig}});
+            cache->Update(XenObjectType::PIF, ref, {{"uuid", ref}, {"device", ref == "v1" ? "p1" : ref}, {"host", "host"}, {"physical", ref.startsWith("p")}, {"VLAN", ref == "v1" ? 5 : -1},
+                {"other_config", otherConfig}});
         }
         cache->Update(XenObjectType::Network, "net", {{"uuid", "net"}, {"PIFs", QVariantList{"b1"}}});
         cache->Update(XenObjectType::Bond, "bond", {{"uuid", "bond"}, {"master", "b1"}, {"slaves", QVariantList{"p1", "p2"}}, {"primary_slave", "p1"}});
@@ -7110,7 +7111,7 @@ private slots:
         QThreadPool::globalInstance()->waitForDone(5000);
         QCOMPARE(action.GetErrorMessage(), QString());
         QCOMPARE(destroyed, QStringList());
-        QCOMPARE(names, (QMap<QString, QString>{{"b1", "backup"}})); // An interface has one name, the last one is kept like in XenCenter
+        QCOMPARE(names, (QMap<QString, QString>{{"b1", "backup"}, {"v1", "vlan"}})); // An interface has one name, the last one is kept like in XenCenter
     }
 
     void managementCanSwapNetworks_data()
