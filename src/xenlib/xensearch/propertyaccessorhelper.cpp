@@ -93,24 +93,27 @@ int PropertyAccessorHelper::vmCpuUsageRank(VM* vm)
 }
 
 // VM Memory usage
+//! In bytes. False if it is not known.
+static bool vmMemory(VM* vm, double& used, double& total)
+{
+    const MetricUpdater* metrics = vm && vm->GetConnection() ? vm->GetConnection()->GetMetricUpdater() : nullptr;
+    if (!metrics)
+        return false;
+
+    // The free memory is in KiB, the total in bytes
+    const double free = metrics->getValue("vm", vm->GetUUID(), "memory_internal_free") * 1024;
+    total = metrics->getValue("vm", vm->GetUUID(), "memory");
+    used = total - free;
+    return total > 0 && used >= 0; // Also false for NaN
+}
+
 QString PropertyAccessorHelper::vmMemoryUsageString(VM* vm)
 {
-    if (!vm || !vm->GetConnection())
+    double used = 0;
+    double total = 0;
+    if (!vmMemory(vm, used, total))
         return "-";
-    
-    MetricUpdater* metricUpdater = vm->GetConnection()->GetMetricUpdater();
-    if (!metricUpdater)
-        return "-";
-    
-    QString vmUuid = vm->GetUUID();
-    double memoryUsed = metricUpdater->getValue("vm", vmUuid, "memory");
-    double memoryFree = metricUpdater->getValue("vm", vmUuid, "memory_internal_free");
-    
-    if (memoryUsed == 0.0 && memoryFree == 0.0)
-        return "-";
-    
-    double totalMemory = memoryUsed + memoryFree;
-    
+
     // Format as human-readable
     auto formatBytes = [](double bytes) -> QString {
         if (bytes < 1024)
@@ -122,40 +125,21 @@ QString PropertyAccessorHelper::vmMemoryUsageString(VM* vm)
         return QString("%1 GB").arg(QString::number(bytes / (1024 * 1024 * 1024), 'f', 1));
     };
     
-    return QString("%1 of %2").arg(formatBytes(memoryUsed)).arg(formatBytes(totalMemory));
+    return QString("%1 of %2").arg(formatBytes(used)).arg(formatBytes(total));
 }
 
 int PropertyAccessorHelper::vmMemoryUsageRank(VM* vm)
 {
-    if (!vm || !vm->GetConnection())
-        return 0;
-    
-    MetricUpdater* metricUpdater = vm->GetConnection()->GetMetricUpdater();
-    if (!metricUpdater)
-        return 0;
-    
-    QString vmUuid = vm->GetUUID();
-    double memoryUsed = metricUpdater->getValue("vm", vmUuid, "memory");
-    double memoryFree = metricUpdater->getValue("vm", vmUuid, "memory_internal_free");
-    
-    if (memoryUsed == 0.0 && memoryFree == 0.0)
-        return 0;
-    
-    double totalMemory = memoryUsed + memoryFree;
-    return static_cast<int>((memoryUsed / totalMemory) * 100);
+    double used = 0;
+    double total = 0;
+    return vmMemory(vm, used, total) ? qRound(used / total * 100) : 0;
 }
 
 double PropertyAccessorHelper::vmMemoryUsageValue(VM* vm)
 {
-    if (!vm || !vm->GetConnection())
-        return 0.0;
-    
-    MetricUpdater* metricUpdater = vm->GetConnection()->GetMetricUpdater();
-    if (!metricUpdater)
-        return 0.0;
-    
-    QString vmUuid = vm->GetUUID();
-    return metricUpdater->getValue("vm", vmUuid, "memory");
+    double used = 0;
+    double total = 0;
+    return vmMemory(vm, used, total) ? used : 0.0;
 }
 
 // VM Network usage

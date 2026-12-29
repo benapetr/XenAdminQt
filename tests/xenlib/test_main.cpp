@@ -5576,6 +5576,50 @@ private slots:
         QVERIFY(!updater->hasMetrics("vm", "a"));
     }
 
+    void usedMemoryOfVms_data()
+    {
+        QTest::addColumn<double>("total");
+        QTest::addColumn<double>("free"); // KiB
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<int>("rank");
+        QTest::addColumn<double>("used");
+        const double gib = 1024.0 * 1024 * 1024;
+        QTest::newRow("three quarters free") << 4 * gib << 3.0 * 1024 * 1024 << "1.0 GB of 4.0 GB" << 25 << gib;
+        QTest::newRow("without tools") << 2 * gib << 0.0 << "2.0 GB of 2.0 GB" << 100 << 2 * gib;
+        QTest::newRow("no value") << 2 * gib << qQNaN() << "-" << 0 << 0.0;
+        QTest::newRow("more free than there is") << gib << 2.0 * 1024 * 1024 << "-" << 0 << 0.0;
+        QTest::newRow("not reported") << 0.0 << 0.0 << "-" << 0 << 0.0;
+    }
+
+    void usedMemoryOfVms()
+    {
+        QFETCH(double, total);
+        QFETCH(double, free);
+        TransportTestServer api(QFINDTESTDATA("transport-testdata/server-cert.pem"), QFINDTESTDATA("transport-testdata/server-key.pem"),
+                                {TransportTestServer::Login});
+        api.setKeepAlive();
+        const int port = api.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected() && connection.IsConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+        const auto noSession = qScopeGuard([&connection]() { connection.SetSession(nullptr); });
+        connection.SetHostname("127.0.0.1");
+        LoadReportServer server(&connection);
+        server.reports["127.0.0.1"] = {{"vm:v:memory", total}, {"vm:v:memory_internal_free", free}};
+        server.update(connection.GetMetricUpdater(), 1);
+
+        connection.GetCache()->Update(XenObjectType::VM, "OpaqueRef:v", QVariantMap{{"uuid", "v"}, {"name_label", "v"}, {"power_state", "Running"}});
+        const QSharedPointer<VM> vm = connection.GetCache()->ResolveObject<VM>("OpaqueRef:v");
+        QTEST(XenSearch::PropertyAccessorHelper::vmMemoryUsageString(vm.data()), "text");
+        QTEST(XenSearch::PropertyAccessorHelper::vmMemoryUsageRank(vm.data()), "rank");
+        QTEST(XenSearch::PropertyAccessorHelper::vmMemoryUsageValue(vm.data()), "used");
+    }
+
     void resourceReportListsThePool()
     {
         XenConnection connection;

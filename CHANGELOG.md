@@ -528,6 +528,7 @@ are omitted.
   while it waits for the result.
 - Search results show the load of all servers of a pool and their VMs, not only of the
   coordinator.
+- Sorting search results by memory uses the memory that VMs really use.
 
 ## [v0.2.0-beta] - 2026-11-26
 
