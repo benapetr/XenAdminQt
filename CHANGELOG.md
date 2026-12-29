@@ -463,6 +463,8 @@ are omitted.
 - VM properties: the link on the High Availability page opens the HA settings of the pool
 - Server properties: an empty iSCSI IQN is refused with a message, instead of being
   ignored
+- The dialog for a VM's network interface no longer offers networks of bonded NICs, hidden
+  ones and, unless the VM's template allows it, SR-IOV networks
 
 ## [v0.2.0-beta] - 2026-11-26
 

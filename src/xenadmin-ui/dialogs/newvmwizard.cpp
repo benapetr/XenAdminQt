@@ -1839,6 +1839,12 @@ void NewVMWizard::onNetworkTableSelectionChanged()
     this->ui->removeNetworkButton->setEnabled(hasSelection);
 }
 
+bool NewVMWizard::templateAllowsSriov() const
+{
+    const QSharedPointer<VM> vmTemplate = this->m_connection->GetCache()->ResolveObject<VM>(this->m_selectedTemplate);
+    return vmTemplate && vmTemplate->HasSriovRecommendation();
+}
+
 void NewVMWizard::onAddNetworkClicked()
 {
     if (!this->m_connection)
@@ -1853,7 +1859,7 @@ void NewVMWizard::onAddNetworkClicked()
             nextDeviceId = deviceId + 1;
     }
 
-    VIFDialog dialog(this->m_connection, nextDeviceId, this);
+    VIFDialog dialog(this->m_connection, nextDeviceId, this->templateAllowsSriov(), this);
     if (dialog.exec() != QDialog::Accepted)
         return;
 
@@ -1895,7 +1901,7 @@ void NewVMWizard::onEditNetworkClicked()
     vif["qos_algorithm_type"] = "";
     vif["qos_algorithm_params"] = QVariantMap();
 
-    VIFDialog dialog(this->m_connection, vif, deviceId, this);
+    VIFDialog dialog(this->m_connection, vif, deviceId, this->templateAllowsSriov(), this);
     if (dialog.exec() != QDialog::Accepted)
         return;
 

@@ -76,9 +76,10 @@ class VIFDialog : public QDialog
          * @brief Constructor for creating a new VIF without VM context (wizard usage)
          * @param connection XenConnection instance
          * @param deviceId Device ID for the new VIF
+         * @param allowSriov Offer SR-IOV networks (see VM::HasSriovRecommendation)
          * @param parent Parent widget
          */
-        explicit VIFDialog(XenConnection* connection, int deviceId, QWidget* parent = nullptr);
+        explicit VIFDialog(XenConnection* connection, int deviceId, bool allowSriov, QWidget* parent = nullptr);
 
         /**
          * @brief Constructor for editing an existing VIF
@@ -92,9 +93,10 @@ class VIFDialog : public QDialog
          * @param connection XenConnection instance
          * @param existingVif VIF settings map to prefill
          * @param deviceId Device ID for the VIF
+         * @param allowSriov Offer SR-IOV networks (see VM::HasSriovRecommendation)
          * @param parent Parent widget
          */
-        explicit VIFDialog(XenConnection* connection, const QVariantMap& existingVif, int deviceId, QWidget* parent = nullptr);
+        explicit VIFDialog(XenConnection* connection, const QVariantMap& existingVif, int deviceId, bool allowSriov, QWidget* parent = nullptr);
 
         ~VIFDialog();
 
@@ -142,6 +144,7 @@ class VIFDialog : public QDialog
         int m_deviceId;            // Device ID for new VIF
         QVariantMap m_existingVif; // Original VIF data (for editing)
         bool m_isEditMode;         // true if editing existing VIF
+        bool m_allowSriov;
 };
 
 #endif // VIFDIALOG_H

@@ -2548,6 +2548,26 @@ private slots:
         QCOMPARE(cache->ResolveObject<VM>("OpaqueRef:vm")->MaxVIFsAllowed(), 16);
     }
 
+    void vmSriovRecommendation()
+    {
+        XenConnection connection;
+        XenCache* cache = connection.GetCache();
+        const QString recommendations = "<restrictions><restriction field=\"allow-network-sriov\" value=\"%1\" /></restrictions>";
+        cache->Update(XenObjectType::VM, "OpaqueRef:yes", QVariantMap{
+            {"is_a_template", true}, {"reference_label", "yes"}, {"recommendations", recommendations.arg(1)}});
+        cache->Update(XenObjectType::VM, "OpaqueRef:no", QVariantMap{
+            {"is_a_template", true}, {"reference_label", "no"}, {"recommendations", recommendations.arg(0)}});
+        QVERIFY(cache->ResolveObject<VM>("OpaqueRef:yes")->HasSriovRecommendation());
+        QVERIFY(!cache->ResolveObject<VM>("OpaqueRef:no")->HasSriovRecommendation());
+
+        // A VM asks its template, and may not have one that says anything
+        for (const char* label : {"yes", "no", "unknown", ""})
+        {
+            cache->Update(XenObjectType::VM, "OpaqueRef:vm", QVariantMap{{"is_a_template", false}, {"reference_label", label}});
+            QCOMPARE(cache->ResolveObject<VM>("OpaqueRef:vm")->HasSriovRecommendation(), QString(label) == "yes");
+        }
+    }
+
     void leafCoalesceAlert()
     {
         XenConnection connection;

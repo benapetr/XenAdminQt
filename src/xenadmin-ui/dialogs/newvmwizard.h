@@ -120,6 +120,7 @@ class NewVMWizard : public QWizard
         void loadNetworks();
         void updateDiskTable();
         void updateNetworkTable();
+        bool templateAllowsSriov() const;
         void updateHomeServerPage();
         void updateSummaryPage();
         void updateHomeServerControls(bool enableSelection);

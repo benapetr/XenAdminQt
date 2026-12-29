@@ -917,6 +917,13 @@ int VM::MaxVIFsAllowed() const
     return static_cast<int>(*std::max_element(values.begin(), values.end()));
 }
 
+bool VM::HasSriovRecommendation() const
+{
+    XenCache* cache = this->GetConnection() ? this->GetConnection()->GetCache() : nullptr;
+    qint64 value = 0;
+    return tryGetMatchingTemplateRestriction(cache, this->GetData(), "allow-network-sriov", "value", value) && value != 0;
+}
+
 int VM::MinVCPUs() const
 {
     XenCache* cache = GetConnection() ? GetConnection()->GetCache() : nullptr;

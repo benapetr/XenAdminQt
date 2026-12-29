@@ -32,6 +32,7 @@
 #include "xen/vif.h"
 #include "xen/network.h"
 #include "xencache.h"
+#include "settingsmanager.h"
 #include <QMessageBox>
 #include <QPushButton>
 #include <QRegularExpression>
@@ -44,7 +45,8 @@ VIFDialog::VIFDialog(QSharedPointer<VM> vm, int deviceId, QWidget* parent)
       m_vm(vm),
       m_vmRef(vm ? vm->OpaqueRef() : QString()),
       m_deviceId(deviceId),
-      m_isEditMode(false)
+      m_isEditMode(false),
+      m_allowSriov(vm && vm->HasSriovRecommendation())
 {
     this->ui->setupUi(this);
     this->setWindowTitle(this->tr("Add Network Interface"));
@@ -58,12 +60,13 @@ VIFDialog::VIFDialog(QSharedPointer<VM> vm, int deviceId, QWidget* parent)
     connect(this->ui->spinBoxQoS, QOverload<int>::of(&QSpinBox::valueChanged), this, &VIFDialog::onQoSValueChanged);
 }
 
-VIFDialog::VIFDialog(XenConnection* connection, int deviceId, QWidget* parent)
+VIFDialog::VIFDialog(XenConnection* connection, int deviceId, bool allowSriov, QWidget* parent)
     : QDialog(parent),
       ui(new Ui::VIFDialog),
       m_connection(connection),
       m_deviceId(deviceId),
-      m_isEditMode(false)
+      m_isEditMode(false),
+      m_allowSriov(allowSriov)
 {
     this->ui->setupUi(this);
     this->setWindowTitle(this->tr("Add Network Interface"));
@@ -84,7 +87,8 @@ VIFDialog::VIFDialog(QSharedPointer<VIF> vif, QWidget* parent)
       m_vm(vif ? vif->GetVM() : QSharedPointer<VM>()),
       m_vif(vif),
       m_deviceId(0),
-      m_isEditMode(true)
+      m_isEditMode(true),
+      m_allowSriov(m_vm && m_vm->HasSriovRecommendation())
 {
     this->ui->setupUi(this);
     this->setWindowTitle(tr("Virtual Interface Properties"));
@@ -119,13 +123,14 @@ VIFDialog::VIFDialog(QSharedPointer<VIF> vif, QWidget* parent)
     connect(this->ui->spinBoxQoS, QOverload<int>::of(&QSpinBox::valueChanged), this, &VIFDialog::onQoSValueChanged);
 }
 
-VIFDialog::VIFDialog(XenConnection* connection, const QVariantMap& existingVif, int deviceId, QWidget* parent)
+VIFDialog::VIFDialog(XenConnection* connection, const QVariantMap& existingVif, int deviceId, bool allowSriov, QWidget* parent)
     : QDialog(parent),
       ui(new Ui::VIFDialog),
       m_connection(connection),
       m_deviceId(deviceId),
       m_existingVif(existingVif),
-      m_isEditMode(true)
+      m_isEditMode(true),
+      m_allowSriov(allowSriov)
 {
     this->ui->setupUi(this);
     this->setWindowTitle(tr("Virtual Interface Properties"));
@@ -163,6 +168,8 @@ void VIFDialog::loadNetworks()
     if (!this->m_connection || !this->m_connection->GetCache())
         return;
 
+    const bool showHidden = SettingsManager::instance().GetShowHiddenObjects();
+    const QString currentNetworkRef = this->m_existingVif.value("network").toString();
     QList<QPair<QString, QString>> networks; // <ref, name>
     QList<QSharedPointer<Network>> allNetworks = this->m_connection->GetCache()->GetAll<Network>();
     for (const QSharedPointer<Network>& network : allNetworks)
@@ -170,8 +177,9 @@ void VIFDialog::loadNetworks()
         if (!network || !network->IsValid())
             continue;
 
-        // Skip hidden networks (guest installer network - HIMN)
-        if (network->IsGuestInstallerNetwork())
+        // The network that the VIF is on already stays in the list, or another one would be chosen without the user's doing
+        if (network->OpaqueRef() != currentNetworkRef
+            && (!network->Show(showHidden) || network->IsMember() || (network->IsSriov() && !this->m_allowSriov)))
             continue;
 
         networks.append(qMakePair(network->OpaqueRef(), network->GetName()));

@@ -279,6 +279,9 @@ class XENLIB_EXPORT VM : public XenObject
         //! Get maximum allowed VIFs (virtual network interfaces)
         int MaxVIFsAllowed() const;
 
+        //! The VM's template says that it can use SR-IOV networks
+        bool HasSriovRecommendation() const;
+
         //! Get minimum recommended VCPUs
         int MinVCPUs() const;
 
