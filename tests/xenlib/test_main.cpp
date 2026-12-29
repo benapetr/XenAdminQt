@@ -2196,6 +2196,29 @@ private slots:
         QVERIFY(PoolJoinRules::HasIpForClusterNetwork(&pool, host, &inBond));
     }
 
+    void failedPathsAreNoticedIfTheDriverSupportsMultipathing()
+    {
+        XenConnection connection;
+        XenCache* cache = connection.GetCache();
+        const auto update = [cache](const QVariantMap& smConfig, const QVariantMap& features, const QString& multipathed, const QString& paths)
+        {
+            cache->Update(XenObjectType::SM, "OpaqueRef:sm", QVariantMap{{"uuid", "sm"}, {"type", "lvmohba"}, {"features", features}});
+            cache->Update(XenObjectType::PBD, "OpaqueRef:pbd", QVariantMap{{"uuid", "pbd"}, {"SR", "OpaqueRef:sr"}, {"currently_attached", true},
+                                                                            {"other_config", QVariantMap{{"multipathed", multipathed}, {"mpath-3600", paths}}}});
+            cache->Update(XenObjectType::SR, "OpaqueRef:sr", QVariantMap{{"uuid", "sr"}, {"type", "lvmohba"}, {"sm_config", smConfig}, {"PBDs", QVariantList{"OpaqueRef:pbd"}}});
+            return cache->ResolveObject<SR>(XenObjectType::SR, "OpaqueRef:sr");
+        };
+        const QVariantMap none, inConfig{{"multipathable", "true"}}, inDriver{{"SR_MULTIPATH", 1}};
+        QVERIFY(!update(none, none, "true", "[1, 2]")->MultipathCapable());
+        QVERIFY(update(none, none, "true", "[1, 2]")->MultipathAOK());
+        QVERIFY(update(inConfig, none, "true", "[1, 2]")->MultipathCapable());
+        QVERIFY(!update(inConfig, none, "true", "[1, 2]")->MultipathAOK());
+        QVERIFY(update(none, inDriver, "true", "[1, 2]")->MultipathCapable());
+        QVERIFY(!update(none, inDriver, "true", "[1, 2]")->MultipathAOK());
+        QVERIFY(update(none, inDriver, "true", "[2, 2]")->MultipathAOK());
+        QVERIFY(update(none, inDriver, "false", "[1, 2]")->MultipathAOK());
+    }
+
     void searchForAGroupOwnsItsGrouping()
     {
         using XenSearch::PropertyNames;

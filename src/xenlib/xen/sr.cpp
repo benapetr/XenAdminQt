@@ -612,10 +612,18 @@ bool SR::IsBroken(bool checkAttached) const
     return false;
 }
 
+bool SR::MultipathCapable() const
+{
+    if (this->SMConfig().value("multipathable").toString() == "true")
+        return true;
+
+    const QSharedPointer<SM> sm = this->GetSM();
+    return sm && sm->Features().contains("SR_MULTIPATH");
+}
+
 bool SR::MultipathAOK() const
 {
-    const QVariantMap smConfig = SMConfig();
-    if (smConfig.value("multipathable", "false").toString() != "true")
+    if (!this->MultipathCapable())
         return true;
 
     if (this->LunPerVDI())

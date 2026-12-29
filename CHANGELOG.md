@@ -599,6 +599,7 @@ are omitted.
 - The link for a new CD/DVD drive uses a position where VMs find the drive, and can be
   used again after a failure.
 - Servers whose cluster network has its own network card can join a clustered pool.
+- Failed paths are reported for all storage whose driver supports multipathing.
 
 ## [v0.2.0-beta] - 2026-11-26
 

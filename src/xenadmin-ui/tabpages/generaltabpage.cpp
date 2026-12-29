@@ -1808,10 +1808,7 @@ void GeneralTabPage::populateMultipathingSection()
         return;
 
     // Check if SR is multipath capable
-    // C# SR.MultipathCapable() checks sm_config["multipathable"] == "true"
-    QVariantMap smConfig = sr->SMConfig();
-    QString multipathable = smConfig.value("multipathable", "false").toString();
-    bool isMultipathCapable = (multipathable == "true");
+    const bool isMultipathCapable = sr->MultipathCapable();
 
     this->addPropertyByKey(this->ui->pdSectionMultipathing, "multipath.capable", isMultipathCapable ? tr("Yes") : tr("No"));
 

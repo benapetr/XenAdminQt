@@ -99,6 +99,9 @@ class XENLIB_EXPORT SR : public XenObject
         //! Get storage manager plugin for this SR type
         QSharedPointer<SM> GetSM() const;
 
+        //! The storage or its driver supports multipathing
+        bool MultipathCapable() const;
+
         //! Get SR name without host suffix (C# NameWithoutHost)
         QString NameWithoutHost() const;
 
