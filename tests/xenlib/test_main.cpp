@@ -2084,6 +2084,49 @@ private slots:
         QVERIFY(matches("pool", "OpaqueRef:p", "OpaqueRef:vm2"));
     }
 
+    void onlyVmsOfVappsAreInTheVappsView()
+    {
+        class GroupCollector : public IAcceptGroups
+        {
+            public:
+                QStringList Names; //!< Groups with a colon, then their members
+
+                IAcceptGroups* Add(Grouping* grouping, const QVariant& group, const QString&, const QVariantMap& data, int, XenConnection*) override
+                {
+                    this->Names.append(grouping ? grouping->getGroupName(group) + ":" : data.value("name_label").toString());
+                    return this;
+                }
+
+                void FinishedInThisGroup(bool) override {}
+        };
+
+        FakePool pool(QFINDTESTDATA("transport-testdata/server-cert.pem"), QFINDTESTDATA("transport-testdata/server-key.pem"));
+        const int port = pool.api.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        connection.SetHostname("127.0.0.1");
+        connection.SetPort(port);
+        connection.SetUsername("root");
+        connection.SetPassword("test");
+        QSignalSpy results(&connection, &XenConnection::ConnectionResult);
+        connection.BeginConnect(false);
+        QTRY_COMPARE_WITH_TIMEOUT(results.count(), 1, 20000);
+        const auto end = qScopeGuard([&connection]() { connection.EndConnect(); });
+
+        XenCache* cache = connection.GetCache();
+        cache->Update(XenObjectType::VMAppliance, "OpaqueRef:full", QVariantMap{{"uuid", "full"}, {"name_label", "Full"}, {"VMs", QVariantList{"OpaqueRef:in"}}});
+        cache->Update(XenObjectType::VMAppliance, "OpaqueRef:empty", QVariantMap{{"uuid", "empty"}, {"name_label", "Empty"}, {"VMs", QVariantList()}});
+        cache->Update(XenObjectType::VM, "OpaqueRef:in", QVariantMap{{"uuid", "in"}, {"name_label", "in"}, {"power_state", "Halted"}, {"appliance", "OpaqueRef:full"}});
+        cache->Update(XenObjectType::VM, "OpaqueRef:out", QVariantMap{{"uuid", "out"}, {"name_label", "out"}, {"power_state", "Halted"}, {"appliance", "OpaqueRef:NULL"}});
+
+        Search search(new Query(new QueryScope(XenSearch::ObjectTypes::AllIncFolders | XenSearch::ObjectTypes::Appliance), new BoolQuery(XenSearch::PropertyNames::in_any_appliance, true)),
+                      new VAppGrouping(nullptr), "test");
+        GroupCollector found;
+        search.PopulateAdapters(&connection, {&found});
+        QCOMPARE(found.Names, QStringList({"Empty:", "Full:", "in"}));
+        QVERIFY(!XenSearch::PropertyAccessors::Get(XenSearch::PropertyNames::appliance)(cache->ResolveObject(XenObjectType::VM, "OpaqueRef:out").data()).isValid());
+    }
+
     void searchForAGroupOwnsItsGrouping()
     {
         using XenSearch::PropertyNames;

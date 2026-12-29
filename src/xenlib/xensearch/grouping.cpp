@@ -664,6 +664,8 @@ QIcon VAppGrouping::getGroupIcon(const QVariant& group) const
 
 QVariant VAppGrouping::getGroup(const QVariantMap& objectData, const QString& objectType) const
 {
+    if (XenObject::TypeFromString(objectType) == XenObjectType::VMAppliance)
+        return objectData.value("ref", objectData.value("opaque_ref"));
     if (objectType != "vm")
         return QVariant();
     const QString applianceRef = objectData.value("appliance").toString();

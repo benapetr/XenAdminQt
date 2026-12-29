@@ -646,7 +646,7 @@ void NavigationView::buildOrganizationTree()
             break;
         case NavigationPane::vApps:
             mode = MainWindowTreeBuilder::NavigationMode::vApps;
-            query = new Query(new QueryScope(ObjectTypes::AllIncFolders), new BoolQuery(PropertyNames::in_any_appliance, true));
+            query = new Query(new QueryScope(ObjectTypes::AllIncFolders | ObjectTypes::Appliance), new BoolQuery(PropertyNames::in_any_appliance, true));
             grouping = new VAppGrouping(nullptr);
             break;
         default:

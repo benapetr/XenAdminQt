@@ -278,22 +278,26 @@ void PropertyAccessors::Initialize()
     };
     
     properties_[PropertyNames::appliance] = [](XenObject* o) -> QVariant {
+        if (qobject_cast<VMAppliance*>(o))
+            return o->OpaqueRef();
         VM* vm = qobject_cast<VM*>(o);
         if (vm && vm->IsRealVM())
         {
             QString applianceRef = vm->ApplianceRef();
-            if (!applianceRef.isEmpty())
+            if (!applianceRef.isEmpty() && applianceRef != XENOBJECT_NULL)
                 return applianceRef;
         }
         return QVariant();
     };
     
     properties_[PropertyNames::in_any_appliance] = [](XenObject* o) -> QVariant {
+        if (qobject_cast<VMAppliance*>(o))
+            return true; // Also shows those without VMs
         VM* vm = qobject_cast<VM*>(o);
         if (vm && vm->IsRealVM())
         {
             QString applianceRef = vm->ApplianceRef();
-            return !applianceRef.isEmpty();
+            return !applianceRef.isEmpty() && applianceRef != XENOBJECT_NULL;
         }
         return QVariant();
     };

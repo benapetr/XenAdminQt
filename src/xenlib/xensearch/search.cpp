@@ -1087,6 +1087,7 @@ bool Search::populateGroupedObjects(IAcceptGroups* adapter, Grouping* grouping,
     {
         QVariant groupValue = groupValueLookup.value(groupKey); // Retrieve original group value
         QList<QPair<XenObjectType, QString>> groupObjects = groupedObjects.value(groupKey);
+        groupObjects.removeAll(qMakePair(groupObjectType, groupKey)); // The group itself isn't one of its members
 
         IAcceptGroups* childAdapter = nullptr;
         if (groupObjectType != XenObjectType::Null)
@@ -1094,13 +1095,7 @@ bool Search::populateGroupedObjects(IAcceptGroups* adapter, Grouping* grouping,
             const QString groupObjectTypeName = XenObject::TypeToString(groupObjectType);
             QVariantMap groupObjectData = conn->GetCache()->ResolveObjectData(groupObjectTypeName, groupValue.toString());
             if (!groupObjectData.isEmpty() && grouping->belongsAsGroupNotMember(groupObjectData, groupObjectTypeName))
-            {
                 childAdapter = adapter->Add(grouping, groupValue, groupObjectTypeName, groupObjectData, indent, conn);
-                groupObjects.erase(std::remove_if(groupObjects.begin(), groupObjects.end(),
-                    [&](const QPair<XenObjectType, QString>& objPair) {
-                        return objPair.first == groupObjectType && objPair.second == groupValue.toString();
-                    }), groupObjects.end());
-            }
         }
 
         if (!childAdapter)
