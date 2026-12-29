@@ -40,7 +40,6 @@
 #include <QtMath>
 #include <QDebug>
 #include <algorithm>
-#include <climits>
 
 // Static member initialization
 bool VNCGraphicsClient::m_handlingChange = false;
@@ -500,7 +499,7 @@ bool VNCGraphicsClient::handleSecurityHandshake()
             if (this->m_readBuffer.size() < 8)
                 return false;
             const quint32 reasonLength = qFromBigEndian<quint32>(data + 4);
-            if (quint32(this->m_readBuffer.size()) < 8 + reasonLength)
+            if (!this->hasBytes(8 + qint64(reasonLength)))
                 return false;
             const QString reason = QString::fromUtf8(this->m_readBuffer.mid(8, int(reasonLength)));
             this->failSecurity(tr("Connection failed: %1").arg(reason), false);
@@ -536,7 +535,7 @@ bool VNCGraphicsClient::handleSecurityHandshake()
         if (this->m_readBuffer.size() < 5)
             return false;
         const quint32 reasonLength = qFromBigEndian<quint32>(data + 1);
-        if (quint32(this->m_readBuffer.size()) < 5 + reasonLength)
+        if (!this->hasBytes(5 + qint64(reasonLength)))
             return false;
         const QString reason = QString::fromUtf8(this->m_readBuffer.mid(5, int(reasonLength)));
         this->failSecurity(tr("Connection failed: %1").arg(reason), false);
@@ -623,7 +622,7 @@ bool VNCGraphicsClient::handleSecurityResult()
         if (this->m_readBuffer.size() < 8)
             return false;
         const quint32 reasonLength = qFromBigEndian<quint32>(data + 4);
-        if (quint32(this->m_readBuffer.size()) < 8 + reasonLength)
+        if (!this->hasBytes(8 + qint64(reasonLength)))
             return false;
         const QString serverReason = QString::fromUtf8(this->m_readBuffer.mid(8, int(reasonLength)));
         if (!serverReason.isEmpty())
@@ -646,6 +645,23 @@ void VNCGraphicsClient::failSecurity(const QString& error, bool authentication)
     this->DisconnectAndDispose();
 }
 
+bool VNCGraphicsClient::hasBytes(qint64 size)
+{
+    if (size > MAX_MESSAGE_SIZE)
+    {
+        this->failProtocol(tr("The console sent a message with an invalid size"));
+        return false;
+    }
+    return this->m_readBuffer.size() >= size;
+}
+
+void VNCGraphicsClient::failProtocol(const QString& error)
+{
+    qWarning() << "VNCGraphicsClient:" << error;
+    emit errorOccurred(this, error);
+    this->DisconnectAndDispose();
+}
+
 void VNCGraphicsClient::sendClientInit()
 {
     // Matches C# VNCStream initialization
@@ -662,8 +678,15 @@ bool VNCGraphicsClient::handleServerInit()
     if (this->m_readBuffer.size() < 24)
         return false;
     const quint32 fullNameLength = qFromBigEndian<quint32>(reinterpret_cast<const uchar*>(this->m_readBuffer.constData()) + 20);
-    if (quint32(this->m_readBuffer.size()) < 24 + fullNameLength)
+    if (!this->hasBytes(24 + qint64(fullNameLength)))
         return false;
+
+    const uchar* size = reinterpret_cast<const uchar*>(this->m_readBuffer.constData());
+    if (qint64(qFromBigEndian<quint16>(size)) * qFromBigEndian<quint16>(size + 2) * 4 > MAX_MESSAGE_SIZE)
+    {
+        this->failProtocol(tr("The size of the console's screen is invalid"));
+        return false;
+    }
 
     this->m_fbWidth = readU16();
     this->m_fbHeight = readU16();
@@ -908,20 +931,18 @@ bool VNCGraphicsClient::handleFramebufferUpdate()
         Q_UNUSED(peekX); // Only used for validation
         Q_UNUSED(peekY);
 
-        const int dataSize = rectDataSize(encoding, width, height, offset);
+        const qint64 dataSize = rectDataSize(encoding, width, height, offset);
         if (dataSize == -1)
             return false; // Wait for more data
         if (dataSize >= 0)
         {
-            if (this->m_readBuffer.size() - offset < dataSize)
+            if (!this->hasBytes(offset + dataSize))
                 return false; // Wait for more data
-            offset += dataSize;
+            offset += int(dataSize);
         } else
         {
-            qWarning() << "VNCGraphicsClient: Unsupported encoding:" << encoding;
             // For unsupported encodings, we can't determine size, so disconnect
-            emit errorOccurred(this, QString("Unsupported encoding: %1").arg(encoding));
-            DisconnectAndDispose();
+            this->failProtocol(QString("Unsupported encoding: %1").arg(encoding));
             return false;
         }
     }
@@ -1147,7 +1168,7 @@ bool VNCGraphicsClient::handleServerCutText()
         return false;
 
     quint32 length = qFromBigEndian<quint32>((const uchar*) this->m_readBuffer.constData() + 4);
-    if (this->m_readBuffer.size() < 8 + (int) length)
+    if (!this->hasBytes(8 + qint64(length)))
         return false;
 
     readU8();     // Message type
@@ -2306,14 +2327,14 @@ quint32 VNCGraphicsClient::physicalScanCode(const QKeyEvent* event)
     return 0;
 }
 
-int VNCGraphicsClient::rectDataSize(qint32 encoding, int width, int height, int offset) const
+qint64 VNCGraphicsClient::rectDataSize(qint32 encoding, int width, int height, int offset) const
 {
     const int bpp = bytesPerPixel();
     const int available = this->m_readBuffer.size() - offset;
     switch (encoding)
     {
         case RAW_ENCODING:
-            return width * height * bpp;
+            return qint64(width) * height * bpp;
         case COPY_RECTANGLE_ENCODING:
             return 4; // src-x, src-y
         case RRE_ENCODING:
@@ -2325,14 +2346,13 @@ int VNCGraphicsClient::rectDataSize(qint32 encoding, int width, int height, int 
                 return -1;
             const quint32 count = qFromBigEndian<quint32>(reinterpret_cast<const uchar*>(this->m_readBuffer.constData() + offset));
             const qint64 perSubrect = bpp + (encoding == RRE_ENCODING ? 8 : 4);
-            const qint64 size = 4 + bpp + qint64(count) * perSubrect;
-            return size > INT_MAX ? -2 : int(size);
+            return 4 + bpp + qint64(count) * perSubrect;
         }
         case CURSOR_PSEUDO_ENCODING:
             // Pixels, then a 1-bit transparency mask with rows padded to whole bytes
-            return width * height * bpp + ((width + 7) / 8) * height;
+            return qint64(width) * height * bpp + qint64((width + 7) / 8) * height;
         case DESKTOP_SIZE_PSEUDO_ENCODING:
-            return 0; // width/height are the new desktop size
+            return qint64(width) * height * 4 > MAX_MESSAGE_SIZE ? MAX_MESSAGE_SIZE + 1 : 0; // the new desktop size
         case QEMU_EXT_KEY_ENCODING:
             return 0; // acknowledgement only
         default:

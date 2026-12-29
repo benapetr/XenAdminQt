@@ -575,6 +575,8 @@ are omitted.
   no longer crashes the program.
 - Answering the certificate question of a console after more than 30 seconds no longer
   crashes the program.
+- Invalid sizes sent by a console's server no longer crash the program or leave the
+  console stuck.
 
 ## [v0.2.0-beta] - 2026-11-26
 

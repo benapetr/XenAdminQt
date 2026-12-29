@@ -73,6 +73,7 @@ class VNCGraphicsClient : public QWidget, public IRemoteConsole
         static constexpr qint32 XENCENTER_ENCODING = -254;
         static constexpr qint32 QEMU_EXT_KEY_ENCODING = -258;
         static constexpr int BORDER_WIDTH = 1;
+        static constexpr qint64 MAX_MESSAGE_SIZE = 256 * 1024 * 1024; // An 8K screen has 128 MB
         static constexpr int MOUSE_EVENTS_BEFORE_UPDATE = 2;
         static constexpr int MOUSE_EVENTS_DROPPED = 5;
 
@@ -169,6 +170,9 @@ class VNCGraphicsClient : public QWidget, public IRemoteConsole
         bool handleServerInit();
         //! A security failure: reason string (RFB 3.8, and a 3.3 "connection failed")
         void failSecurity(const QString& error, bool authentication);
+        //! The buffer has that many bytes. The server chooses the size, so a senseless one ends the connection.
+        bool hasBytes(qint64 size);
+        void failProtocol(const QString& error);
         bool handleFramebufferUpdate();
         //! C# VNCStream.DesktopSize / VNCGraphicsClient.ClientDesktopSize
         void applyDesktopSize(int width, int height);
@@ -209,7 +213,7 @@ class VNCGraphicsClient : public QWidget, public IRemoteConsole
         void copyRect(int srcX, int srcY, int width, int height, int dstX, int dstY);
         //! Bytes a rectangle of this encoding needs after its header, -1 if more data must
         //! arrive first to know, -2 if the encoding is not supported
-        int rectDataSize(qint32 encoding, int width, int height, int offset) const;
+        qint64 rectDataSize(qint32 encoding, int width, int height, int offset) const;
 
         // Rendering helpers (matches C# Damage, OnPaint, etc.)
         void damage(int x, int y, int width, int height);
