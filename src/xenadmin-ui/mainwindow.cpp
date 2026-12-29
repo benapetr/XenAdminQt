@@ -1282,12 +1282,21 @@ void MainWindow::onSearchTabPageObjectSelected(const QString& objectType, const 
     }
 }
 
+void MainWindow::hideShownPage()
+{
+    if (this->m_shownPage)
+        this->m_shownPage->OnPageHidden();
+    this->m_shownPage = nullptr;
+}
+
 void MainWindow::clearTabs()
 {
     // Block signals to prevent spurious onTabChanged() calls during tab removal
     // Each removeTab() would otherwise trigger currentChanged with shifting indices
     bool oldState = this->ui->mainTabWidget->blockSignals(true);
-    
+
+    this->hideShownPage();
+
     // Remove all tabs without destroying the underlying widgets.
     // The BaseTabPage instances are owned by m_tabPages and reused, so we
     // just detach them from the QTabWidget here.
@@ -1655,6 +1664,7 @@ void MainWindow::updateTabPages(QSharedPointer<XenObject> xen_obj)
                 }
             }
             
+            this->m_shownPage = currentPage;
             currentPage->OnPageShown();
         }
     }
@@ -1705,16 +1715,7 @@ void MainWindow::onTabChanged(int index, bool focusConsole)
     const bool rememberLastSelectedTab = settings.GetRememberLastSelectedTab();
 
     // Notify the previous tab that it's being hidden
-    static int previousIndex = -1;
-    if (previousIndex >= 0 && previousIndex < this->ui->mainTabWidget->count())
-    {
-        QWidget* previousWidget = this->ui->mainTabWidget->widget(previousIndex);
-        BaseTabPage* previousPage = qobject_cast<BaseTabPage*>(previousWidget);
-        if (previousPage)
-        {
-            previousPage->OnPageHidden();
-        }
-    }
+    this->hideShownPage();
 
     QString current_ref;
     XenObjectType currentType = XenObjectType::Null;
@@ -1804,6 +1805,7 @@ void MainWindow::onTabChanged(int index, bool focusConsole)
 
         if (currentPage)
         {
+            this->m_shownPage = currentPage;
             currentPage->OnPageShown();
         }
     }
@@ -1819,8 +1821,6 @@ void MainWindow::onTabChanged(int index, bool focusConsole)
             this->m_selectedTabs[current_ref] = currentTab->GetType();
         }
     }
-
-    previousIndex = index;
 }
 
 void MainWindow::showTreeContextMenu(const QPoint& position)

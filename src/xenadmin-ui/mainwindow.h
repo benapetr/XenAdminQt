@@ -417,6 +417,10 @@ class MainWindow : public QMainWindow
 
         // Tab memory - remember last selected tab per object (maps objectRef -> tab type)
         QHash<QString, BaseTabPage::Type> m_selectedTabs;
+
+        //! The page whose OnPageShown() was called last, until it is hidden
+        QPointer<BaseTabPage> m_shownPage;
+        void hideShownPage();
 };
 
 #endif // MAINWINDOW_H
