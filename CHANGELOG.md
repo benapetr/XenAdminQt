@@ -593,6 +593,8 @@ are omitted.
   VM that was shut down long ago.
 - Colors chosen for performance graphs are used and saved, and those chosen in XenCenter
   are shown.
+- Values with several lines on the General tab and the descriptions of expanded alerts are
+  shown completely.
 
 ## [v0.2.0-beta] - 2026-11-26
 

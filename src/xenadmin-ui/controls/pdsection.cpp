@@ -80,6 +80,9 @@ PDSection::PDSection(QWidget* parent)
     this->tableWidget_->setSelectionMode(QAbstractItemView::SingleSelection);
     this->tableWidget_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     this->tableWidget_->setShowGrid(false);
+    // Rows are as high as the lines of their text, whatever the width of the page
+    this->tableWidget_->setWordWrap(false);
+    this->tableWidget_->verticalHeader()->setMinimumSectionSize(this->tableWidget_->verticalHeader()->defaultSectionSize());
     this->tableWidget_->setFrameStyle(QFrame::NoFrame);
     this->tableWidget_->setContextMenuPolicy(Qt::CustomContextMenu);
     this->tableWidget_->setMouseTracking(true);
@@ -256,9 +259,8 @@ void PDSection::UpdateEntryValueWithKey(const QString& key, const QString& newVa
             {
                 valueItem->setText(newValue);
                 this->tableWidget_->setRowHidden(row, !visible);
-                
-                if (this->tableWidget_->isRowHidden(row) != !visible)
-                    this->refreshHeight();
+                this->tableWidget_->resizeRowToContents(row);
+                this->refreshHeight();
                 
                 return;
             }
@@ -507,6 +509,7 @@ void PDSection::addRow(const QString& keyText, const QString& valueText, const Q
         }
     }
     
+    this->tableWidget_->resizeRowToContents(row);
     if (!this->inLayout_)
         this->refreshHeight();
 }

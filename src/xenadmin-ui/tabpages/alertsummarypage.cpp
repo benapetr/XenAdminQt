@@ -317,6 +317,13 @@ AlertSummaryPage::AlertSummaryPage(QWidget* parent) : NotificationsBasePage(pare
     this->ui->alertsTable->setSortingEnabled(true);
     this->ui->alertsTable->setContextMenuPolicy(Qt::CustomContextMenu);
     
+    // The messages wrap at the width of their column
+    connect(this->ui->alertsTable->horizontalHeader(), &QHeaderView::sectionResized, this, [this](int column)
+    {
+        if (column == 2)
+            this->ui->alertsTable->resizeRowsToContents();
+    });
+
     // Connect table cell clicks for expand/collapse (C# Reference: GridViewAlerts_CellClick)
     connect(this->ui->alertsTable, &QTableWidget::cellClicked, this, &AlertSummaryPage::onExpanderClicked);
     connect(this->ui->alertsTable, &QWidget::customContextMenuRequested, this, &AlertSummaryPage::onAlertsContextMenuRequested);
@@ -469,6 +476,7 @@ void AlertSummaryPage::buildAlertList()
 
     this->ui->alertsTable->setUpdatesEnabled(true);
     TableClipboardUtils::RestoreSortState(this->ui->alertsTable, sortState, 4, Qt::DescendingOrder);
+    this->ui->alertsTable->resizeRowsToContents(); // Expanded alerts show their description
 
     if (!selected.isEmpty())
     {
