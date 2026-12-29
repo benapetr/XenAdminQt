@@ -7,6 +7,9 @@
 #include "xenlib/xen/vdi.h"
 #include "xenlib/xen/actions/host/savepoweronsettingsaction.h"
 #include "xenlib/xen/actions/pool/addhosttopoolaction.h"
+#include "xenlib/xen/actions/sr/detachsraction.h"
+#include "xenlib/xen/actions/sr/srrepairaction.h"
+#include "xenlib/xen/actions/network/destroybondaction.h"
 #include "xenlib/xen/actions/pool/createpoolaction.h"
 #include "xenlib/xen/actions/vm/vmcloneaction.h"
 #include "xenlib/xen/actions/vm/resumeandstartvmsaction.h"
@@ -6561,6 +6564,112 @@ private slots:
         QCOMPARE(set, another ? QStringList() : QStringList({"pool.set_crash_dump_SR OpaqueRef:p OpaqueRef:sr",
                                                              "pool.set_default_SR OpaqueRef:p OpaqueRef:sr",
                                                              "pool.set_suspend_image_SR OpaqueRef:p OpaqueRef:sr"}));
+    }
+
+    void cancelStopsBeforeTheNextStep_data()
+    {
+        QTest::addColumn<QString>("what");
+        QTest::addColumn<bool>("tooLate"); // The server ends the task normally nevertheless
+        QTest::addColumn<QString>("only"); // What the server is asked to do
+        for (const bool tooLate : {false, true})
+        {
+            const char* suffix = tooLate ? ", too late for the first step" : "";
+            QTest::addRow("detach%s", suffix) << "detach" << tooLate << "Async.PBD.unplug pbd2";
+        }
+    }
+
+    void cancelStopsBeforeTheNextStep()
+    {
+        if (!QSslSocket::supportsSsl())
+            QSKIP("TLS backend unavailable");
+        QFETCH(QString, what);
+        QFETCH(bool, tooLate);
+        QFETCH(QString, only);
+
+        QMutex mutex;
+        QStringList calls;
+        QSemaphore reached, mayGoOn;
+        TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"),
+                                   QFINDTESTDATA("transport-testdata/server-key.pem"), {TransportTestServer::Login});
+        server.setKeepAlive();
+        server.setHandler([&](const QString& method, const QJsonArray& params, QJsonValue& answer)
+        {
+            if (method == "session.login_with_password")
+                return false;
+            const QString ref = params.at(1).toString();
+            answer = "";
+            if (method == "host.get_all")
+                answer = QJsonArray{"host1", "host2"};
+            else if (method == "SR.get_PBDs")
+                answer = what == "repair new" ? QJsonArray{"pbd0"} : QJsonArray{"pbd1", "pbd2"};
+            else if (method == "PBD.get_record")
+                answer = QJsonObject{{"host", "host" + ref.right(1)}, {"currently_attached", false}, {"device_config", QJsonObject{{"a", "b"}}}};
+            else if (method == "SR.get_by_uuid")
+                answer = "sr";
+            else if (method.startsWith("Async.") || method == "network.destroy")
+            {
+                bool isFirst = false;
+                {
+                    const QMutexLocker locker(&mutex);
+                    isFirst = calls.isEmpty();
+                    calls << method + " " + ref;
+                }
+                answer = isFirst ? "first" : "later";
+                if (isFirst)
+                {
+                    reached.release();
+                    mayGoOn.tryAcquire(1, 10000);
+                }
+            } else if (method == "task.get_record")
+                answer = QJsonObject{{"status", ref == "first" && !tooLate ? "cancelled" : "success"}, {"progress", 1.0}, {"result", "new"}};
+            return true;
+        });
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected() && connection.IsConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+        const auto noSession = qScopeGuard([&connection]() { connection.SetSession(nullptr); });
+
+        XenCache* cache = connection.GetCache();
+        cache->Update(XenObjectType::Pool, "pool", {{"uuid", "pool"}, {"master", "host1"}});
+        cache->Update(XenObjectType::SR, "sr", {{"uuid", "sr"}, {"name_label", "nfs"}, {"shared", true}, {"PBDs", QVariantList{"pbd1", "pbd2"}}});
+        for (const QString& n : {QString("1"), QString("2")})
+        {
+            cache->Update(XenObjectType::Host, "host" + n, {{"uuid", "host" + n}, {"name_label", "host" + n}});
+            cache->Update(XenObjectType::PBD, "pbd" + n, {{"uuid", "pbd" + n}, {"host", "host" + n}, {"SR", "sr"}, {"currently_attached", true}});
+            cache->Update(XenObjectType::PIF, "nic" + n, {{"uuid", "nic" + n}, {"device", "eth0"}, {"host", "host" + n}, {"physical", true}, {"VLAN", -1}});
+            cache->Update(XenObjectType::PIF, "pif" + n, {{"uuid", "pif" + n}, {"device", "bond0"}, {"host", "host" + n}, {"network", "net"}, {"VLAN", -1}});
+            cache->Update(XenObjectType::Bond, "bond" + n, {{"uuid", "bond" + n}, {"master", "pif" + n}, {"slaves", QVariantList{"nic" + n}}, {"primary_slave", "nic" + n}});
+        }
+        cache->Update(XenObjectType::Network, "net", {{"uuid", "net"}, {"PIFs", QVariantList{"pif1", "pif2"}}});
+
+        std::unique_ptr<AsyncOperation> action;
+        if (what == "detach")
+            action.reset(new DetachSrAction(&connection, "sr", "nfs", true, nullptr));
+        else if (what.startsWith("repair"))
+            action.reset(new SrRepairAction(cache->ResolveObject<SR>("sr")));
+        else if (what == "attach")
+            action.reset(new SrIntroduceAction(&connection, "uuid", "nfs", "", "nfs", "user", QVariantMap(), nullptr));
+        else
+            action.reset(new DestroyBondAction(&connection, "bond1"));
+        action->RunAsync();
+        const bool wasReached = QTest::qWaitFor([&reached]() { return reached.tryAcquire(); }, 10000);
+        action->Cancel();
+        mayGoOn.release();
+        QTRY_VERIFY_WITH_TIMEOUT(action->GetState() > AsyncOperation::Running, 15000);
+        QThreadPool::globalInstance()->waitForDone(5000);
+        QVERIFY(wasReached);
+        const QMutexLocker locker(&mutex);
+        if (what == "bond" && calls.value(0).endsWith("bond2"))
+            only.replace("bond1", "bond2"); // The order of the servers doesn't matter here
+        QCOMPARE(calls, QStringList{only});
+        QCOMPARE(int(action->GetState()), int(AsyncOperation::Cancelled));
+        QVERIFY(!action->GetDescription().contains("Successfully"));
     }
 
     void newStorageMayWaitForServers_data()

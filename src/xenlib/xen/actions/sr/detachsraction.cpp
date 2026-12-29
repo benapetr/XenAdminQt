@@ -116,14 +116,13 @@ void DetachSrAction::run()
         this->unplugPBDs();
 
         // Destroy PBDs if requested
-        if (this->m_destroyPbds && this->GetState() != Failed)
+        if (this->m_destroyPbds && this->GetState() == Running)
         {
             this->destroyPBDs();
         }
 
-        if (this->GetState() != Failed)
+        if (this->GetState() == Running)
         {
-            this->setState(Completed);
             this->SetDescription(QString("Successfully detached SR '%1'").arg(this->m_srName));
         }
 
@@ -145,6 +144,7 @@ void DetachSrAction::unplugPBDs()
 
     for (int i = 0; i < this->m_pbdRefs.count(); ++i)
     {
+        this->checkCancelled(); // The server may not be able to cancel what it has begun
         const QString& pbdRef = this->m_pbdRefs[i];
 
         try
@@ -191,6 +191,7 @@ void DetachSrAction::destroyPBDs()
 
     for (int i = 0; i < this->m_pbdRefs.count(); ++i)
     {
+        this->checkCancelled(); // The server may not be able to cancel what it has begun
         const QString& pbdRef = this->m_pbdRefs[i];
 
         try

@@ -808,8 +808,8 @@ void AsyncOperation::Skip()
 void AsyncOperation::setState(OperationState newState)
 {
     QMutexLocker locker(&this->m_mutex);
-    // What goes wrong after an operation was cancelled doesn't change that it was cancelled
-    if (this->m_state == Cancelled && newState == Failed)
+    // What happens after an operation was cancelled doesn't change that it was cancelled
+    if (this->m_state == Cancelled && (newState == Failed || newState == Completed))
         return;
     if (this->m_state != newState)
     {

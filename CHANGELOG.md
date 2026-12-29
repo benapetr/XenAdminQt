@@ -535,6 +535,8 @@ are omitted.
   it says what will be removed.
 - Reverting to a snapshot offers to take a snapshot of the current state first. It no
   longer crashes if the snapshot is deleted in the meantime.
+- Cancelling the detaching of a storage repository stops it and is no longer reported as a
+  success.
 
 ## [v0.2.0-beta] - 2026-11-26
 
