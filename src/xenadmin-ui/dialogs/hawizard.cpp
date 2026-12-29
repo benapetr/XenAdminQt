@@ -483,6 +483,9 @@ void HAWizard::populateVMTable()
 {
     this->m_vmTable->blockSignals(true);
     this->m_vmTable->setRowCount(0);
+    // The page is filled again when the user comes back to it, which mustn't undo changes
+    const QMap<QString, QVariantMap> previousOptions = this->m_vmStartupOptions;
+    const QSet<QString> previouslyPending = this->m_pendingPriorityInitialization;
     this->m_vmStartupOptions.clear();
     this->m_vmAgilityKnown.clear();
     this->m_vmIsAgile.clear();
@@ -535,7 +538,13 @@ void HAWizard::populateVMTable()
         options["start_delay"] = vm->StartDelay();
 
         QString priority = this->normalizePriority(vm->HARestartPriority());
-        if (firstTime)
+        const bool isKnown = previousOptions.contains(vmRef);
+        if (isKnown)
+        {
+            options = previousOptions.value(vmRef);
+            priority = options.value("ha_restart_priority").toString();
+        }
+        if (isKnown ? previouslyPending.contains(vmRef) : firstTime)
         {
             // C# first-time flow: assign after agility determination.
             this->m_pendingPriorityInitialization.insert(vmRef);

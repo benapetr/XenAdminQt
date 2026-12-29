@@ -555,6 +555,8 @@ are omitted.
   cluster.
 - The New Network wizard no longer changes a VLAN number while it is typed. A number that
   is in use is reported instead.
+- Going back in the HA wizard no longer resets the restart priorities, start order and
+  delays of the VMs.
 
 ## [v0.2.0-beta] - 2026-11-26
 
