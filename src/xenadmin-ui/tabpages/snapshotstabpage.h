@@ -92,6 +92,7 @@ class SnapshotsTabPage : public BaseTabPage
         bool shouldShowSnapshot(const QSharedPointer<VM>& snapshot) const;
         bool isScheduledSnapshot(const QSharedPointer<VM>& snapshot) const;
         bool cacheObjectAffectsSnapshots(const QSharedPointer<XenObject>& object) const;
+        void addCurrentStateIcon(SnapshotIcon* parentIcon);
         void buildSnapshotTree(const QString& snapshotRef, SnapshotIcon* parentIcon, const QHash<QString, QSharedPointer<VM>>& snapshots, const QMultiHash<QString, QString>& childrenByParent);
         void updateDetailsPanel(bool force = false);
         void showDisabledDetails();

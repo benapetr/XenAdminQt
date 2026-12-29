@@ -517,6 +517,8 @@ are omitted.
   for suspend images and crash dumps.
 - Creating a VM fails with an error if its installation disc cannot be inserted, instead
   of leaving a VM without the disc.
+- The snapshot tree shows the current state of the VM (Now) also if the VM is based on a
+  snapshot.
 
 ## [v0.2.0-beta] - 2026-11-26
 

@@ -335,18 +335,9 @@ void SnapshotsTabPage::populateSnapshotTree()
     SnapshotIcon* rootIcon = new SnapshotIcon(vmName.isEmpty() ? tr("VM") : vmName, tr("Base"), nullptr, tree, SnapshotIcon::Template);
     tree->AddSnapshot(rootIcon);
 
-    bool parentIsSnapshot = false;
-    if (this->m_vm)
-    {
-        QSharedPointer<VM> parent = this->m_vm->GetParent();
-        parentIsSnapshot = parent && parent->IsSnapshot();
-    }
-
-    if (!parentIsSnapshot)
-    {
-        SnapshotIcon* vmIcon = new SnapshotIcon(tr("Now"), QString(), rootIcon, tree, SnapshotIcon::VMImageIndex);
-        tree->AddSnapshot(vmIcon);
-    }
+    // Otherwise buildSnapshotTree() adds it to the snapshot that the VM is based on
+    if (!snapshots.contains(this->m_vm->ParentRef()))
+        this->addCurrentStateIcon(rootIcon);
 
     for (const QString& rootRef : roots)
     {
@@ -1237,6 +1228,11 @@ bool SnapshotsTabPage::shouldShowSnapshot(const QSharedPointer<VM>& snapshot) co
     return this->m_showScheduledSnapshots || !this->isScheduledSnapshot(snapshot);
 }
 
+void SnapshotsTabPage::addCurrentStateIcon(SnapshotIcon* parentIcon)
+{
+    this->ui->snapshotTree->AddSnapshot(new SnapshotIcon(tr("Now"), QString(), parentIcon, this->ui->snapshotTree, SnapshotIcon::VMImageIndex));
+}
+
 void SnapshotsTabPage::buildSnapshotTree(const QString& snapshotRef,
                                          SnapshotIcon* parentIcon,
                                          const QHash<QString, QSharedPointer<VM>>& snapshots,
@@ -1280,6 +1276,9 @@ void SnapshotsTabPage::buildSnapshotTree(const QString& snapshotRef,
         this->ui->snapshotTree->AddSnapshot(snapshotIcon);
         currentIcon = snapshotIcon;
     }
+
+    if (this->m_vm->ParentRef() == snapshotRef)
+        this->addCurrentStateIcon(currentIcon);
 
     const QList<QString> children = childrenByParent.values(snapshotRef);
     for (const QString& childRef : children)
