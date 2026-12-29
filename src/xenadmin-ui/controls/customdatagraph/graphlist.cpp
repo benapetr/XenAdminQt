@@ -127,6 +127,7 @@ namespace CustomDataGraph
     void GraphList::LoadGraphs(XenObject* xmo)
     {
         this->m_xenObject = xmo;
+        Palette::LoadCustomColors(xmo);
 
         QList<DesignedGraph> loaded = this->loadGraphsFromGuiConfig();
         if (loaded.isEmpty())
@@ -729,15 +730,14 @@ namespace CustomDataGraph
             }
         }
 
-        QList<DataSourceItem> dataSourceItems = this->getGraphsDataSources();
-        for (const DataSourceItem& item : dataSourceItems)
+        for (const DesignedGraph& graph : this->m_graphs)
         {
-            if (!item.ColorChanged)
-                continue;
-
-            const QString key = Palette::GetColorKey(item.GetDataSource(), this->m_xenObject);
-            const int value = static_cast<int>(item.Color.rgba());
-            updated.insert(key, QString::number(value));
+            for (const DataSourceItem& item : graph.DataSourceItems)
+            {
+                if (Palette::HasCustomColour(item.Id))
+                    updated.insert(Palette::GetColorKey(item.GetDataSource(), this->m_xenObject),
+                                   QString::number(static_cast<int>(Palette::GetColour(item.Id).rgba())));
+            }
         }
 
         return updated;
@@ -779,43 +779,13 @@ namespace CustomDataGraph
             {
                 found = graph.DataSourceItems.contains(item);
                 if (found)
-                {
-                    if (!Palette::HasCustomColour(item.Id))
-                    {
-                        item.ColorChanged = true;
-                        Palette::SetCustomColor(item.Id, item.Color);
-                    }
                     break;
-                }
             }
 
             // Turning one off deletes what the server has recorded. Others may use those that were in no graph.
             if (!item.DataSource.Standard && (found || previousIds.contains(item.Id)))
                 item.Enabled = found;
         }
-    }
-
-    QList<DataSourceItem> GraphList::getGraphsDataSources() const
-    {
-        QList<DataSourceItem> dataSourceItems;
-        for (const DesignedGraph& graph : this->m_graphs)
-        {
-            for (DataSourceItem item : graph.DataSourceItems)
-            {
-                const QString dataSourceName = item.GetDataSource();
-                if (dataSourceName == QStringLiteral("memory_total_kib") || dataSourceName == QStringLiteral("memory"))
-                    continue;
-
-                if (!Palette::HasCustomColour(item.Id))
-                {
-                    item.DataSource.NameLabel = dataSourceName;
-                    item.ColorChanged = true;
-                    Palette::SetCustomColor(item.Id, item.Color);
-                    dataSourceItems.append(item);
-                }
-            }
-        }
-        return dataSourceItems;
     }
 
     QList<QVariantMap> GraphList::buildDataSourceStatePayload(const QList<DataSourceItem>& dataSourceItems) const

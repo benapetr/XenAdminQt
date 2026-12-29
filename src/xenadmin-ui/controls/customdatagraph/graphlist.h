@@ -106,7 +106,6 @@ namespace CustomDataGraph
             QString serializeGraphLayout(const DesignedGraph& graph) const;
             QList<DataSourceItem> fetchDataSources() const;
             void updateDataSources(QList<DataSourceItem>& dataSourceItems, const QSet<QString>& previousIds) const;
-            QList<DataSourceItem> getGraphsDataSources() const;
             QList<QVariantMap> buildDataSourceStatePayload(const QList<DataSourceItem>& dataSourceItems) const;
             void applySelectionState();
 

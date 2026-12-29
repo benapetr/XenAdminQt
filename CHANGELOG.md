@@ -591,6 +591,8 @@ are omitted.
   patterns such as 10.0.0.* work.
 - Opening the Performance tab no longer makes uptimes and event times wrong, by days for a
   VM that was shut down long ago.
+- Colors chosen for performance graphs are used and saved, and those chosen in XenCenter
+  are shown.
 
 ## [v0.2.0-beta] - 2026-11-26
 

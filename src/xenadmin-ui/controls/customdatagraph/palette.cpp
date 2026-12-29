@@ -27,6 +27,9 @@
 
 #include "palette.h"
 #include "xenlib/xen/xenobject.h"
+#include "xenlib/xen/pool.h"
+#include "xenlib/xen/network/connection.h"
+#include "xenlib/xencache.h"
 #include <QCryptographicHash>
 
 namespace CustomDataGraph
@@ -50,6 +53,24 @@ namespace CustomDataGraph
     bool Palette::HasCustomColour(const QString& id)
     {
         return Palette::s_customColors.contains(id);
+    }
+
+    void Palette::LoadCustomColors(XenObject* xmo)
+    {
+        XenCache* cache = xmo && xmo->GetConnection() ? xmo->GetConnection()->GetCache() : nullptr;
+        const QSharedPointer<Pool> pool = cache ? cache->GetPoolOfOne() : QSharedPointer<Pool>();
+        if (!pool)
+            return;
+
+        const QString prefix = Palette::GetColorKey(QString(), xmo);
+        const QVariantMap guiConfig = pool->GUIConfig();
+        for (auto it = guiConfig.constBegin(); it != guiConfig.constEnd(); ++it)
+        {
+            bool ok = false;
+            const int argb = it.value().toString().toInt(&ok);
+            if (ok && it.key().startsWith(prefix))
+                Palette::SetCustomColor(Palette::GetUuid(it.key().mid(prefix.size()), xmo), QColor(static_cast<QRgb>(argb)));
+        }
     }
 
     QString Palette::GetColorKey(const QString& dataSourceName, XenObject* xmo)

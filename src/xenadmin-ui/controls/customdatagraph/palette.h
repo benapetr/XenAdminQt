@@ -43,6 +43,8 @@ namespace CustomDataGraph
             static QColor GetColour(const QString& id);
             static void SetCustomColor(const QString& id, const QColor& color);
             static bool HasCustomColour(const QString& id);
+            //! Reads the colours that were chosen for an object's data sources from the pool
+            static void LoadCustomColors(XenObject* xmo);
 
             static QString GetColorKey(const QString& dataSourceName, XenObject* xmo);
             static QString GetLayoutKey(int index, XenObject* xmo);

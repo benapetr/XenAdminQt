@@ -689,6 +689,12 @@ bool PerformanceTabPage::showGraphDetailsDialog(DesignedGraph& graph, bool editM
     if (dialog.exec() != QDialog::Accepted)
         return false;
 
+    for (const DataSourceItem& item : itemById)
+    {
+        if (item.ColorChanged)
+            Palette::SetCustomColor(item.Id, item.Color);
+    }
+
     graph.DisplayName = nameEdit->text().trimmed();
     graph.DataSourceItems.clear();
     for (const QString& id : selectedIds)
