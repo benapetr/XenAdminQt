@@ -96,14 +96,14 @@ void CloudConfigParametersPage::getCloudConfigParameters(QSharedPointer<VDI> con
                                        "xscontainer", defaultConfig ? "get_config_drive_default" : "get_config_drive_configuration",
                                        parameters, true);
     QPointer<CloudConfigParametersPage> self(this);
-    connect(action, &AsyncOperation::completed, this, [self, action]()
+    connect(action, &AsyncOperation::ended, this, [self, action]()
     {
         action->deleteLater();
         if (!self)
             return;
 
         self->m_loading = false;
-        self->m_errorRetrievingConfigParameters = action->IsFailed();
+        self->m_errorRetrievingConfigParameters = !action->IsCompleted();
         if (!self->m_errorRetrievingConfigParameters)
         {
             self->m_existingConfig = action->GetResult();

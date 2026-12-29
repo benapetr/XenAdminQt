@@ -132,11 +132,8 @@ void NewPolicyWizard::onCurrentIdChanged(int id)
         this->m_navigationPane->setCurrentStep(this->page(Page_Rbac) ? id : id - Page_Name);
 
     // C# NewPolicySnapshotFrequencyPage.PageLoadedCore: read the server time on the way in
-    if (id == Page_Frequency && !this->m_serverTimeRequested && this->m_pool)
-    {
-        this->m_serverTimeRequested = true;
+    if (id == Page_Frequency && !this->m_frequencyPage->HasServerTime() && this->m_pool)
         this->m_frequencyPage->LoadServerTime(this->m_pool->GetConnection());
-    }
     this->updateNextButton();
 }
 

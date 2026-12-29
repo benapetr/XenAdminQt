@@ -136,16 +136,10 @@ AsyncOperation* GpuEditPage::SaveSettings()
              << "rowsToSave=" << this->m_rows.size()
              << "waitingForCacheSync=true";
 
-    QPointer<GpuEditPage> self(this);
-    connect(action, &AsyncOperation::completed, this, [self, action]() {
-        if (!self)
-            return;
-        qDebug() << "[GpuEditPage] SaveSettings completed:"
-                 << "hasError=" << action->HasError()
-                 << "error=" << action->GetErrorMessage();
-        if (action->HasError())
-            self->m_waitingForCacheSync = false;
-    });
+    // Nothing will change in the cache then
+    const auto stopWaiting = [this]() { this->m_waitingForCacheSync = false; };
+    connect(action, &AsyncOperation::failed, this, stopWaiting);
+    connect(action, &AsyncOperation::cancelled, this, stopWaiting);
 
     return action;
 }

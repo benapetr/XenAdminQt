@@ -164,11 +164,12 @@ void PolicySnapshotFrequencyPage::LoadServerTime(XenConnection* connection)
         return;
 
     this->ui->mainPanel->setVisible(false);
+    this->ui->labelLoading->setText(tr("Loading..."));
     this->ui->labelLoading->setVisible(true);
 
     auto* action = new GetServerLocalTimeAction(coordinator);
     QPointer<PolicySnapshotFrequencyPage> self(this);
-    connect(action, &AsyncOperation::completed, action, [self, action]()
+    connect(action, &AsyncOperation::ended, action, [self, action]()
     {
         // Runs on the worker thread; hand the result to the page on the GUI thread
         const bool hasTime = action->HasServerTime();
@@ -178,8 +179,9 @@ void PolicySnapshotFrequencyPage::LoadServerTime(XenConnection* connection)
         {
             if (!self)
                 return;
-            self->ui->labelLoading->setVisible(false);
-            self->ui->mainPanel->setVisible(true);
+            self->ui->labelLoading->setText(tr("The schedule can't be shown, because the server didn't tell its local time."));
+            self->ui->labelLoading->setVisible(!hasTime);
+            self->ui->mainPanel->setVisible(hasTime);
             self->m_hasServerTime = hasTime;
             self->m_serverLocalTime = serverTime;
             self->m_diffSeconds = diff;
@@ -365,7 +367,8 @@ QVariantMap PolicySnapshotFrequencyPage::GetModifiedObjectData() const
 
 bool PolicySnapshotFrequencyPage::IsValidToSave() const
 {
-    return this->IsComplete();
+    // Without the server time the schedule can't be changed, which must not keep the other pages from being saved
+    return !this->m_hasServerTime || this->IsComplete();
 }
 
 void PolicySnapshotFrequencyPage::ShowLocalValidationMessages()

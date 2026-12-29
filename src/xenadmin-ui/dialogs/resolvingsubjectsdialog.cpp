@@ -104,7 +104,7 @@ void ResolvingSubjectsDialog::beginResolve()
     }, Qt::QueuedConnection);
     connect(action, &AddRemoveSubjectsAction::subjectAddComplete, this, &ResolvingSubjectsDialog::onSubjectAdded, Qt::QueuedConnection);
     connect(action, &AsyncOperation::progressChanged, this->ui->progressBar, &QProgressBar::setValue, Qt::QueuedConnection);
-    connect(action, &AsyncOperation::completed, this, &ResolvingSubjectsDialog::onCompleted, Qt::QueuedConnection);
+    connect(action, &AsyncOperation::ended, this, &ResolvingSubjectsDialog::onCompleted, Qt::QueuedConnection);
     action->RunAsync(true);
 }
 

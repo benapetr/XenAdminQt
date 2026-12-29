@@ -203,7 +203,7 @@ void ScheduledSnapshotsDialog::loadPolicies()
 
     auto* action = new GetServerLocalTimeAction(coordinator);
     QPointer<ScheduledSnapshotsDialog> self(this);
-    connect(action, &AsyncOperation::completed, action, [self, action]()
+    connect(action, &AsyncOperation::ended, action, [self, action]()
     {
         const bool hasTime = action->HasServerTime();
         const QDateTime serverTime = action->ServerLocalTime();
@@ -465,9 +465,7 @@ void ScheduledSnapshotsDialog::onEnable()
     const QList<QSharedPointer<VMSS>> selected = this->selectedPolicies();
     if (selected.size() != 1)
         return;
-    this->m_busy.insert(selected.first()->OpaqueRef());
-    this->refreshButtons();
-    (new ChangePolicyEnabledAction(selected.first()))->RunAsync(true);
+    this->runBusy(new ChangePolicyEnabledAction(selected.first()), selected, true);
 }
 
 void ScheduledSnapshotsDialog::onRunNow()
@@ -475,20 +473,7 @@ void ScheduledSnapshotsDialog::onRunNow()
     const QList<QSharedPointer<VMSS>> selected = this->selectedPolicies();
     if (selected.size() != 1)
         return;
-    this->m_busy.insert(selected.first()->OpaqueRef());
-    this->refreshButtons();
-    auto* action = new RunPolicyNowAction(selected.first());
-    // Running doesn't change the schedule object, so nothing else clears the busy state
-    const QString ref = selected.first()->OpaqueRef();
-    QPointer<ScheduledSnapshotsDialog> self(this);
-    connect(action, &AsyncOperation::completed, qApp, [self, ref]()
-    {
-        if (!self)
-            return;
-        self->m_busy.remove(ref);
-        self->refreshButtons();
-    }, Qt::QueuedConnection);
-    action->RunAsync(true);
+    this->runBusy(new RunPolicyNowAction(selected.first()), selected, false);
 }
 
 void ScheduledSnapshotsDialog::onDelete()
@@ -519,10 +504,28 @@ void ScheduledSnapshotsDialog::onDelete()
     if (WarningDialog::ShowYesNo(text, tr("Delete Snapshot Schedule"), this) != WarningDialog::Result::Yes)
         return;
 
+    this->runBusy(new DestroyPolicyAction(this->m_pool->GetConnection(), policies), policies, true);
+}
+
+void ScheduledSnapshotsDialog::runBusy(AsyncOperation* action, const QList<QSharedPointer<VMSS>>& policies, bool changesSchedules)
+{
+    QSet<QString> refs;
     for (const QSharedPointer<VMSS>& policy : policies)
-        this->m_busy.insert(policy->OpaqueRef());
+        refs.insert(policy->OpaqueRef());
+    this->m_busy.unite(refs);
     this->refreshButtons();
-    (new DestroyPolicyAction(this->m_pool->GetConnection(), policies))->RunAsync(true);
+
+    const auto release = [this, refs]()
+    {
+        this->m_busy.subtract(refs);
+        this->refreshButtons();
+    };
+    connect(action, &AsyncOperation::failed, this, release);
+    connect(action, &AsyncOperation::cancelled, this, release);
+    // Otherwise the list is loaded again once the server reports the change
+    if (!changesSchedules)
+        connect(action, &AsyncOperation::completed, this, release);
+    action->RunAsync(true);
 }
 
 void ScheduledSnapshotsDialog::onToggleHistory()

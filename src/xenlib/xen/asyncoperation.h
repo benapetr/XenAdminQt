@@ -220,6 +220,8 @@ class XENLIB_EXPORT AsyncOperation : public QObject
         void completed();
         void cancelled();
         void failed(const QString& error);
+        //! Follows completed(), cancelled() or failed() (C# Completed). If it failed, run() may not have returned yet.
+        void ended();
         void stateChanged(AsyncOperation::OperationState state);
 
         // Progress detail signals

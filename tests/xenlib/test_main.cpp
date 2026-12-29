@@ -2528,6 +2528,31 @@ private slots:
         QCOMPARE(hardShutdown.GetTitle(), QString("Shutting down VM 'vm2' on 'MyPool'"));
     }
 
+    void operationEnded()
+    {
+        // Whatever the outcome, whoever waits for an operation hears about its end once, when the state is known
+        const auto states = [](DelegatedAsyncOperation& operation, const std::function<void()>& run)
+        {
+            QList<AsyncOperation::OperationState> seen;
+            connect(&operation, &AsyncOperation::ended, &operation, [&]() { seen.append(operation.GetState()); });
+            run();
+            return seen;
+        };
+        using States = QList<AsyncOperation::OperationState>;
+        // Without a connection there is no session, so this one fails before it runs
+        DelegatedAsyncOperation noSession(nullptr, "Fails", "", true, [](DelegatedAsyncOperation*) {});
+        QCOMPARE(states(noSession, [&]() { noSession.RunSync(); }), States{AsyncOperation::Failed});
+
+        XenConnection connection;
+        XenAPI::Session session(&connection);
+        DelegatedAsyncOperation good(&connection, "Good", "", true, [](DelegatedAsyncOperation*) {});
+        QCOMPARE(states(good, [&]() { good.RunSync(&session); }), States{AsyncOperation::Completed});
+        DelegatedAsyncOperation bad(&connection, "Bad", "", true, [](DelegatedAsyncOperation*) { throw std::runtime_error("no"); });
+        QCOMPARE(states(bad, [&]() { bad.RunSync(&session); }), States{AsyncOperation::Failed});
+        DelegatedAsyncOperation skipped(&connection, "Skipped", "", true, [](DelegatedAsyncOperation*) {});
+        QCOMPARE(states(skipped, [&]() { skipped.Skip(); }), States{AsyncOperation::Cancelled});
+    }
+
     void vmMaxVIFsAllowed()
     {
         XenConnection connection;

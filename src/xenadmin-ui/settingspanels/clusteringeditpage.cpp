@@ -110,7 +110,7 @@ void ClusteringEditPage::loadNetworks(QSharedPointer<Cluster> cluster)
             *networkRef = XenAPI::Cluster::get_network(self->GetSession(), clusterRef);
         });
     QPointer<ClusteringEditPage> self(this);
-    connect(action, &AsyncOperation::completed, this, [self, networkRef]()
+    connect(action, &AsyncOperation::ended, this, [self, networkRef]()
     {
         if (!self)
             return;

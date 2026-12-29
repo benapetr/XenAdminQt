@@ -60,6 +60,7 @@ class PolicySnapshotFrequencyPage : public IEditPage
         //! Reads the server time for the pool on \a connection (C# GetServerTime); the wizard
         //! calls this when the page is shown
         void LoadServerTime(XenConnection* connection);
+        bool HasServerTime() const { return this->m_hasServerTime; }
 
         QString Frequency() const { return this->m_frequency; }
         QVariantMap Schedule() const { return this->m_schedule; }

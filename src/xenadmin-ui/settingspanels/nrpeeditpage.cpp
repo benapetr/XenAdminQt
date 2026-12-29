@@ -161,7 +161,7 @@ void NRPEEditPage::SetXenObject(QSharedPointer<XenObject> object, const QVariant
 
     auto* action = new NRPERetrieveAction(object, true);
     QPointer<NRPEEditPage> self(this);
-    connect(action, &AsyncOperation::completed, this, [self, action]()
+    connect(action, &AsyncOperation::ended, this, [self, action]()
     {
         action->deleteLater();
         if (!self)

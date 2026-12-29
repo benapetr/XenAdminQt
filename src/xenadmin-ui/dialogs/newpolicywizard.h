@@ -85,7 +85,6 @@ class NewPolicyWizard : public QWizard
         PolicySnapshotTypePage* m_typePage;
         PolicySnapshotFrequencyPage* m_frequencyPage;
         WizardNavigationPane* m_navigationPane;
-        bool m_serverTimeRequested = false;
 };
 
 #endif // NEWPOLICYWIZARD_H

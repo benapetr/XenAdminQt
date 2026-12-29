@@ -41,6 +41,7 @@ namespace Ui
     class ScheduledSnapshotsDialog;
 }
 
+class AsyncOperation;
 class Pool;
 class VMSS;
 class XenObject;
@@ -78,6 +79,8 @@ class ScheduledSnapshotsDialog : public QDialog
     private:
         void fillPolicies();
         void refreshPoolTitle();
+        //! Runs the action; until it has ended, nothing else can be done with these schedules
+        void runBusy(AsyncOperation* action, const QList<QSharedPointer<VMSS>>& policies, bool changesSchedules);
         QList<QSharedPointer<VMSS>> selectedPolicies() const;
         //! The schedule's VMSS messages, newest first
         QList<QVariantMap> messagesFor(const QSharedPointer<VMSS>& policy) const;

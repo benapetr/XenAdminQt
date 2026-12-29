@@ -835,6 +835,9 @@ void AsyncOperation::setState(OperationState newState)
             default:
                 break;
         }
+
+        if (newState == Completed || newState == Cancelled || newState == Failed)
+            emit this->ended();
     }
 }
 
