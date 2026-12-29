@@ -290,7 +290,6 @@ namespace XenSearch
             QString toString() const override;
 
             bool showMatchTypeComboButton() const override { return true; }
-            bool showTextBox(QueryElement* queryElement) const override;
             bool showComboButton(QueryElement* queryElement) const override;
             QStringList getMatchTypeComboButtonEntries() const override;
             QVariantList getComboButtonEntries(QueryElement* queryElement) const override;
@@ -300,6 +299,7 @@ namespace XenSearch
 
         private:
             QStringList collectedTags_;  // All known tags from cache
+            QStringList unusedTags_;     // Tags of shown conditions that no object has (anymore)
 
             void populateCollectedTags();
     };

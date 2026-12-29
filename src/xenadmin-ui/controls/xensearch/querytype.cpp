@@ -564,39 +564,46 @@ void TagQueryType::onTagsChanged()
 
 bool TagQueryType::ForQuery(QueryFilter* query) const
 {
-    return dynamic_cast<TagQuery*>(query) != nullptr;
+    const auto* emptyQuery = dynamic_cast<ListEmptyQuery*>(query);
+    return dynamic_cast<TagQuery*>(query) || (emptyQuery && emptyQuery->getProperty() == PropertyNames::tags);
 }
 
 void TagQueryType::FromQuery(QueryFilter* query, QueryElement* queryElement)
 {
-    TagQuery* tagQuery = dynamic_cast<TagQuery*>(query);
+    if (const auto* emptyQuery = dynamic_cast<ListEmptyQuery*>(query))
+    {
+        queryElement->setMatchTypeSelection(emptyQuery->getEmpty() ? "Are empty" : "Are not empty");
+        return;
+    }
+
+    const auto* tagQuery = dynamic_cast<TagQuery*>(query);
     if (!tagQuery)
         return;
-    
-    // C# uses "contains" / "not contains" / "are empty" / "are not empty"
+
+    // Also offer a tag that is not in use anymore, otherwise the condition would change to another one
+    const QString tag = tagQuery->getTag();
+    if (!tag.isEmpty() && !this->collectedTags_.contains(tag) && !this->unusedTags_.contains(tag))
+    {
+        this->unusedTags_.append(tag);
+        emit SomeThingChanged();
+    }
+
     queryElement->setMatchTypeSelection(tagQuery->isNegated() ? "Does not contain" : "Contains");
-    queryElement->setTextBoxValue(tagQuery->getTag());
+    queryElement->setComboBoxValue(tag);
 }
 
 QueryFilter* TagQueryType::GetQuery(QueryElement* queryElement) const
 {
-    QString matchType = queryElement->getMatchTypeSelection();
-    bool negated = (matchType == "Does not contain");
-    QString tag = queryElement->getTextBoxValue();
-    
-    return new TagQuery(tag, negated);
+    const QString matchType = queryElement->getMatchTypeSelection();
+    if (!this->showComboButton(queryElement))
+        return new ListEmptyQuery(PropertyNames::tags, matchType == "Are empty");
+
+    return new TagQuery(queryElement->getComboBoxValue().toString(), matchType == "Does not contain");
 }
 
 QString TagQueryType::toString() const
 {
     return "Tags";
-}
-
-bool TagQueryType::showTextBox(QueryElement* queryElement) const
-{
-    Q_UNUSED(queryElement);
-    // Always show text box for tag entry
-    return true;
 }
 
 bool TagQueryType::showComboButton(QueryElement* queryElement) const
@@ -608,19 +615,25 @@ bool TagQueryType::showComboButton(QueryElement* queryElement) const
 
 QStringList TagQueryType::getMatchTypeComboButtonEntries() const
 {
-    return QStringList() << "Contains" << "Does not contain";
+    return QStringList() << "Contains" << "Does not contain" << "Are empty" << "Are not empty";
 }
 
 QVariantList TagQueryType::getComboButtonEntries(QueryElement* queryElement) const
 {
     Q_UNUSED(queryElement);
     
-    QVariantList entries;
-    for (const QString& tag : this->collectedTags_)
+    QStringList tags = this->collectedTags_;
+    for (const QString& tag : this->unusedTags_)
     {
-        entries.append(tag);
+        if (!tags.contains(tag))
+            tags.append(tag);
     }
-    
+    std::sort(tags.begin(), tags.end());
+
+    QVariantList entries;
+    for (const QString& tag : std::as_const(tags))
+        entries.append(tag);
+
     return entries;
 }
 

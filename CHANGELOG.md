@@ -498,6 +498,8 @@ are omitted.
   message says where the complete file is.
 - Deleting a snapshot reports when one of its disks could not be deleted, instead of
   leaving the disk behind unnoticed.
+- Choosing a tag from the list in a Tags search condition works, and the condition can
+  also be 'Are empty' or 'Are not empty'.
 
 ## [v0.2.0-beta] - 2026-11-26
 

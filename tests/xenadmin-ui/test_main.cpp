@@ -921,6 +921,29 @@ private slots:
             tags << values->itemText(i);
         QCOMPARE(tags, QStringList({"backup", "production", "web"}));
 
+        // The tag chosen in the list is the one searched for
+        const auto shown = [&element]() { return std::unique_ptr<QueryFilter>(element.GetQueryFilter()); };
+        QVERIFY(element.findChild<QLineEdit*>(QString(), Qt::FindDirectChildrenOnly)->isHidden());
+        values->setCurrentIndex(1);
+        TagQuery production("production");
+        QVERIFY(production.Equals(shown().get()));
+        QComboBox* match = element.findChildren<QComboBox*>(QString(), Qt::FindDirectChildrenOnly).at(1);
+        match->setCurrentIndex(1);
+        TagQuery notProduction("production", true);
+        QVERIFY(notProduction.Equals(shown().get()));
+
+        // Conditions of saved searches, one of them with a tag that nobody uses
+        ListEmptyQuery empty(PropertyNames::tags, true), notEmpty(PropertyNames::tags, false);
+        TagQuery gone("gone"), web("web");
+        for (QueryFilter* filter : std::initializer_list<QueryFilter*>{&empty, &gone, &notEmpty, &web, &notProduction, &gone})
+        {
+            element.SetQueryFilter(filter);
+            QVERIFY(filter->Equals(shown().get()));
+            QCOMPARE(values->isHidden(), filter == &empty || filter == &notEmpty);
+        }
+        emit OtherConfigAndTagsWatcher::instance()->TagsChanged();
+        QVERIFY(gone.Equals(shown().get()));
+
         Xen::ConnectionsManager::instance()->RemoveConnection(connection);
         delete connection;
     }
