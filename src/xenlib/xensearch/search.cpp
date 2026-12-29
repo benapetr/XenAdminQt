@@ -859,8 +859,7 @@ QList<QPair<XenObjectType, QString>> Search::getMatchedObjects(XenConnection* co
                 if (!sr || !sr->IsValid())
                     continue;
 
-                const QString srType = sr->GetType();
-                const bool isLocal = !sr->IsShared() || srType == "lvm" || srType == "udev" || srType == "iso";
+                const bool isLocal = SR::IsLocalType(sr->GetType());
                 if (isLocal && (types & ObjectTypes::LocalSR) != ObjectTypes::None)
                     typeMatches = true;
                 else if (!isLocal && (types & ObjectTypes::RemoteSR) != ObjectTypes::None)

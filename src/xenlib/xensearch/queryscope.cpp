@@ -27,6 +27,7 @@
 
 // queryscope.cpp - Implementation of QueryScope
 #include "queryscope.h"
+#include "../xen/sr.h"
 #include <QDebug>
 
 using namespace XenSearch;
@@ -153,12 +154,7 @@ ObjectTypes QueryScope::objectTypeOf(const QVariantMap& objectData, const QStrin
     } else if (objectType == "sr")
     {
         // Distinguish between RemoteSR and LocalSR
-        QString srType = objectData.value("type", QString()).toString();
-        bool shared = objectData.value("shared", false).toBool();
-
-        // C# uses SR.IsLocalSR() which checks various conditions
-        // Local SRs: local VHD, LVM, ISO (not shared)
-        if (!shared || srType == "lvm" || srType == "udev" || srType == "iso")
+        if (SR::IsLocalType(objectData.value("type").toString()))
             return ObjectTypes::LocalSR;
         else
             return ObjectTypes::RemoteSR;

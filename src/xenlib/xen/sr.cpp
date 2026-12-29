@@ -72,6 +72,12 @@ QString SR::GetType() const
     return this->stringProperty("type");
 }
 
+bool SR::IsLocalType(const QString& type)
+{
+    static const QStringList local{"local", "file", "ext", "lvm", "udev", "egeneracd", "dummy", "ext4", "xfs"};
+    return local.contains(type, Qt::CaseInsensitive);
+}
+
 bool SR::IsShared() const
 {
     return this->boolProperty("shared", false);

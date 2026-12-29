@@ -586,6 +586,7 @@ are omitted.
 - The drive selected on a VM's Storage tab stays selected when something changes.
 - Search results are updated while they are shown.
 - The vApps view lists only VMs that are in a vApp, and also vApps without VMs.
+- Shared ISO libraries count as remote storage in searches and in the tree.
 
 ## [v0.2.0-beta] - 2026-11-26
 

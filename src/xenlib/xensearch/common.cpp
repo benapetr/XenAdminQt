@@ -757,7 +757,7 @@ QVariant PropertyAccessors::TypeProperty(XenObject* o)
     
     SR* sr = qobject_cast<SR*>(o);
     if (sr)
-        return sr->IsLocal() ? QVariant::fromValue(ObjectTypes::LocalSR) : QVariant::fromValue(ObjectTypes::RemoteSR);
+        return SR::IsLocalType(sr->GetType()) ? QVariant::fromValue(ObjectTypes::LocalSR) : QVariant::fromValue(ObjectTypes::RemoteSR);
     
     if (qobject_cast<Network*>(o))
         return QVariant::fromValue(ObjectTypes::Network);

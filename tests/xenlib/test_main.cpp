@@ -2127,6 +2127,27 @@ private slots:
         QVERIFY(!XenSearch::PropertyAccessors::Get(XenSearch::PropertyNames::appliance)(cache->ResolveObject(XenObjectType::VM, "OpaqueRef:out").data()).isValid());
     }
 
+    void sharedIsoLibrariesAreRemoteStorage()
+    {
+        using XenSearch::ObjectTypes;
+        XenConnection connection;
+        const auto typeOf = [&connection](const QString& type, bool shared)
+        {
+            const QVariantMap sr{{"uuid", "sr"}, {"type", type}, {"shared", shared}, {"ref", "OpaqueRef:sr"}};
+            connection.GetCache()->Update(XenObjectType::SR, "OpaqueRef:sr", sr);
+            const bool local = QueryScope(ObjectTypes::LocalSR).wantType(sr, "sr", &connection);
+            // Both ways to ask for it must agree
+            const QVariant property = XenSearch::PropertyAccessors::Get(XenSearch::PropertyNames::type)(connection.GetCache()->ResolveObject(XenObjectType::SR, "OpaqueRef:sr").data());
+            return local == (property.value<ObjectTypes>() == ObjectTypes::LocalSR) ? QString(local ? "local" : "remote") : QString("differs");
+        };
+        for (const QString& type : {QString("lvm"), QString("ext"), QString("udev"), QString("xfs")})
+            QCOMPARE(typeOf(type, false), QString("local"));
+        QCOMPARE(typeOf("iso", true), QString("remote"));
+        QCOMPARE(typeOf("iso", false), QString("remote"));
+        QCOMPARE(typeOf("nfs", true), QString("remote"));
+        QCOMPARE(typeOf("lvmoiscsi", true), QString("remote"));
+    }
+
     void searchForAGroupOwnsItsGrouping()
     {
         using XenSearch::PropertyNames;

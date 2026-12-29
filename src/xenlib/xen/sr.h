@@ -202,6 +202,9 @@ class XENLIB_EXPORT SR : public XenObject
             return !IsShared();
         }
 
+        //! Storage of this type belongs to a single server (C# IsLocalSR). ISO libraries are remote.
+        static bool IsLocalType(const QString& type);
+
         //! Check if SR is an ISO library (content type is "iso")
         bool IsISOLibrary() const
         {
