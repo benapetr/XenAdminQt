@@ -580,6 +580,7 @@ are omitted.
 - Typing or moving the mouse while a console connects no longer breaks the connection.
 - The console of a VM with its own VNC server can be switched back to the text console at
   any time.
+- The SSH button of the console works on macOS.
 
 ## [v0.2.0-beta] - 2026-11-26
 

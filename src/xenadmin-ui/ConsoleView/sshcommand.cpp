@@ -27,6 +27,7 @@
 
 #include "sshcommand.h"
 #include <QHostAddress>
+#include <QUrl>
 
 QString SshCommand::PickAddress(const QStringList& reported)
 {
@@ -56,4 +57,13 @@ QStringList SshCommand::TerminalArguments(const QString& terminal, const QString
     if (terminal == "konsole" || terminal == "x-terminal-emulator" || terminal == "xterm")
         return {"-e", "ssh", target};
     return {};
+}
+
+QString SshCommand::Url(const QString& user, const QString& address)
+{
+    QUrl url;
+    url.setScheme("ssh");
+    url.setUserName(user, QUrl::DecodedMode);
+    url.setHost(address); // Adds the brackets to an IPv6 address
+    return url.toString(QUrl::FullyEncoded);
 }

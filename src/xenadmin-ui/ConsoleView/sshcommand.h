@@ -39,6 +39,9 @@ class SshCommand
 
         //! The arguments that make a Linux terminal run ssh, without a shell in between. Empty for an unknown terminal.
         static QStringList TerminalArguments(const QString& terminal, const QString& target);
+
+        //! ssh://user@address, which macOS opens in the terminal
+        static QString Url(const QString& user, const QString& address);
 };
 
 #endif // SSHCOMMAND_H

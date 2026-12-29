@@ -1974,6 +1974,10 @@ private slots:
         for (const char* terminal : {"x-terminal-emulator", "gnome-terminal", "konsole", "xfce4-terminal", "xterm"})
             QCOMPARE(SshCommand::TerminalArguments(terminal, "root@10.0.0.5").mid(1), QStringList({"ssh", "root@10.0.0.5"}));
         QVERIFY(SshCommand::TerminalArguments("other", "root@10.0.0.5").isEmpty());
+
+        QCOMPARE(SshCommand::Url("root", "10.0.0.5"), QString("ssh://root@10.0.0.5"));
+        QCOMPARE(SshCommand::Url("root", "2001:db8::5"), QString("ssh://root@[2001:db8::5]"));
+        QCOMPARE(SshCommand::Url("user@corp", "10.0.0.5"), QString("ssh://user%40corp@10.0.0.5"));
     }
 
     void navigationMenusOpenWithoutSelectingTheirButton()

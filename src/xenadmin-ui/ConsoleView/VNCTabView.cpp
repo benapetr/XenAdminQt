@@ -911,7 +911,7 @@ void VNCTabView::onSSHButtonClicked()
 #endif
 
 #ifdef Q_OS_MAC
-        sshClientPath = "Terminal.app";
+        sshClientPath = "open";
 #endif
     }
 
@@ -952,8 +952,10 @@ void VNCTabView::onSSHButtonClicked()
             sshClientPath = "ssh";
             arguments << target;
         }
+#elif defined(Q_OS_MACOS)
+        arguments << SshCommand::Url(username, ipAddress);
 #else
-        // Windows/Mac: direct SSH
+        // Windows: direct SSH
         arguments << QString("%1@%2").arg(username, ipAddress);
 #endif
     }
