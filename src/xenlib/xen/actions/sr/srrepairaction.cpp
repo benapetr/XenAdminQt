@@ -153,6 +153,8 @@ void SrRepairAction::run()
 
     for (const QString& hostRef : hostRefs)
     {
+        this->checkCancelled(); // The server may not be able to cancel what it has begun
+
         // Check if this host already has a PBD to this SR
         bool hasPbd = false;
         QString existingPbdRef;
@@ -200,6 +202,9 @@ void SrRepairAction::run()
                 pbdAttached = false;
 
                 current++;
+            } catch (const CancelledException&)
+            {
+                throw;
             } catch (const std::exception& e)
             {
                 lastError = QString("Failed to create PBD: %1").arg(e.what());
@@ -216,6 +221,7 @@ void SrRepairAction::run()
         // Plug PBD if it exists but not attached
         if (hasPbd && !pbdAttached && !existingPbdRef.isEmpty())
         {
+            this->checkCancelled();
             qDebug() << "SrRepairAction: Plugging PBD" << existingPbdRef;
             this->SetDescription("Plugging storage on host...");
 
@@ -227,6 +233,9 @@ void SrRepairAction::run()
                 this->pollToCompletion(taskRef, progressStart, progressEnd);
 
                 current++;
+            } catch (const CancelledException&)
+            {
+                throw;
             } catch (const std::exception& e)
             {
                 lastError = QString("Failed to plug PBD: %1").arg(e.what());

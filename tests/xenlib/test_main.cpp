@@ -6575,6 +6575,10 @@ private slots:
         {
             const char* suffix = tooLate ? ", too late for the first step" : "";
             QTest::addRow("detach%s", suffix) << "detach" << tooLate << "Async.PBD.unplug pbd2";
+            QTest::addRow("repair%s", suffix) << "repair" << tooLate << "Async.PBD.plug pbd1";
+            QTest::addRow("repair, new connection%s", suffix) << "repair new" << tooLate << "Async.PBD.create ";
+            QTest::addRow("attach%s", suffix) << "attach" << tooLate << "Async.SR.forget sr";
+            QTest::addRow("bond%s", suffix) << "bond" << tooLate << "Async.Bond.destroy bond1";
         }
     }
 

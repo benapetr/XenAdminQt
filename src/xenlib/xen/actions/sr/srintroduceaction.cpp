@@ -88,11 +88,16 @@ void SrIntroduceAction::run()
             QString taskRef = XenAPI::SR::async_forget(session, existingRef);
             this->pollToCompletion(taskRef, 0, 5);
         }
+    } catch (const CancelledException&)
+    {
+        throw;
     } catch (const std::exception& e)
     {
         // Allow failure - SR might not exist
         qDebug() << "SrIntroduceAction: Preemptive forget failed (expected):" << e.what();
     }
+
+    this->checkCancelled(); // The server may not be able to cancel what it has begun
 
     // Step 2: Introduce the SR
     qDebug() << "SrIntroduceAction: Introducing SR";
@@ -164,6 +169,8 @@ void SrIntroduceAction::run()
 
     for (const QString& hostRef : hostRefs)
     {
+        this->checkCancelled();
+
         // Create PBD
         qDebug() << "SrIntroduceAction: Creating PBD for host" << hostRef;
         this->SetDescription(QString("Creating storage connection for host..."));
@@ -187,6 +194,8 @@ void SrIntroduceAction::run()
                          .arg(e.what()));
             return;
         }
+
+        this->checkCancelled();
 
         // Plug PBD
         qDebug() << "SrIntroduceAction: Plugging PBD";

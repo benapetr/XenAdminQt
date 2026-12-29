@@ -537,6 +537,8 @@ are omitted.
   longer crashes if the snapshot is deleted in the meantime.
 - Cancelling the detaching of a storage repository stops it and is no longer reported as a
   success.
+- Cancelling the repair or attaching of a storage repository, or the removal of a bond, no
+  longer lets the remaining steps go on.
 
 ## [v0.2.0-beta] - 2026-11-26
 

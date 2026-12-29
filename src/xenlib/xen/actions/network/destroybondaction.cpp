@@ -130,6 +130,7 @@ void DestroyBondAction::run()
 
         for (const BondInfo& bondInfo : bondsToDestroy)
         {
+            this->checkCancelled(); // The server may not be able to cancel what it has begun
             try
             {
                 this->SetDescription(QString("Destroying bond on %1").arg(bondInfo.hostName));
@@ -139,6 +140,9 @@ void DestroyBondAction::run()
 
                 progress += incr;
 
+            } catch (const CancelledException&)
+            {
+                throw;
             } catch (const std::exception& e)
             {
                 QString error = e.what();
