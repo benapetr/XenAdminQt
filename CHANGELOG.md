@@ -485,6 +485,8 @@ are omitted.
 - Revert to Snapshot in the context menu always reverts to the snapshot that was clicked,
   also when the list is refreshed while the menu is open. With several snapshots selected,
   only Delete is offered, like in XenAdmin.
+- Changing the allowed vGPU types is shown as finished or failed in the history; it stayed
+  there as running forever.
 
 ## [v0.2.0-beta] - 2026-11-26
 

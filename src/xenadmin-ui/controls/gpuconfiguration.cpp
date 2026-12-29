@@ -200,8 +200,9 @@ void GpuConfiguration::onAccepted()
 
     if (hasChanges)
     {
-        VgpuConfigurationAction* action = new VgpuConfigurationAction(updatedEnabledByPGpu, this->m_connection, this);
-        action->RunAsync();
+        // Not a child of this dialog: it runs on after the dialog is gone, and the history needs its result
+        VgpuConfigurationAction* action = new VgpuConfigurationAction(updatedEnabledByPGpu, this->m_connection);
+        action->RunAsync(true);
     }
 
     this->accept();
