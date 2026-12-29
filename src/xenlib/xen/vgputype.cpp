@@ -47,7 +47,7 @@ QString VGPUType::ModelName() const
 
 qint64 VGPUType::FramebufferSize() const
 {
-    return this->intProperty("framebuffer_size", 0);
+    return this->longProperty("framebuffer_size", 0);
 }
 
 qint64 VGPUType::MaxHeads() const

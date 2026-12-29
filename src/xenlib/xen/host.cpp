@@ -378,7 +378,7 @@ QSharedPointer<Pool> Host::GetPoolOfOne()
 
 qint64 Host::MemoryOverhead() const
 {
-    return intProperty("memory_overhead", 0);
+    return this->longProperty("memory_overhead", 0);
 }
 
 qint64 Host::APIVersionMajor() const

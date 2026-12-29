@@ -1335,7 +1335,7 @@ QString VM::ScheduledToBeResidentOnRef() const
 
 qint64 VM::MemoryOverhead() const
 {
-    return this->intProperty("memory_overhead", 0);
+    return this->longProperty("memory_overhead", 0);
 }
 
 QVariantMap VM::VCPUsParams() const

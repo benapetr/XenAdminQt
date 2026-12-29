@@ -51,6 +51,7 @@
 #include "xenlib/xen/actions/network/changenetworkingaction.h"
 #include "xenlib/xen/actions/network/setsecondarymanagementpurposeaction.h"
 #include "xenlib/xen/actions/pool/rotatepoolsecretaction.h"
+#include "xenlib/xen/vgputype.h"
 #include "xenlib/xen/actions/pool/setpoolpropertyaction.h"
 #include "xenlib/xen/actions/sr/iscsipopulateactions.h"
 #include "xenlib/xen/actions/sr/srprobeaction.h"
@@ -2591,6 +2592,23 @@ private slots:
         {
             cache->Update(XenObjectType::VM, "OpaqueRef:vm", QVariantMap{{"is_a_template", false}, {"reference_label", label}});
             QCOMPARE(cache->ResolveObject<VM>("OpaqueRef:vm")->HasSriovRecommendation(), QString(label) == "yes");
+        }
+    }
+
+    // Sizes in bytes don't fit into an int
+    void largeSizes()
+    {
+        XenConnection connection;
+        XenCache* cache = connection.GetCache();
+        const qint64 size = Q_INT64_C(5368709120);
+        for (const QVariant& value : {QVariant(size), QVariant(QString::number(size))})
+        {
+            cache->Update(XenObjectType::Host, "OpaqueRef:host", QVariantMap{{"memory_overhead", value}});
+            cache->Update(XenObjectType::VM, "OpaqueRef:vm", QVariantMap{{"memory_overhead", value}});
+            cache->Update(XenObjectType::VGPUType, "OpaqueRef:type", QVariantMap{{"framebuffer_size", value}});
+            QCOMPARE(cache->ResolveObject<Host>("OpaqueRef:host")->MemoryOverhead(), size);
+            QCOMPARE(cache->ResolveObject<VM>("OpaqueRef:vm")->MemoryOverhead(), size);
+            QCOMPARE(cache->ResolveObject<VGPUType>("OpaqueRef:type")->FramebufferSize(), size);
         }
     }
 
