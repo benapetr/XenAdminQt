@@ -383,10 +383,12 @@ namespace XenSearch
         private slots:
             void onConnectionsChanged();
             void onCacheChanged(XenConnection* connection, XenObjectType type, const QString& ref);
+            void onCacheBulkUpdateComplete(XenObjectType type);
 
         private:
             PropertyNames property_;
-            QMap<QString, bool> collectedValues_;  // Value → true (C# uses Dictionary<String, Object>)
+            QSet<QString> collectedValues_;  // Values of all VMs seen so far and of shown conditions
+            bool refreshPending_ = false;
 
             void populateCollectedValues();
     };

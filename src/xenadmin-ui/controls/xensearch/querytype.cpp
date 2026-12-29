@@ -760,60 +760,57 @@ QString ValuePropertyQueryType::toString() const
     return propertyDisplayName(this->property_);
 }
 
+// Values are only added: a condition must not change to another value when its VM is gone
 void ValuePropertyQueryType::populateCollectedValues()
 {
-    this->collectedValues_.clear();
-    
-    Xen::ConnectionsManager* connMgr = Xen::ConnectionsManager::instance();
-    QList<XenConnection*> connections = connMgr->GetAllConnections();
-    
+    const int known = this->collectedValues_.size();
+
     // C# only iterates VMs - see comment in C# code at line 1455
-    for (XenConnection* conn : connections)
+    for (XenConnection* conn : Xen::ConnectionsManager::instance()->GetAllConnections())
     {
-        if (!conn || !conn->GetCache())
+        XenCache* cache = conn ? conn->GetCache() : nullptr;
+        if (!cache)
             continue;
-        
-        // Monitor cache changes for this connection
-        connect(conn->GetCache(), &XenCache::itemChanged, this, &ValuePropertyQueryType::onCacheChanged,
-                Qt::UniqueConnection);  // Prevent duplicate connections
-        
-        // Get all VMs from this connection
-        QList<QVariantMap> vms = conn->GetCache()->GetAllData("vm");
-        
-        for (const QVariantMap& vmData : vms)
+
+        connect(cache, &XenCache::itemChanged, this, &ValuePropertyQueryType::onCacheChanged, Qt::UniqueConnection);
+        connect(cache, &XenCache::bulkUpdateComplete, this, &ValuePropertyQueryType::onCacheBulkUpdateComplete, Qt::UniqueConnection);
+
+        for (const QVariantMap& vmData : cache->GetAllData("vm"))
         {
-            // Get property value using accessor
-            QVariant value = getPropertyValue(vmData, this->property_);
-            
-            if (!value.isValid())
-                continue;
-            
-            QString strValue = value.toString();
-            if (strValue.isEmpty())
-                continue;
-            
-            // Add to collected values (C# uses Dictionary<String, Object> with null values)
-            this->collectedValues_[strValue] = true;
+            const QString value = PropertyAccessors::GetValue(this->property_, vmData, "vm", conn).toString();
+            if (!value.isEmpty())
+                this->collectedValues_.insert(value);
         }
     }
-    
-    // Note: C# version fires PropertyChanged event here, but Qt QueryTypes don't need this
-    // The UI will repopulate when queried
+
+    if (this->collectedValues_.size() != known)
+        emit SomeThingChanged(); // Notify QueryElement to refresh dropdowns
 }
 
 void ValuePropertyQueryType::onConnectionsChanged()
 {
     this->populateCollectedValues();
-    emit SomeThingChanged(); // Notify QueryElement to refresh dropdowns
 }
 
 void ValuePropertyQueryType::onCacheChanged(XenConnection* connection, XenObjectType type, const QString& ref)
 {
     Q_UNUSED(connection);
-    Q_UNUSED(type);
     Q_UNUSED(ref);
-    this->populateCollectedValues();
-    emit SomeThingChanged(); // Notify QueryElement to refresh dropdowns
+    this->onCacheBulkUpdateComplete(type);
+}
+
+void ValuePropertyQueryType::onCacheBulkUpdateComplete(XenObjectType type)
+{
+    if (this->refreshPending_ || (type != XenObjectType::VM && type != XenObjectType::VMGuestMetrics))
+        return;
+
+    // One refresh for a burst of changes
+    this->refreshPending_ = true;
+    QTimer::singleShot(0, this, [this]()
+    {
+        this->refreshPending_ = false;
+        this->populateCollectedValues();
+    });
 }
 
 bool ValuePropertyQueryType::showComboButton(QueryElement* queryElement) const
@@ -831,7 +828,7 @@ QVariantList ValuePropertyQueryType::getComboButtonEntries(QueryElement* queryEl
 {
     Q_UNUSED(queryElement);
     
-    QStringList entries = this->collectedValues_.keys();
+    QStringList entries = this->collectedValues_.values();
     
     // Sort alphabetically, but put "Unknown" at the bottom (C# logic)
     std::sort(entries.begin(), entries.end(), [](const QString& a, const QString& b) {
@@ -852,7 +849,7 @@ QVariantList ValuePropertyQueryType::getComboButtonEntries(QueryElement* queryEl
 
 QueryFilter* ValuePropertyQueryType::GetQuery(QueryElement* queryElement) const
 {
-    QString selectedValue = queryElement->getComboBoxSelection();
+    const QString selectedValue = queryElement->getComboBoxValue().toString();
     if (selectedValue.isEmpty())
         return nullptr;
     
@@ -869,11 +866,18 @@ void ValuePropertyQueryType::FromQuery(QueryFilter* query, QueryElement* queryEl
     if (!valueQuery)
         return;
     
+    // Also offer a value that no VM has, otherwise the condition would change to another one
+    if (!valueQuery->getQuery().isEmpty() && !this->collectedValues_.contains(valueQuery->getQuery()))
+    {
+        this->collectedValues_.insert(valueQuery->getQuery());
+        emit SomeThingChanged();
+    }
+
     // Set match type selection ("is" vs "is not")
     queryElement->setMatchTypeSelection(valueQuery->getEquals() ? "is" : "is not");
     
     // Set combo box value
-    queryElement->setComboBoxSelection(valueQuery->getQuery());
+    queryElement->setComboBoxValue(valueQuery->getQuery());
 }
 
 // ============================================================================

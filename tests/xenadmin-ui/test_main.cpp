@@ -962,6 +962,46 @@ private slots:
         return texts;
     }
 
+    void operatingSystemConditionOffersSystemsInUse()
+    {
+        QueryElement element;
+        choose(&element, "Operating System");
+        QComboBox* values = valueCombo(&element);
+        const auto shown = [&element]() { return std::unique_ptr<QueryFilter>(element.GetQueryFilter()); };
+
+        // Filled while the condition is already open
+        XenConnection* connection = new XenConnection(nullptr);
+        Xen::ConnectionsManager::instance()->AddConnection(connection);
+        XenCache* cache = connection->GetCache();
+        cache->UpdateBulk(XenObjectType::VMGuestMetrics, QVariantMap{
+            {"OpaqueRef:gm1", QVariantMap{{"os_version", QVariantMap{{"name", "Microsoft Windows 10 Pro|C:\\Windows"}}}}},
+            {"OpaqueRef:gm2", QVariantMap{{"os_version", QVariantMap{{"name", "Debian 12"}}}}}});
+        cache->UpdateBulk(XenObjectType::VM, QVariantMap{
+            {"OpaqueRef:vm1", QVariantMap{{"name_label", "a"}, {"guest_metrics", "OpaqueRef:gm1"}}},
+            {"OpaqueRef:vm2", QVariantMap{{"name_label", "b"}, {"guest_metrics", "OpaqueRef:gm2"}}},
+            {"OpaqueRef:vm3", QVariantMap{{"name_label", "c"}, {"guest_metrics", XENOBJECT_NULL}}},
+            {"OpaqueRef:template", QVariantMap{{"name_label", "d"}, {"is_a_template", true}}}});
+        QTRY_COMPARE(comboTexts(values), QStringList({"Debian 12", "Windows 10 Pro", "Unknown"}));
+
+        values->setCurrentIndex(1);
+        ValuePropertyQuery windows(PropertyNames::os_name, "Windows 10 Pro", true);
+        QVERIFY(windows.Equals(shown().get()));
+
+        // The list grows when a VM reports its system, the choice stays
+        cache->Update(XenObjectType::VMGuestMetrics, "OpaqueRef:gm2", QVariantMap{{"os_version", QVariantMap{{"name", "Alpine 3"}}}});
+        QTRY_VERIFY(comboTexts(values).contains("Alpine 3"));
+        QVERIFY(windows.Equals(shown().get()));
+
+        // A saved condition for a system that no VM has
+        ValuePropertyQuery gone(PropertyNames::os_name, "BeOS", false);
+        element.SetQueryFilter(&gone);
+        QVERIFY(gone.Equals(shown().get()));
+
+        Xen::ConnectionsManager::instance()->RemoveConnection(connection);
+        delete connection;
+        QVERIFY(gone.Equals(shown().get()));
+    }
+
     // C# group 2/5 types: not offered, but conditions of older saved searches load and save back
     void legacyObjectConditionsRoundTrip()
     {

@@ -508,6 +508,7 @@ are omitted.
   storage that is attached instead of created reliably becomes the default as well.
 - Operating system names of Windows VMs are shown without disk paths and without
   'Microsoft'.
+- The 'Operating System' search condition offers the operating systems of the VMs.
 
 ## [v0.2.0-beta] - 2026-11-26
 
