@@ -1277,8 +1277,10 @@ void VNCTabView::registerEventListeners()
                 {
                     QTimer::singleShot(0, this, [this]()
                     {
-                        // RDP availability is in 'other' (C# guestMetrics_PropertyChanged)
-                        this->onDetectRDP();
+                        // RDP availability is in 'other' (C# guestMetrics_PropertyChanged). The button of a guest with
+                        // its own VNC server switches between that and the text console.
+                        if (this->m_toggleToXVNCorRDP == RDP)
+                            this->onDetectRDP();
 
                         QSharedPointer<XenObject> metrics = this->m_vm->GetCache()->ResolveObject(XenObjectType::VMGuestMetrics, this->_guestMetricsRef);
                         const QVariant networks = metrics ? metrics->GetData().value("networks") : QVariant();
