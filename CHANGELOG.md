@@ -589,6 +589,8 @@ are omitted.
 - Shared ISO libraries count as remote storage in searches and in the tree.
 - Searching for an IP address no longer finds addresses that only start with it, and
   patterns such as 10.0.0.* work.
+- Opening the Performance tab no longer makes uptimes and event times wrong, by days for a
+  VM that was shut down long ago.
 
 ## [v0.2.0-beta] - 2026-11-26
 

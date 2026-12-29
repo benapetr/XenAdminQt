@@ -737,23 +737,10 @@ namespace CustomDataGraph
                 if (!self->m_running || token != self->m_requestToken)
                     return;
 
-                qint64 newestTimestampMs = 0;
                 for (int i = updates.size() - 1; i >= 0; --i)
                 {
                     const ParsedPointUpdate& update = updates.at(i);
                     self->appendPoint(self->m_archives[update.interval], update.dataSourceId, update.timestampMs, update.value);
-                    newestTimestampMs = qMax(newestTimestampMs, update.timestampMs);
-                }
-
-                if (self->m_connection && newestTimestampMs > 0)
-                {
-                    const qint64 localUtcNowSec = QDateTime::currentDateTimeUtc().toSecsSinceEpoch();
-                    const qint64 serverDataNowSec = newestTimestampMs / 1000;
-                    const qint64 derivedOffsetSec = localUtcNowSec - serverDataNowSec;
-
-                    // Keep this as a fallback source when heartbeat hasn't provided server offset yet.
-                    if (qAbs(derivedOffsetSec - self->m_connection->GetServerTimeOffsetSeconds()) >= 2)
-                        self->m_connection->SetServerTimeOffsetSeconds(derivedOffsetSec);
                 }
 
                 const QDateTime now = self->serverNow();
