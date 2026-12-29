@@ -41,6 +41,7 @@
 #include <stdexcept>
 #include <QDateTime>
 #include <QDebug>
+#include <QElapsedTimer>
 #include <QThread>
 
 CreatePoolAction::CreatePoolAction(XenConnection* coordinatorConnection,
@@ -119,7 +120,8 @@ void CreatePoolAction::run()
         // Progress: 20% done, 80% remaining for members
         double progressPerMember = 80.0 / this->m_members.size();
 
-        auto pollTaskWithSession = [this](XenAPI::Session* session,
+        auto pollTaskWithSession = [this](XenConnection* connection,
+                                          XenAPI::Session* session,
                                           const QString& taskRef,
                                           double start,
                                           double finish) -> bool
@@ -131,6 +133,7 @@ void CreatePoolAction::run()
             QDateTime startTime = QDateTime::currentDateTime();
             int lastDebug = 0;
             bool cancelSent = false;
+            QElapsedTimer unreachable;
             qInfo() << "Started polling task" << taskRef;
 
             constexpr int kTaskPollIntervalMs = 900;
@@ -163,12 +166,23 @@ void CreatePoolAction::run()
                 {
                     QVariant recordVariant = api.GetTaskRecord(taskRef);
                     taskRecord = recordVariant.toMap();
-                }
-                catch (...)
+                    unreachable.invalidate();
+                } catch (const std::exception& e)
                 {
-                    qWarning() << "Invalid task handle" << taskRef << "- task is finished";
-                    SetPercentComplete(static_cast<int>(finish));
-                    return true;
+                    if (isTaskGone(e))
+                    {
+                        qWarning() << "Invalid task handle" << taskRef << "- task is finished";
+                        SetPercentComplete(static_cast<int>(finish));
+                        return true;
+                    }
+                    if (!isUnanswered(e))
+                        throw;
+                    qWarning() << "CreatePoolAction: No answer about task" << taskRef << ":" << e.what();
+                    if (!unreachable.isValid())
+                        unreachable.start();
+                    checkUnreachable(connection, unreachable);
+                    QThread::msleep(kTaskPollIntervalMs);
+                    continue;
                 }
 
                 if (taskRecord.isEmpty())
@@ -242,13 +256,19 @@ void CreatePoolAction::run()
                 taskRef = XenAPI::Pool::async_join(memberSession.get(),
                                                    coordinatorAddress, username, password);
 
-                if (!pollTaskWithSession(memberSession.get(), taskRef, progressStart, progressEnd))
+                if (!pollTaskWithSession(memberConnection, memberSession.get(), taskRef, progressStart, progressEnd))
                     throw std::runtime_error("Pool join task failed");
             }
             catch (...)
             {
-                if (!taskRef.isEmpty())
-                    XenAPI::Task::Destroy(memberSession.get(), taskRef);
+                try
+                {
+                    if (!taskRef.isEmpty())
+                        XenAPI::Task::Destroy(memberSession.get(), taskRef);
+                } catch (const std::exception& e)
+                {
+                    qDebug() << "CreatePoolAction: The task could not be removed:" << e.what(); // Must not replace the error
+                }
                 throw;
             }
 

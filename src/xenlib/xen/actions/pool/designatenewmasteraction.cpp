@@ -66,7 +66,8 @@ void DesignateNewMasterAction::run()
             // Call Pool.async_designate_new_master
             QString taskRef = XenAPI::Pool::async_designate_new_master(this->GetSession(), this->m_newMasterRef);
 
-            // Poll to completion
+            // The coordinator restarts after this, which may cut the connection before it is seen to be finished
+            this->setTaskEndsConnection(true);
             this->pollToCompletion(taskRef, 10, 100);
 
         } catch (...)

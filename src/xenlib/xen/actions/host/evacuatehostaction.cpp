@@ -246,6 +246,8 @@ void EvacuateHostAction::run()
             try
             {
                 QString taskRef = XenAPI::Pool::async_designate_new_master(this->GetSession(), this->m_newCoordinator->OpaqueRef());
+                // The coordinator restarts after this, which may cut the connection before it is seen to be finished
+                this->setTaskEndsConnection(true);
                 this->pollToCompletion(taskRef, 80, 90);
             } catch (...)
             {

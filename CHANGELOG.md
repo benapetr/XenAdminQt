@@ -524,6 +524,8 @@ are omitted.
   and an error is shown if they cannot be created.
 - Creating shared storage is no longer undone if a server of the pool is offline or still
   booting.
+- An operation is no longer reported as successful if the connection to the server drops
+  while it waits for the result.
 
 ## [v0.2.0-beta] - 2026-11-26
 

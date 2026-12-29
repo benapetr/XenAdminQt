@@ -83,6 +83,8 @@ void ShutdownHostAction::run()
             }
         }
 
+        // It may cut the connection before it is seen to be finished
+        this->setTaskEndsConnection(this->m_host->IsMaster());
         this->pollToCompletion(taskRef, 95, 100);
 
         // Step 4: End connection if this is the coordinator

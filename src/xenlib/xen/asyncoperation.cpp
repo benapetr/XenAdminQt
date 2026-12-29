@@ -1042,6 +1042,7 @@ void AsyncOperation::pollToCompletion(const QString& taskRef, double start, doub
         QMutexLocker locker(&this->m_mutex);
         this->m_taskFailure.clear();
         this->m_taskFailureMessage.clear();
+        this->m_unreachableSince.invalidate();
         cancelNow = this->m_cancelRequested && this->m_state == Running; // Not what cleans up afterwards
     }
     // Cancel() had no task to cancel if it was called just before this one started
@@ -1075,6 +1076,8 @@ void AsyncOperation::pollToCompletion(const QString& taskRef, double start, doub
                 {
                     break; // Task completed
                 }
+                if (this->m_unreachableSince.isValid())
+                    checkUnreachable(this->m_connection, this->m_unreachableSince);
             } catch (const CancelledException&)
             {
                 QMutexLocker locker(&this->m_mutex);
@@ -1128,15 +1131,25 @@ bool AsyncOperation::pollTask(const QString& taskRef, double start, double finis
     {
         QVariant recordVariant = api.GetTaskRecord(taskRef);
         taskRecord = recordVariant.toMap();
-    } catch (...)
+        this->m_unreachableSince.invalidate();
+    } catch (const std::exception& e)
     {
         if (this->wasCancelledWithConnection())
             this->cancelRun();
-        // Check if this is a HANDLE_INVALID error (task finished and destroyed)
-        // This matches C# catching Failure.HANDLE_INVALID
-        qWarning() << "Invalid task handle" << taskRef << "- task is finished";
-        SetPercentComplete(static_cast<int>(finish));
-        return true;
+        if (this->m_taskEndsConnection || isTaskGone(e))
+        {
+            qWarning() << "Task" << taskRef << "is finished:" << e.what();
+            SetPercentComplete(static_cast<int>(finish));
+            return true;
+        }
+        if (!isUnanswered(e))
+            throw;
+
+        // The server goes on with the task, and the next request opens a new connection
+        qWarning() << "AsyncOperation::pollTask: No answer about task" << taskRef << ":" << e.what();
+        if (!this->m_unreachableSince.isValid())
+            this->m_unreachableSince.start();
+        return false;
     }
 
     if (taskRecord.isEmpty())
@@ -1256,6 +1269,26 @@ bool AsyncOperation::pollTask(const QString& taskRef, double start, double finis
         qWarning() << "AsyncOperation::pollTask: Unknown task status:" << status;
         return false;
     }
+}
+
+bool AsyncOperation::isTaskGone(const std::exception& error)
+{
+    const Failure* failure = dynamic_cast<const Failure*>(&error);
+    return failure && failure->errorCode() == Failure::HANDLE_INVALID && failure->errorDescription().value(1) == "task";
+}
+
+bool AsyncOperation::isUnanswered(const std::exception& error)
+{
+    const Failure* failure = dynamic_cast<const Failure*>(&error);
+    return !failure || failure->errorCode() == "TRANSPORT_ERROR"; // ConnectionWorker's
+}
+
+void AsyncOperation::checkUnreachable(const XenConnection* connection, const QElapsedTimer& since)
+{
+    // C# DoWithSessionRetry
+    const bool lost = connection && !connection->IsConnected() && !connection->GetExpectDisruption();
+    if (lost || since.elapsed() >= TASK_UNREACHABLE_MS)
+        throw std::runtime_error(tr("The connection to the server was lost. The operation may still be running there, or be finished.").toStdString());
 }
 
 void AsyncOperation::destroyTask()

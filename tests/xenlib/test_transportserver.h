@@ -57,7 +57,7 @@ public:
     //! Answers requests by what they ask for. Returns false for those that get the next of the replies. Called on the
     //! server's threads. To be set before startListening().
     using Handler = std::function<bool(const QString& method, const QJsonArray& params, QJsonValue& result)>;
-    //! An object with only "api_error", a list, makes the call fail
+    //! An object with only "api_error", a list, makes the call fail. One with "cut_off" gets no answer, the connection is closed.
     void setHandler(const Handler& handler) { this->m_handler = handler; }
 
     int startListening()
@@ -152,6 +152,11 @@ private:
             Reply reply = Close;
             QJsonValue handled;
             const bool isHandled = this->m_handler && this->m_handler(request.value("method").toString(), request.value("params").toArray(), handled);
+            if (isHandled && handled.toObject().contains("cut_off"))
+            {
+                socket.abort();
+                return;
+            }
             if (isHandled)
                 reply = Close;
             else if (!loginDetails.contains(request.value("method").toString()))

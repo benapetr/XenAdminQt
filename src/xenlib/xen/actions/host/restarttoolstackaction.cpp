@@ -53,6 +53,8 @@ void RestartToolstackAction::run()
 
         // Restart the XAPI agent (toolstack)
         QString taskRef = XenAPI::Host::async_restart_agent(this->GetSession(), this->m_host->OpaqueRef());
+        // It may cut the connection before it is seen to be finished
+        this->setTaskEndsConnection(this->m_host->IsMaster());
         this->pollToCompletion(taskRef, 0, 100);
 
         // If this is the pool coordinator, interrupt the connection to force reconnect

@@ -111,6 +111,7 @@
 #include "xenlib/alerts/leafcoalescealert.h"
 #include "xenlib/utils/downloadfileaction.h"
 #include "xenlib/utils/filelogger.h"
+#include "xenlib/xen/actions/host/restarttoolstackaction.h"
 #include "xenlib/xen/hiddenobjects.h"
 #include "xenlib/xen/vmappliance.h"
 #include "xenlib/vmhelpers.h"
@@ -327,6 +328,15 @@ static QTimer* pendingAttempt(XenConnection& connection)
     }
     return nullptr;
 }
+
+class PollingTestAction : public AsyncOperation
+{
+    public:
+        explicit PollingTestAction(XenConnection* connection) : AsyncOperation(connection, "Poll", "") {}
+
+    protected:
+        void run() override { this->pollToCompletion("OpaqueRef:task"); }
+};
 
 class XenLibTests : public QObject
 {
@@ -3090,6 +3100,81 @@ private slots:
         known.RunSync(&session);
         QVERIFY(!known.HasError());
         QCOMPARE(changes(), (QStringList{"VBD.unplug", "VBD.set_userdevice"}));
+    }
+
+    void lostTaskIsNotFinished_data()
+    {
+        QTest::addColumn<QString>("answer"); // After the first one, which says that the task is running
+        QTest::addColumn<bool>("connected");
+        QTest::addColumn<QString>("action");
+        QTest::addColumn<QString>("error");
+        QTest::addColumn<QString>("result");
+        const QString lost = "The connection to the server was lost";
+        QTest::newRow("interrupted for a moment") << "cut once" << true << "poll" << "" << "value";
+        QTest::newRow("connection lost") << "cut" << false << "poll" << lost << "";
+        QTest::newRow("task removed") << "HANDLE_INVALID task" << true << "poll" << "" << "";
+        QTest::newRow("another object removed") << "HANDLE_INVALID VM" << true << "poll" << "." << "";
+        QTest::newRow("session ended") << "SESSION_INVALID OpaqueRef:s" << true << "poll" << "." << "";
+        QTest::newRow("coordinator restarted") << "cut" << false << "restart c" << "" << "";
+        QTest::newRow("coordinator restarted already") << "SESSION_INVALID OpaqueRef:s" << false << "restart c" << "" << "";
+        QTest::newRow("lost while a member restarts") << "cut" << false << "restart m" << lost << "";
+    }
+
+    void lostTaskIsNotFinished()
+    {
+        QFETCH(QString, answer);
+        QFETCH(bool, connected);
+        QFETCH(QString, action);
+        QFETCH(QString, error);
+        QFETCH(QString, result);
+        TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"), QFINDTESTDATA("transport-testdata/server-key.pem"),
+                                   {TransportTestServer::Login});
+        server.setKeepAlive();
+        std::atomic<int> polls{0};
+        server.setHandler([&polls, answer](const QString& method, const QJsonArray&, QJsonValue& value)
+        {
+            value = "";
+            if (method == "session.login_with_password")
+                return false;
+            if (method == "Async.host.restart_agent")
+                value = "OpaqueRef:task";
+            if (method != "task.get_record")
+                return true;
+            const int poll = ++polls;
+            if (poll == 1)
+                value = QJsonObject{{"status", "pending"}, {"progress", 0.5}};
+            else if (answer == "cut" || (answer == "cut once" && poll == 2))
+                value = QJsonObject{{"cut_off", true}};
+            else if (answer == "cut once")
+                value = QJsonObject{{"status", "success"}, {"progress", 1.0}, {"result", "<value>value</value>"}};
+            else
+                value = QJsonObject{{"api_error", QJsonArray::fromStringList(answer.split(' ') << "OpaqueRef:x")}};
+            return true;
+        });
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+        XenConnection transport; // The action's own one
+        QVERIFY(transport.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(transport.IsTransportConnected() && transport.IsConnected(), 5000);
+        XenAPI::Session session(&transport);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        XenConnection main; // Never connected, as after it was lost
+        XenConnection* connection = connected ? &transport : &main;
+        connection->GetCache()->Update(XenObjectType::Pool, "OpaqueRef:p", QVariantMap{{"uuid", "p"}, {"master", "OpaqueRef:c"}});
+        for (const char* host : {"c", "m"})
+            connection->GetCache()->Update(XenObjectType::Host, QString("OpaqueRef:") + host, QVariantMap{{"uuid", host}, {"name_label", host}});
+
+        std::unique_ptr<AsyncOperation> operation;
+        if (action == "poll")
+            operation.reset(new PollingTestAction(connection));
+        else
+            operation.reset(new RestartToolstackAction(connection->GetCache()->ResolveObject<Host>("OpaqueRef:" + action.right(1)), nullptr));
+        operation->RunSync(&session);
+        QCOMPARE(operation->HasError(), !error.isEmpty());
+        QVERIFY2(operation->GetErrorMessage().contains(error), qPrintable(operation->GetErrorMessage()));
+        QCOMPARE(operation->GetResult(), result);
+        QCOMPARE(polls.load(), answer == "cut once" ? 3 : 2);
     }
 
     void movedDiskIsPluggedInAgain_data()

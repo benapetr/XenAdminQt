@@ -66,6 +66,8 @@ void RebootHostAction::run()
 
         // Step 3: Reboot the host
         QString taskRef = XenAPI::Host::async_reboot(this->GetSession(), this->m_host->OpaqueRef());
+        // It may cut the connection before it is seen to be finished
+        this->setTaskEndsConnection(this->m_host->IsMaster());
         this->pollToCompletion(taskRef, 95, 100);
 
         // Step 4: Interrupt connection if this is the coordinator

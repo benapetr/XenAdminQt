@@ -29,6 +29,7 @@
 #define ASYNCOPERATION_H
 
 #include "../xenlib_global.h"
+#include <QtCore/QElapsedTimer>
 #include <QtCore/QObject>
 #include <QtCore/QThread>
 #include <QtCore/QString>
@@ -260,6 +261,14 @@ class XENLIB_EXPORT AsyncOperation : public QObject
         //! so that nothing is done that relies on it; unless failures are suppressed.
         void pollToCompletion(const QString& taskRef, double start = 0, double finish = 100, bool suppressFailures = false);
         bool pollTask(const QString& taskRef, double start, double finish, bool suppressFailures = false);
+        //! Whether the server no longer knows the task, which is so once it is finished and removed
+        static bool isTaskGone(const std::exception& error);
+        //! Whether the server gave no answer, so that nothing is known about the task
+        static bool isUnanswered(const std::exception& error);
+        //! Throws if there is no use in asking for a task any more, because the server didn't answer for too long
+        static void checkUnreachable(const XenConnection* connection, const QElapsedTimer& since);
+        //! For a task that makes the server unreachable, for example its restart: it is finished if there is no answer
+        void setTaskEndsConnection(bool ends) { this->m_taskEndsConnection = ends; }
         void destroyTask();
         //! For a transfer that the server didn't accept: only the server's transfer code ends its task, so polling the task
         //! would never end. If the server gave a reason in the task, this throws it.
@@ -307,6 +316,9 @@ class XENLIB_EXPORT AsyncOperation : public QObject
         void appendPoolOfOne(XenConnection* connection);
 
         static const int TASK_POLL_INTERVAL_MS = 900;
+        static const int TASK_UNREACHABLE_MS = 60000;
+        QElapsedTimer m_unreachableSince; //!< Set while the server doesn't answer about the task. Only for the thread of run().
+        bool m_taskEndsConnection = false;
         static const int DEFAULT_TIMEOUT_MS = 300000; // 5 minutes
         static int totalActions;
 

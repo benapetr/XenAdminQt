@@ -108,6 +108,8 @@ void ChangeNetworkingAction::run()
     try
     {
         this->GetConnection()->SetExpectDisruption(!this->m_managementIpChanged);
+        // The server doesn't answer at the old address any more
+        this->setTaskEndsConnection(this->m_managementIpChanged);
 
         int totalOps = this->m_configurations.count() + this->m_pifRefsToDisable.count();
         if (!this->m_newManagementPifRef.isEmpty())
