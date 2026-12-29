@@ -2148,6 +2148,28 @@ private slots:
         QCOMPARE(typeOf("lvmoiscsi", true), QString("remote"));
     }
 
+    void addressConditionsCompareWholeAddresses()
+    {
+        XenConnection connection;
+        XenCache* cache = connection.GetCache();
+        cache->Update(XenObjectType::VMGuestMetrics, "OpaqueRef:gm", QVariantMap{{"networks", QVariantMap{{"0/ip", "10.0.0.10"}, {"0/ipv6/0", "fe80::1"}}}});
+        cache->Update(XenObjectType::VIF, "OpaqueRef:vif", QVariantMap{{"uuid", "vif"}, {"device", "0"}, {"VM", "OpaqueRef:vm"}});
+        cache->Update(XenObjectType::VM, "OpaqueRef:vm", QVariantMap{{"uuid", "vm"}, {"name_label", "vm"}, {"power_state", "Running"},
+                                                                    {"guest_metrics", "OpaqueRef:gm"}, {"VIFs", QVariantList{"OpaqueRef:vif"}}});
+        const auto matches = [&](const QString& address)
+        {
+            return IPAddressQuery(XenSearch::PropertyNames::ip_address, address).Match(cache->ResolveObjectData(XenObjectType::VM, "OpaqueRef:vm"), "vm", &connection).toBool();
+        };
+        QVERIFY(matches("10.0.0.10"));
+        QVERIFY(!matches("10.0.0.1"));
+        QVERIFY(matches("10.0.0.*"));
+        QVERIFY(matches("10.x.0.10"));
+        QVERIFY(!matches("10.0.1.*"));
+        QVERIFY(matches("fe80:0::1"));
+        QVERIFY(!matches("fe80::10"));
+        QVERIFY(!matches(""));
+    }
+
     void searchForAGroupOwnsItsGrouping()
     {
         using XenSearch::PropertyNames;

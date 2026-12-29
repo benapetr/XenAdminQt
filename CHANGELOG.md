@@ -587,6 +587,8 @@ are omitted.
 - Search results are updated while they are shown.
 - The vApps view lists only VMs that are in a vApp, and also vApps without VMs.
 - Shared ISO libraries count as remote storage in searches and in the tree.
+- Searching for an IP address no longer finds addresses that only start with it, and
+  patterns such as 10.0.0.* work.
 
 ## [v0.2.0-beta] - 2026-11-26
 

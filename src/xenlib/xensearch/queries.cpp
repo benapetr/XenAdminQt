@@ -27,6 +27,7 @@
 
 #include "queries.h"
 #include "../xencache.h"
+#include "../network/comparableaddress.h"
 
 using namespace XenSearch;
 
@@ -512,26 +513,16 @@ QVariant IPAddressQuery::Match(const QVariantMap& objectData, const QString& obj
     if (!value.isValid())
         return false;
     
-    // Handle IP address matching
-    // C# has full CIDR support with ComparableAddress, we use simple string comparison
-    if (value.type() == QVariant::String)
-    {
-        QString ipAddress = value.toString();
-        // Exact match or prefix match (e.g., "192.168." matches "192.168.1.1")
-        return ipAddress == this->address_ || ipAddress.startsWith(this->address_);
-    }
-    else if (value.type() == QVariant::StringList)
-    {
-        // Check if any IP in the list matches
-        QStringList ipList = value.toStringList();
-        for (const QString& ip : ipList)
-        {
-            if (ip == this->address_ || ip.startsWith(this->address_))
-                return true;
-        }
+    ComparableAddress wanted;
+    if (!ComparableAddress::TryParse(this->address_, true, true, wanted))
         return false;
+
+    for (const QString& text : value.toStringList())
+    {
+        ComparableAddress address;
+        if (ComparableAddress::TryParse(text, true, true, address) && wanted == address)
+            return true;
     }
-    
     return false;
 }
 
