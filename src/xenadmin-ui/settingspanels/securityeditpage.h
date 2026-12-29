@@ -78,9 +78,8 @@ class SecurityEditPage : public IEditPage
         Ui::SecurityEditPage* ui;
 
         QString m_poolRef_;
-        QVariantMap m_objectDataBefore_;
-        QVariantMap m_objectDataCopy_;
         bool m_isHost_;
+        bool m_sslLegacy = false; //!< What the servers had when the page was filled
 };
 
 #endif // SECURITYEDITPAGE_H

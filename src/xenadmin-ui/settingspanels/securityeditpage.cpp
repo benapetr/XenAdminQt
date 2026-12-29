@@ -66,29 +66,15 @@ void SecurityEditPage::SetXenObject(QSharedPointer<XenObject> object,
                                     const QVariantMap& objectDataBefore,
                                     const QVariantMap& objectDataCopy)
 {
+    Q_UNUSED(objectDataBefore);
+    Q_UNUSED(objectDataCopy);
     this->m_object = object;
     this->m_poolRef_.clear();
-    this->m_objectDataBefore_.clear();
-    this->m_objectDataCopy_.clear();
     this->m_isHost_ = (!object.isNull() && object->GetObjectType() == XenObjectType::Host);
 
-    if (!object.isNull() && object->GetObjectType() == XenObjectType::Pool)
-    {
-        this->m_poolRef_ = object->OpaqueRef();
-        this->m_objectDataBefore_ = objectDataBefore;
-        this->m_objectDataCopy_ = objectDataCopy;
-    }
-    else if (!object.isNull() && object->GetCache())
-    {
-        QSharedPointer<Pool> pool = object->GetCache()->GetPoolOfOne();
-        if (!pool.isNull())
-        {
-            this->m_poolRef_ = pool->OpaqueRef();
-            QVariantMap poolData = pool->GetData();
-            this->m_objectDataBefore_ = poolData;
-            this->m_objectDataCopy_ = poolData;
-        }
-    }
+    const QSharedPointer<Pool> pool = !object.isNull() && object->GetCache() ? object->GetCache()->GetPoolOfOne() : QSharedPointer<Pool>();
+    if (!pool.isNull())
+        this->m_poolRef_ = pool->OpaqueRef();
 
     // Adjust text for host vs pool
     if (this->m_isHost_)
@@ -101,12 +87,8 @@ void SecurityEditPage::SetXenObject(QSharedPointer<XenObject> object,
         this->ui->labelDisruption->setText(tr("Changing this setting will require all hosts in the pool to restart their management services. This will cause temporary connection disruption."));
     }
 
-    // Read ssl_legacy from pool other_config
-    // In XenServer, ssl_legacy() checks: other_config["ssl_legacy"] == "true"
-    QVariantMap otherConfig = this->m_objectDataCopy_.value("other_config").toMap();
-    bool sslLegacy = (otherConfig.value("ssl_legacy").toString() == "true");
-
-    if (sslLegacy)
+    this->m_sslLegacy = !pool.isNull() && pool->SSLLegacy();
+    if (this->m_sslLegacy)
     {
         this->ui->radioButtonSSL->setChecked(true);
     } else
@@ -137,11 +119,7 @@ AsyncOperation* SecurityEditPage::SaveSettings()
 
 bool SecurityEditPage::HasChanged() const
 {
-    QVariantMap otherConfig = this->m_objectDataBefore_.value("other_config").toMap();
-    bool originalSslLegacy = (otherConfig.value("ssl_legacy").toString() == "true");
-    bool currentSslLegacy = this->ui->radioButtonSSL->isChecked();
-    
-    return originalSslLegacy != currentSslLegacy;
+    return this->ui->radioButtonSSL->isChecked() != this->m_sslLegacy;
 }
 
 bool SecurityEditPage::IsValidToSave() const

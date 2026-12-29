@@ -151,6 +151,9 @@ class XENLIB_EXPORT Pool : public XenObject
         //! Get all host objects in this pool (List of Host shared pointers)
         QList<QSharedPointer<Host>> GetHosts() const;
 
+        //! True if any server of the pool accepts legacy SSL (C# Pool.ssl_legacy)
+        bool SSLLegacy() const;
+
         //! Check if pool has at least one enabled host
         bool HasEnabledHosts() const;
 

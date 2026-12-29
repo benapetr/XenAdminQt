@@ -2593,6 +2593,22 @@ private slots:
         }
     }
 
+    // C# Pool.ssl_legacy: one server is enough
+    void poolSslLegacy()
+    {
+        XenConnection connection;
+        XenCache* cache = connection.GetCache();
+        // Not where the setting is
+        cache->Update(XenObjectType::Pool, "OpaqueRef:pool", QVariantMap{{"other_config", QVariantMap{{"ssl_legacy", "true"}}}});
+        const QSharedPointer<Pool> pool = cache->ResolveObject<Pool>("OpaqueRef:pool");
+        const auto host = [cache](const QString& ref, bool legacy) { cache->Update(XenObjectType::Host, ref, QVariantMap{{"ssl_legacy", legacy}}); };
+        host("OpaqueRef:a", false);
+        host("OpaqueRef:b", false);
+        QVERIFY(!pool->SSLLegacy());
+        host("OpaqueRef:b", true);
+        QVERIFY(pool->SSLLegacy());
+    }
+
     void leafCoalesceAlert()
     {
         XenConnection connection;

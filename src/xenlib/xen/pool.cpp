@@ -35,6 +35,7 @@
 #include "pif.h"
 #include "pgpu.h"
 #include "../utils/misc.h"
+#include <algorithm>
 
 Pool::Pool(XenConnection* connection, const QString& opaqueRef, QObject* parent) : XenObject(connection, opaqueRef, parent)
 {
@@ -458,6 +459,12 @@ QList<QSharedPointer<Host>> Pool::GetHosts() const
     }
 
     return hosts;
+}
+
+bool Pool::SSLLegacy() const
+{
+    const QList<QSharedPointer<Host>> hosts = this->GetHosts();
+    return std::any_of(hosts.cbegin(), hosts.cend(), [](const QSharedPointer<Host>& host) { return host->SSLLegacy(); });
 }
 
 bool Pool::HasEnabledHosts() const
