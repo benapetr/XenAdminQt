@@ -76,7 +76,7 @@ NewNetworkWizard::NewNetworkWizard(XenConnection* connection, const QSharedPoint
     connect(this->ui.radioChin, &QRadioButton::toggled, this, &NewNetworkWizard::onNetworkTypeChanged);
     connect(this->ui.radioSriov, &QRadioButton::toggled, this, &NewNetworkWizard::onNetworkTypeChanged);
 
-    connect(this->ui.nicCombo, qOverload<int>(&QComboBox::currentIndexChanged), this, &NewNetworkWizard::onDetailsInputsChanged);
+    connect(this->ui.nicCombo, qOverload<int>(&QComboBox::currentIndexChanged), this, &NewNetworkWizard::onNicChanged);
     connect(this->ui.vlanSpin, qOverload<int>(&QSpinBox::valueChanged), this, &NewNetworkWizard::onDetailsInputsChanged);
     connect(this->ui.mtuSpin, qOverload<int>(&QSpinBox::valueChanged), this, &NewNetworkWizard::onDetailsInputsChanged);
     connect(this->ui.autoAddCheck, &QCheckBox::toggled, this, &NewNetworkWizard::onDetailsInputsChanged);
@@ -112,7 +112,6 @@ void NewNetworkWizard::setupWizardUi()
     this->ui.mtuSpin->setRange(68, 9000);
     this->ui.mtuSpin->setValue(1500);
     this->ui.vlanSpin->setRange(0, 4094);
-    this->ui.vlanSpin->setSpecialValueText(tr("None"));
 
     this->m_navigationPane = new WizardNavigationPane(this);
     this->setSideWidget(this->m_navigationPane);
@@ -420,13 +419,13 @@ void NewNetworkWizard::updateDetailsPage()
 
     if (external)
     {
-        this->populateExternalNics();
-
         QSharedPointer<Host> host = this->coordinatorHost();
         const bool vlan0Allowed = host ? host->vSwitchNetworkBackend() : false;
         this->ui.vlanSpin->setMinimum(vlan0Allowed ? 0 : 1);
         if (this->ui.vlanSpin->value() < this->ui.vlanSpin->minimum())
             this->ui.vlanSpin->setValue(this->ui.vlanSpin->minimum());
+
+        this->populateExternalNics(); // Looks for a free VLAN, so the minimum has to be known
 
         QString pifRef = this->ui.nicCombo->currentData().toString();
         QSharedPointer<PIF> pif = (this->m_connection && this->m_connection->GetCache())
@@ -744,6 +743,20 @@ void NewNetworkWizard::onNetworkTypeChanged()
     this->updateDetailsPage();
 }
 
+void NewNetworkWizard::onNicChanged()
+{
+    // Only here: while a number is typed, a used one is just reported
+    const QSet<int> used = this->vlansInUse();
+    if (used.contains(this->ui.vlanSpin->value()))
+    {
+        int vlan = 1;
+        while (used.contains(vlan) && vlan < this->ui.vlanSpin->maximum())
+            ++vlan;
+        this->ui.vlanSpin->setValue(vlan);
+    }
+    this->onDetailsInputsChanged();
+}
+
 void NewNetworkWizard::onDetailsInputsChanged()
 {
     if (this->selectedNetworkType() == NetworkType::External)
@@ -762,42 +775,6 @@ void NewNetworkWizard::onDetailsInputsChanged()
             this->ui.mtuSpin->setEnabled(minMtu != maxMtu);
             if (this->ui.mtuSpin->value() < minMtu || this->ui.mtuSpin->value() > maxMtu)
                 this->ui.mtuSpin->setValue(minMtu);
-        }
-
-        XenCache* cache = this->m_connection ? this->m_connection->GetCache() : nullptr;
-        if (cache && pif && pif->IsValid())
-        {
-            const bool wantSriov = this->ui.createSriovVlanCheck->isVisible() && this->ui.createSriovVlanCheck->isChecked();
-            QList<int> vlansInUse;
-            const QString device = pif->GetDevice();
-            const QList<QSharedPointer<PIF>> pifs = cache->GetAll<PIF>(XenObjectType::PIF);
-            for (const QSharedPointer<PIF>& other : pifs)
-            {
-                if (!other || !other->IsValid())
-                    continue;
-                if (other->GetDevice() != device)
-                    continue;
-                const bool isSriov = other->IsSriovLogicalPIF();
-                if (wantSriov != isSriov)
-                    continue;
-                vlansInUse.append(other->GetVLAN());
-            }
-
-            const int current = this->ui.vlanSpin->value();
-            if (vlansInUse.contains(current))
-            {
-                const int minVlan = this->ui.vlanSpin->minimum();
-                const int maxVlan = this->ui.vlanSpin->maximum();
-                for (int candidate = minVlan; candidate <= maxVlan; ++candidate)
-                {
-                    if (!vlansInUse.contains(candidate))
-                    {
-                        QSignalBlocker blocker(this->ui.vlanSpin);
-                        this->ui.vlanSpin->setValue(candidate);
-                        break;
-                    }
-                }
-            }
         }
     }
     this->updateVlanValidation();
@@ -1033,6 +1010,24 @@ void NewNetworkWizard::updateMtuValidation()
     }
 }
 
+QSet<int> NewNetworkWizard::vlansInUse() const
+{
+    QSet<int> vlans;
+    XenCache* cache = this->m_connection ? this->m_connection->GetCache() : nullptr;
+    const QSharedPointer<PIF> nic = cache ? cache->ResolveObject<PIF>(this->ui.nicCombo->currentData().toString()) : QSharedPointer<PIF>();
+    if (!nic || !nic->IsValid())
+        return vlans;
+
+    const bool wantSriov = this->ui.createSriovVlanCheck->isVisible() && this->ui.createSriovVlanCheck->isChecked();
+    const QList<QSharedPointer<PIF>> pifs = cache->GetAll<PIF>(XenObjectType::PIF);
+    for (const QSharedPointer<PIF>& pif : pifs)
+    {
+        if (pif && pif->IsValid() && pif->GetDevice() == nic->GetDevice() && pif->IsSriovLogicalPIF() == wantSriov)
+            vlans.insert(int(pif->GetVLAN()));
+    }
+    return vlans;
+}
+
 bool NewNetworkWizard::vlanValueIsValid(QString* warningText, bool* isError) const
 {
     if (warningText)
@@ -1065,31 +1060,13 @@ bool NewNetworkWizard::vlanValueIsValid(QString* warningText, bool* isError) con
                 *isError = true;
             return false;
         }
-        if (selectedPif && selectedPif->IsValid())
+        if (this->vlansInUse().contains(value))
         {
-            const QString device = selectedPif->GetDevice();
-            const bool wantSriov = this->ui.createSriovVlanCheck->isVisible() && this->ui.createSriovVlanCheck->isChecked();
-            const QList<QSharedPointer<PIF>> pifs = cache->GetAll<PIF>(XenObjectType::PIF);
-            for (const QSharedPointer<PIF>& pif : pifs)
-            {
-                if (!pif || !pif->IsValid())
-                    continue;
-                if (pif->GetDevice() != device)
-                    continue;
-
-                const bool isSriov = pif->IsSriovLogicalPIF();
-                if (wantSriov != isSriov)
-                    continue;
-
-                if (pif->GetVLAN() == value)
-                {
-                    if (warningText)
-                        *warningText = tr("This VLAN ID is already in use on the selected interface.");
-                    if (isError)
-                        *isError = true;
-                    return false;
-                }
-            }
+            if (warningText)
+                *warningText = tr("This VLAN ID is already in use on the selected interface.");
+            if (isError)
+                *isError = true;
+            return false;
         }
     }
 

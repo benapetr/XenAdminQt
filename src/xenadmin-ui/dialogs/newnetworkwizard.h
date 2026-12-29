@@ -79,6 +79,7 @@ protected:
 
 private slots:
     void onNetworkTypeChanged();
+    void onNicChanged();
     void onDetailsInputsChanged();
     void onChinSelectionChanged();
     void onSriovSelectionChanged();
@@ -114,6 +115,8 @@ private:
     void updateVlanValidation();
     void updateMtuValidation();
 
+    //! The VLANs that exist on the selected interface
+    QSet<int> vlansInUse() const;
     bool vlanValueIsValid(QString* warningText, bool* isError) const;
     bool mtuValueIsValid(QString* warningText, bool* isError) const;
 

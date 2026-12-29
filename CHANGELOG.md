@@ -553,6 +553,8 @@ are omitted.
   couldn't be checked.
 - Repairing a GFS2 storage repository also brings back servers that are missing from the
   cluster.
+- The New Network wizard no longer changes a VLAN number while it is typed. A number that
+  is in use is reported instead.
 
 ## [v0.2.0-beta] - 2026-11-26
 
