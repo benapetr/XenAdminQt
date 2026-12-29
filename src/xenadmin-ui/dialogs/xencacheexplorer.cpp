@@ -78,6 +78,9 @@ XenCacheExplorer::XenCacheExplorer(QWidget* parent) : QDialog(parent), ui(new Ui
 
     connect(this->ui->cacheTree, &QTreeWidget::itemSelectionChanged, this, &XenCacheExplorer::onTreeItemSelectionChanged);
 
+    // The items refer to the connections, which are deleted once they are removed
+    connect(Xen::ConnectionsManager::instance(), &Xen::ConnectionsManager::connectionRemoved, this, &XenCacheExplorer::populateTree);
+
     this->populateTree();
 }
 
@@ -92,6 +95,7 @@ void XenCacheExplorer::populateTree()
     this->m_itemToConnection.clear();
     this->m_itemToType.clear();
     this->m_itemToRef.clear();
+    this->onTreeItemSelectionChanged(); // Nothing is selected any more
 
     QList<XenConnection*> connections = Xen::ConnectionsManager::instance()->GetAllConnections();
     
@@ -194,6 +198,7 @@ void XenCacheExplorer::onTreeItemSelectionChanged()
     if (selectedItems.isEmpty())
     {
         this->ui->propertiesTree->clear();
+        this->m_propertiesConnection = nullptr;
         this->ui->selectionLabel->setText(tr("Select an item to view properties"));
         this->ui->selectionLabel->setVisible(true);
         return;

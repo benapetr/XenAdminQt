@@ -467,6 +467,7 @@ are omitted.
   ones and, unless the VM's template allows it, SR-IOV networks
 - A warning is shown when the MAC address entered for a network interface already belongs
   to another VM
+- XenCache Explorer: removing a server while the window is open no longer leads to a crash
 
 ## [v0.2.0-beta] - 2026-11-26
 
