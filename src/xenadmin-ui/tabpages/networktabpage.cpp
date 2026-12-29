@@ -1455,10 +1455,12 @@ void NetworkTabPage::onCacheObjectChanged(XenConnection* connection, XenObjectTy
     if (this->m_connection != connection)
         return;
 
-    Q_UNUSED(ref);
+    // The addresses of a VM are in its guest metrics
+    const QSharedPointer<VM> vm = qSharedPointerDynamicCast<VM>(this->m_object);
+    const bool isGuestMetrics = type == XenObjectType::VMGuestMetrics && vm && vm->GetGuestMetricsRef() == ref;
 
     if (type == XenObjectType::Network || type == XenObjectType::PIF || type == XenObjectType::VIF ||
-        type == XenObjectType::Bond || type == XenObjectType::NetworkSriov || type == XenObjectType::PIFMetrics)
+        type == XenObjectType::Bond || type == XenObjectType::NetworkSriov || type == XenObjectType::PIFMetrics || isGuestMetrics)
     {
         this->refreshContent();
     } else if (type == XenObjectType::Pool)

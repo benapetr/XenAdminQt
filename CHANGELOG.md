@@ -595,6 +595,7 @@ are omitted.
   are shown.
 - Values with several lines on the General tab and the descriptions of expanded alerts are
   shown completely.
+- IP addresses on a VM's Networking tab appear as soon as the VM reports them.
 
 ## [v0.2.0-beta] - 2026-11-26
 
