@@ -251,6 +251,19 @@ void CreatePoolAction::run()
                 throw std::runtime_error("Failed to create member session");
 
             QString taskRef;
+            const auto removeTask = [&memberSession, &taskRef]()
+            {
+                if (taskRef.isEmpty())
+                    return;
+                try
+                {
+                    XenAPI::Task::Destroy(memberSession.get(), taskRef);
+                } catch (const std::exception& e)
+                {
+                    // Doesn't matter: a server that has joined resets its database and restarts anyway
+                    qDebug() << "CreatePoolAction: The task could not be removed:" << e.what();
+                }
+            };
             try
             {
                 taskRef = XenAPI::Pool::async_join(memberSession.get(),
@@ -261,19 +274,10 @@ void CreatePoolAction::run()
             }
             catch (...)
             {
-                try
-                {
-                    if (!taskRef.isEmpty())
-                        XenAPI::Task::Destroy(memberSession.get(), taskRef);
-                } catch (const std::exception& e)
-                {
-                    qDebug() << "CreatePoolAction: The task could not be removed:" << e.what(); // Must not replace the error
-                }
+                removeTask();
                 throw;
             }
-
-            if (!taskRef.isEmpty())
-                XenAPI::Task::Destroy(memberSession.get(), taskRef);
+            removeTask();
 
             SetDescription(QString("Member %1 of %2 joined successfully").arg(i + 1).arg(m_members.size()));
 

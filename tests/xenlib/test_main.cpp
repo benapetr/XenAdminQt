@@ -3970,6 +3970,7 @@ private slots:
             << QStringList{"wrong", "right"};
         QTest::newRow("domain, user cancels") << false << "" << int(AsyncOperation::Cancelled) << QStringList{"refused 1"} << 2 << QStringList{"wrong", ""};
         QTest::newRow("two members") << false << "" << int(AsyncOperation::Completed) << QStringList{"join 1", "join 2"} << 0 << none;
+        QTest::newRow("task can't be removed") << false << "gone" << int(AsyncOperation::Completed) << QStringList{"join 1", "join 2"} << 0 << none;
         QTest::newRow("cancelled") << true << "cancelled" << int(AsyncOperation::Cancelled) << QStringList{"join 1", "cancel 1"} << 2 << none;
         QTest::newRow("cancelled, joins anyway") << true << "success" << int(AsyncOperation::Cancelled) << QStringList{"join 1", "cancel 1"} << 1 << none;
     }
@@ -4044,6 +4045,8 @@ private slots:
                     }
                 } else if (method == "task.get_record")
                     answer = QJsonObject{{"status", wasCancelled ? task : "success"}, {"progress", 1.0}};
+                else if (method == "task.destroy" && task == "gone") // The server has joined and reset its database
+                    answer = QJsonObject{{"api_error", QJsonArray{"SESSION_INVALID", "OpaqueRef:session"}}};
                 return true;
             });
             const int port = servers.back()->startListening();
