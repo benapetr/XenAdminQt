@@ -502,6 +502,8 @@ are omitted.
   also be 'Are empty' or 'Are not empty'.
 - The GPU tab shows the allowed vGPU types as soon as they are changed, and unchecked GPUs
   stay unchecked when something else changes on the server.
+- The date filters 'Last 24 Hours' to 'Last 30 Days' of the Events page no longer hide
+  what happens after they were chosen.
 
 ## [v0.2.0-beta] - 2026-11-26
 

@@ -839,7 +839,8 @@ void EventsPage::onFilterDatesChanged()
     
     if (dialog.exec() == QDialog::Accepted)
     {
-        QDateTime now = QDateTime::currentDateTime();
+        const QDateTime now = QDateTime::currentDateTime();
+        this->m_dateFilterTo = QDateTime(); // Only the custom range has an end, "Last 24 Hours" goes on
         
         if (rbShowAll->isChecked())
         {
@@ -848,22 +849,18 @@ void EventsPage::onFilterDatesChanged()
         {
             this->m_dateFilterEnabled = true;
             this->m_dateFilterFrom = now.addDays(-1);
-            this->m_dateFilterTo = now;
         } else if (rbLast3Days->isChecked())
         {
             this->m_dateFilterEnabled = true;
             this->m_dateFilterFrom = now.addDays(-3);
-            this->m_dateFilterTo = now;
         } else if (rbLast7Days->isChecked())
         {
             this->m_dateFilterEnabled = true;
             this->m_dateFilterFrom = now.addDays(-7);
-            this->m_dateFilterTo = now;
         } else if (rbLast30Days->isChecked())
         {
             this->m_dateFilterEnabled = true;
             this->m_dateFilterFrom = now.addDays(-30);
-            this->m_dateFilterTo = now;
         } else if (rbCustom->isChecked())
         {
             this->m_dateFilterEnabled = true;
