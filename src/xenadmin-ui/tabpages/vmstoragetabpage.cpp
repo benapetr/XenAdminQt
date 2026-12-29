@@ -39,7 +39,7 @@
 #include "xen/xenapi/xenapi_VDI.h"
 #include "xen/actions/vm/changevmisoaction.h"
 #include "xen/actions/vdi/detachvirtualdiskaction.h"
-#include "xen/actions/vbd/vbdcreateandplugaction.h"
+#include "xen/actions/vm/createcddriveaction.h"
 #include "xen/actions/delegatedasyncoperation.h"
 #include "dialogs/movevirtualdiskdialog.h"
 #include "dialogs/vdipropertiesdialog.h"
@@ -56,6 +56,7 @@
 #include <QTableWidgetItem>
 #include <QSignalBlocker>
 #include <QDebug>
+#include <QPointer>
 #include <QMessageBox>
 #include <QMenu>
 #include <QAction>
@@ -622,75 +623,27 @@ void VMStorageTabPage::onNewCDDriveLinkClicked(const QString& link)
     if (!this->m_object || !this->m_object->IsConnected())
         return;
 
-    qDebug() << "Creating new CD/DVD drive for VM:" << this->m_object->OpaqueRef();
-
-    // Disable the link during operation
-    this->ui->noDrivesLabel->setEnabled(false);
-
-    // Find next available device position
-    int maxDeviceNum = -1;
-
-    const QList<QSharedPointer<VBD>> vbds = this->m_vm ? this->m_vm->GetVBDs() : QList<QSharedPointer<VBD>>();
-    for (const QSharedPointer<VBD>& vbd : vbds)
-    {
-        if (!vbd || !vbd->IsValid())
-            continue;
-
-        bool ok = false;
-        int deviceNum = vbd->GetUserdevice().toInt(&ok);
-        if (ok && deviceNum > maxDeviceNum)
-        {
-            maxDeviceNum = deviceNum;
-        }
-    }
-
-    QString nextDevice = QString::number(maxDeviceNum + 1);
-
-    // Create the new CD/DVD drive using VbdCreateAndPlugAction
     QSharedPointer<VM> vm = qSharedPointerDynamicCast<VM>(this->m_object);
     if (!vm)
         return;
 
-    // Build VBD record for CD/DVD drive (empty VDI)
-    QVariantMap vbdRecord;
-    vbdRecord["VM"] = vm->OpaqueRef();
-    vbdRecord["VDI"] = XENOBJECT_NULL; // Empty for CD/DVD
-    vbdRecord["userdevice"] = nextDevice;
-    vbdRecord["bootable"] = false;
-    vbdRecord["mode"] = "RO";
-    vbdRecord["type"] = "CD";
-    vbdRecord["unpluggable"] = true;
-    vbdRecord["empty"] = true;
-    vbdRecord["other_config"] = QVariantMap();
-    vbdRecord["qos_algorithm_type"] = "";
-    vbdRecord["qos_algorithm_params"] = QVariantMap();
+    this->ui->noDrivesLabel->setEnabled(false);
 
-    VbdCreateAndPlugAction* createAction = new VbdCreateAndPlugAction(vm, vbdRecord, tr("CD/DVD Drive"), false, this);
-
-    ActionProgressDialog* dialog = new ActionProgressDialog(createAction, this);
-    if (dialog->exec() != QDialog::Accepted)
+    CreateCdDriveAction* action = new CreateCdDriveAction(vm);
+    connect(action, &CreateCdDriveAction::showUserInstruction, this, [this](const QString& instruction)
     {
-        delete dialog; // It has shown the error
+        QMessageBox::information(this, tr("New CD/DVD Drive"), instruction);
+    });
+    const QPointer<VMStorageTabPage> self(this); // The application may be closed meanwhile
+    ActionProgressDialog* dialog = new ActionProgressDialog(action, this);
+    dialog->exec(); // Shows errors itself
+    action->deleteLater();
+    if (!self)
         return;
-    }
-
-    QString newVbdRef = createAction->GetResult();
     delete dialog;
 
     this->ui->noDrivesLabel->setEnabled(true);
-
-    if (!newVbdRef.isEmpty())
-    {
-        qDebug() << "CD/DVD drive created successfully:" << newVbdRef;
-
-        // Refresh the drives list to show new drive
-        // We need to update the VM's VBD list first
-        this->refreshContent();
-    } else
-    {
-        qDebug() << "Failed to create CD/DVD drive";
-        QMessageBox::warning(this, "Create Drive Failed", "Failed to create CD/DVD drive. Check the error log for details.");
-    }
+    this->refreshContent();
 }
 
 // Storage table button and context menu implementation

@@ -596,6 +596,8 @@ are omitted.
 - Values with several lines on the General tab and the descriptions of expanded alerts are
   shown completely.
 - IP addresses on a VM's Networking tab appear as soon as the VM reports them.
+- The link for a new CD/DVD drive uses a position where VMs find the drive, and can be
+  used again after a failure.
 
 ## [v0.2.0-beta] - 2026-11-26
 
