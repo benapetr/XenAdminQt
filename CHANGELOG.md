@@ -493,6 +493,7 @@ are omitted.
   correctly from 2 GB up; the video RAM column was empty or wrong for such types.
 - The menus of the Back and Forward buttons list the most recent entry first and go to the
   entry that was chosen.
+- Saving a saved search under another name no longer replaces the original.
 
 ## [v0.2.0-beta] - 2026-11-26
 

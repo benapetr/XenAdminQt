@@ -256,13 +256,8 @@ void SearchTabPage::onSaveRequested()
     if (dialog.exec() != QDialog::Accepted || !dialog.GetConnection())
         return;
 
-    // Saving a saved search again updates it (C# keeps the UUID); built-in ones get a copy
-    QString uuid = this->m_search ? this->m_search->GetUUID() : QString();
-    const bool savedSearch = std::any_of(existing.begin(), existing.end(), [&](const SearchManager::Entry& e) {
-        return e.uuid == uuid && !e.isDefault;
-    });
-    if (!savedSearch)
-        uuid = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    // Always a new search, like C#: with the UUID of the one that is open it would replace that
+    const QString uuid = QUuid::createUuid().toString(QUuid::WithoutBraces);
 
     Search toSave(edited->GetQuery(), edited->GetGrouping(), dialog.GetName(), uuid, false,
                   this->m_search ? this->m_search->GetColumns() : QList<QPair<QString, int>>(),
