@@ -2857,6 +2857,14 @@ void MainWindow::onCacheObjectChanged(QSharedPointer<XenObject> object)
             if (!tabPage)
                 continue;
 
+            // It shows a search, which may be edited or another one. SetObject() would replace it.
+            if (tabPage == this->m_searchTabPage)
+            {
+                if (tabPage == currentTab)
+                    this->m_searchTabPage->buildList();
+                continue;
+            }
+
             tabPage->MarkDirty();
             if (tabPage == currentTab)
                 tabPage->SetObject(this->m_currentObject);

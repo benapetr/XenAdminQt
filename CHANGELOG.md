@@ -509,6 +509,8 @@ are omitted.
 - Operating system names of Windows VMs are shown without disk paths and without
   'Microsoft'.
 - The 'Operating System' search condition offers the operating systems of the VMs.
+- A search that is open or being edited is no longer replaced by the default one when the
+  selected object changes on the server.
 
 ## [v0.2.0-beta] - 2026-11-26
 

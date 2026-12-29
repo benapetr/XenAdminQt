@@ -404,6 +404,7 @@ void SearchTabPage::onExport()
 void SearchTabPage::OnPageShown()
 {
     QueryPanel::PanelShown();
+    this->buildList(); // It isn't updated while it is hidden
 }
 
 void SearchTabPage::OnPageHidden()
