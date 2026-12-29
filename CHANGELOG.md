@@ -539,6 +539,8 @@ are omitted.
   success.
 - Cancelling the repair or attaching of a storage repository, or the removal of a bond, no
   longer lets the remaining steps go on.
+- Shutting down a server warns if it is the coordinator of a pool or runs a storage
+  virtual appliance.
 
 ## [v0.2.0-beta] - 2026-11-26
 

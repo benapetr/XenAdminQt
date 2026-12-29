@@ -95,10 +95,9 @@ void RebootHostCommand::Run()
         if (host->HasRunningVMs())
             hasRunningVMs = true;
 
-        // VM.HciWarnBeforeShutdown: the VM is a storage virtual appliance
         for (const QSharedPointer<VM>& vm : host->GetResidentVMs())
         {
-            if (vm && vm->GetOtherConfig().contains("hci-warn-before-shutdown"))
+            if (vm && vm->HciWarnBeforeShutdown())
             {
                 hciHosts.append(host->GetName());
                 break;

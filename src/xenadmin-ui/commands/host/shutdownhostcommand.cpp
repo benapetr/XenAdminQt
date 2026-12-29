@@ -30,8 +30,11 @@
 #include "../../mainwindow.h"
 #include "xenlib/xen/host.h"
 #include "xenlib/xen/pool.h"
+#include "xenlib/xen/vm.h"
+#include "xenlib/xencache.h"
 #include "xenlib/xen/actions/host/shutdownhostaction.h"
 #include <QMessageBox>
+#include <QPushButton>
 
 ShutdownHostCommand::ShutdownHostCommand(MainWindow* mainWindow, QObject* parent) : HostCommand(mainWindow, parent)
 {
@@ -79,19 +82,70 @@ void ShutdownHostCommand::Run()
     if (runnable.isEmpty())
         return;
 
-    // Show warning dialog
+    // C# ShutDownHostCommand.ConfirmationDialogText
+    bool hasRunningVMs = false;
+    QStringList hciHosts, coordinators;
+    for (const QSharedPointer<Host>& host : runnable)
+    {
+        if (host->HasRunningVMs())
+            hasRunningVMs = true;
+
+        for (const QSharedPointer<VM>& vm : host->GetResidentVMs())
+        {
+            if (vm && vm->HciWarnBeforeShutdown())
+            {
+                hciHosts.append(host->GetName());
+                break;
+            }
+        }
+
+        if (host->IsMaster() && host->GetCache()->Count(XenObjectType::Host) > 1)
+            coordinators.append(host->GetName());
+    }
+
     const int count = runnable.count();
-    const QString confirmTitle = count == 1 ? "Shutdown Host" : "Shutdown Hosts";
-    const QString confirmText = count == 1
-        ? QString("Shutting down host '%1' will shut down all VMs running on it.\n\n"
-                  "Are you sure you want to continue?")
-              .arg(runnable.first()->GetName())
-        : "Shutting down these hosts will shut down all VMs running on them.\n\n"
-          "Are you sure you want to continue?";
+    QString confirmText;
+    if (!hciHosts.isEmpty())
+    {
+        confirmText = hciHosts.count() == 1
+            ? tr("Shutting down a server will also shut down all the VMs running on it. '%1' is running a storage "
+                 "virtual appliance and shutting it down might impact the availability of your storage. "
+                 "Are you sure you want to continue?").arg(hciHosts.first())
+            : tr("Shutting down a server will also shut down all the VMs running on it. The following servers are "
+                 "running a storage virtual appliance and shutting them down might impact the availability of your "
+                 "storage:\n\n%1\n\nAre you sure you want to continue?").arg(hciHosts.join("\n"));
+    } else if (hasRunningVMs)
+    {
+        confirmText = count == 1
+            ? tr("Are you sure you want to shut down '%1'?\n\nThis will also shut down all the VMs currently running on it.")
+                  .arg(runnable.first()->GetName())
+            : tr("Are you sure you want to shut down the selected servers?\n\nThis will also shut down all the VMs currently running on them.");
+    } else
+    {
+        confirmText = count == 1
+            ? tr("Are you sure you want to shut down '%1'?").arg(runnable.first()->GetName())
+            : tr("Are you sure you want to shut down the selected servers?");
+    }
 
-    int ret = QMessageBox::warning(MainWindow::instance(), confirmTitle, confirmText, QMessageBox::Yes | QMessageBox::No);
+    if (!coordinators.isEmpty())
+    {
+        confirmText += "\n\n";
+        confirmText += coordinators.count() == 1
+            ? tr("%1 is the pool coordinator. It is strongly recommended to nominate a new coordinator for the pool "
+                 "before proceeding.").arg(coordinators.first())
+            : tr("%1 are pool coordinators. It is strongly recommended to nominate a new coordinator for each affected "
+                 "pool before proceeding.").arg(coordinators.join(", "));
+    }
 
-    if (ret != QMessageBox::Yes)
+    QMessageBox msgBox(MainWindow::instance());
+    msgBox.setWindowTitle(count == 1 ? tr("Shut Down Server") : tr("Shut Down Multiple Servers"));
+    msgBox.setText(confirmText);
+    msgBox.setIcon(QMessageBox::Warning);
+    QPushButton* yesButton = msgBox.addButton(tr("&Yes, Shut Down"), QMessageBox::YesRole);
+    QPushButton* noButton = msgBox.addButton(QMessageBox::No);
+    msgBox.setDefaultButton(noButton);
+    msgBox.exec();
+    if (msgBox.clickedButton() != yesButton)
         return;
 
     // As in C#, failures are reported in the events list

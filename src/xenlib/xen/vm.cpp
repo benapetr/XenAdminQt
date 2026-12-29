@@ -1743,6 +1743,11 @@ bool VM::IsRealVM() const
     return !this->IsTemplate() && !this->IsSnapshot() && !this->IsControlDomain();
 }
 
+bool VM::HciWarnBeforeShutdown() const
+{
+    return this->GetOtherConfig().contains("hci-warn-before-shutdown");
+}
+
 bool VM::IsXvaExportable() const
 {
     // Matches C# ExportVMCommand.IsVMExportable() filter: must be a real VM

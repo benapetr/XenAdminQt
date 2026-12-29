@@ -620,6 +620,9 @@ class XENLIB_EXPORT VM : public XenObject
          */
         bool IsRealVM() const;
 
+        //! Whether this is a storage virtual appliance: shutting down its server may take the storage away
+        bool HciWarnBeforeShutdown() const;
+
         /**
          * @brief Check whether this VM can be exported as XVA.
          *
