@@ -30,7 +30,6 @@
 
 #include "../../asyncoperation.h"
 #include <QtCore/QString>
-#include <QtCore/QStringList>
 
 class VM;
 
@@ -39,8 +38,8 @@ class VM;
  *
  * Deletes a VM snapshot by:
  * 1. Hard shutting down the snapshot if it's suspended
- * 2. Destroying owned VBDs (disks that belong to the snapshot)
- * 3. Destroying the snapshot VM itself
+ * 2. Destroying the snapshot VM itself
+ * 3. Destroying the disks that belong to the snapshot; the action fails if that fails
  *
  * Matches C# VMSnapshotDeleteAction (inherits from VMDestroyAction)
  */
@@ -61,7 +60,6 @@ class XENLIB_EXPORT VMSnapshotDeleteAction : public AsyncOperation
 
     private:
         QSharedPointer<VM> m_snapshot;
-        QStringList m_vbdsToDestroy_; // VBDs owned by the snapshot
 };
 
 #endif // VMSNAPSHOTDELETEACTION_H

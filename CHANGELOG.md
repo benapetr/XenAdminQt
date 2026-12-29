@@ -496,6 +496,8 @@ are omitted.
 - Saving a saved search under another name no longer replaces the original.
 - A finished VM export is no longer deleted when it cannot be given its final name; the
   message says where the complete file is.
+- Deleting a snapshot reports when one of its disks could not be deleted, instead of
+  leaving the disk behind unnoticed.
 
 ## [v0.2.0-beta] - 2026-11-26
 

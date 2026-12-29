@@ -10,6 +10,7 @@
 #include "xenlib/xen/actions/vm/vmcloneaction.h"
 #include "xenlib/xen/actions/vm/resumeandstartvmsaction.h"
 #include "xenlib/xen/actions/vm/vmdestroyaction.h"
+#include "xenlib/xen/actions/vm/vmsnapshotdeleteaction.h"
 #include "xenlib/xen/actions/vm/createcddriveaction.h"
 #include "xenlib/xen/sr.h"
 #include "xenlib/xen/resourcereport.h"
@@ -5907,6 +5908,67 @@ private slots:
         QVERIFY2(action->GetErrorMessage().contains(error), qPrintable(action->GetErrorMessage()));
         QVERIFY(*destroyed);
         QCOMPARE(QDir(dir.path()).entryList(QDir::Files), QStringList({"in.xva"}));
+    }
+
+    void snapshotDisksAreDeleted_data()
+    {
+        QTest::addColumn<QString>("refused");
+        QTest::addColumn<bool>("fails");
+        QTest::newRow("all deleted") << "" << false;
+        QTest::newRow("one refused") << "TEST_REASON" << true;
+        QTest::newRow("one already gone") << "HANDLE_INVALID" << false;
+    }
+
+    void snapshotDisksAreDeleted()
+    {
+        QFETCH(QString, refused);
+        QFETCH(bool, fails);
+        TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"),
+                                   QFINDTESTDATA("transport-testdata/server-key.pem"), {TransportTestServer::Login});
+        server.setKeepAlive();
+        server.setHandler([refused](const QString& method, const QJsonArray& params, QJsonValue& answer)
+        {
+            const QString ref = params.size() > 1 ? params.at(1).toString() : QString();
+            if (method == "VM.get_record")
+                answer = QJsonObject{{"power_state", "Halted"}, {"suspend_VDI", "OpaqueRef:NULL"}, {"VBDs", QJsonArray{"first", "second", "foreign"}}};
+            else if (method == "VBD.get_record")
+                answer = QJsonObject{{"VDI", "disk of " + ref}, {"other_config", ref == "foreign" ? QJsonObject() : QJsonObject{{"owner", ""}}}};
+            else if (method == "VDI.destroy" && ref == "disk of first" && !refused.isEmpty())
+                answer = QJsonObject{{"api_error", QJsonArray{refused, "VDI", ref}}};
+            else if (method.endsWith(".destroy"))
+                answer = "";
+            else
+                return false;
+            return true;
+        });
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+        const auto noSession = qScopeGuard([&connection]() { connection.SetSession(nullptr); });
+        XenCache* cache = connection.GetCache();
+        cache->Update(XenObjectType::VM, "snapshot", QVariantMap{{"name_label", "snapshot"}, {"is_a_snapshot", true}, {"power_state", "Halted"},
+                                                                 {"VBDs", QStringList{"first", "second", "foreign"}}});
+        for (const QString& name : {"first", "second", "foreign"})
+            cache->Update(XenObjectType::VBD, name, QVariantMap{{"VM", "snapshot"}, {"VDI", "disk of " + name},
+                                                                {"other_config", name == "foreign" ? QVariantMap() : QVariantMap{{"owner", ""}}}});
+
+        VMSnapshotDeleteAction action(cache->ResolveObject<VM>("snapshot"));
+        action.RunSync(&session);
+        QStringList deleted;
+        for (const QJsonObject& request : server.recordedRequests())
+        {
+            if (request.value("method").toString().endsWith(".destroy"))
+                deleted << request.value("params").toArray().at(1).toString();
+        }
+        QCOMPARE(deleted, QStringList({"snapshot", "disk of first", "disk of second"}));
+        QCOMPARE(action.HasError(), fails);
+        QCOMPARE(action.GetErrorMessage().contains(refused) && !refused.isEmpty(), fails);
     }
 
     void finishedExportIsKept_data()
