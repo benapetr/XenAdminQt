@@ -30,6 +30,8 @@
 
 #include "../command.h"
 
+class VM;
+
 class RevertToSnapshotCommand : public Command
 {
     Q_OBJECT
@@ -49,8 +51,8 @@ class RevertToSnapshotCommand : public Command
 
         // Check if snapshot can be reverted to
         bool canRevertToSnapshot() const;
-        void revertToSnapshot();
-        bool showConfirmationDialog();
+        QSharedPointer<VM> getSnapshot() const;
+        static void revert(QSharedPointer<VM> snapshot);
 };
 
 #endif // REVERTTOSNAPSHOTCOMMAND_H

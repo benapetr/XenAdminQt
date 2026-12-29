@@ -55,18 +55,24 @@ TakeSnapshotCommand::TakeSnapshotCommand(QSharedPointer<VM> vm, MainWindow* main
 
 void TakeSnapshotCommand::Run()
 {
-    // qDebug() << "TakeSnapshotCommand: Executing Take Snapshot command";
+    // Run action asynchronously (matches C# pattern - no modal dialog)
+    // Progress shown in status bar via OperationManager signals
+    if (VMSnapshotCreateAction* action = this->GetCreateSnapshotAction())
+        action->RunAsync(true);
+}
 
+VMSnapshotCreateAction* TakeSnapshotCommand::GetCreateSnapshotAction()
+{
     if (!this->CanRun())
     {
         qWarning() << "TakeSnapshotCommand: Cannot execute - VM doesn't support snapshots";
         QMessageBox::warning(nullptr, tr("Cannot Take Snapshot"),
                              tr("The selected VM does not support snapshot operations.\n"
                                 "Please ensure the VM is not a template and supports snapshots."));
-        return;
+        return nullptr;
     }
 
-    this->showSnapshotDialog();
+    return this->showSnapshotDialog();
 }
 
 bool TakeSnapshotCommand::CanRun() const
@@ -102,14 +108,14 @@ bool TakeSnapshotCommand::canTakeSnapshot() const
     return true;
 }
 
-void TakeSnapshotCommand::showSnapshotDialog()
+VMSnapshotCreateAction* TakeSnapshotCommand::showSnapshotDialog()
 {
     qDebug() << "TakeSnapshotCommand: Opening Take Snapshot dialog";
 
     if (!MainWindow::instance())
     {
         qWarning() << "TakeSnapshotCommand: No main window available";
-        return;
+        return nullptr;
     }
 
     QSharedPointer<VM> vm = this->getVM();
@@ -118,7 +124,7 @@ void TakeSnapshotCommand::showSnapshotDialog()
     {
         qWarning() << "TakeSnapshotCommand: Could not find VM data for vm";
         QMessageBox::warning(MainWindow::instance(), tr("Cannot Take Snapshot"), tr("Could not retrieve VM information."));
-        return;
+        return nullptr;
     }
 
     // Show the snapshot dialog
@@ -136,30 +142,31 @@ void TakeSnapshotCommand::showSnapshotDialog()
             MainWindow::instance()->GetConsolePanel()->SetCurrentSource(vm);
         }
 
-        this->executeSnapshotOperation(name, description, type, dialog.makeExportable());
+        return this->createAction(name, description, type, dialog.makeExportable());
     }
+    return nullptr;
 }
 
-void TakeSnapshotCommand::executeSnapshotOperation(const QString& name, const QString& description, VmSnapshotDialog::SnapshotType type, bool makeExportable)
+VMSnapshotCreateAction* TakeSnapshotCommand::createAction(const QString& name, const QString& description, VmSnapshotDialog::SnapshotType type, bool makeExportable)
 {
     emit snapshotStarted();
 
     if (!MainWindow::instance())
     {
         qWarning() << "TakeSnapshotCommand: No main window available";
-        return;
+        return nullptr;
     }
 
     QSharedPointer<VM> vm = this->getVM();
     if (!vm)
-        return;
+        return nullptr;
 
     XenConnection* conn = vm->GetConnection();
     if (!conn || !conn->IsConnected())
     {
         qWarning() << "TakeSnapshotCommand: Not connected";
         QMessageBox::critical(MainWindow::instance(), tr("Snapshot Error"), tr("Not connected to XenServer."));
-        return;
+        return nullptr;
     }
 
     // Convert dialog type to action type
@@ -213,8 +220,5 @@ void TakeSnapshotCommand::executeSnapshotOperation(const QString& name, const QS
     // Pass screenshot for checkpoint snapshots
     VMSnapshotCreateAction* action = new VMSnapshotCreateAction(vm, name, description, actionType, screenshot, MainWindow::instance());
     action->SetMakeExportable(makeExportable);
-
-    // Run action asynchronously (matches C# pattern - no modal dialog)
-    // Progress shown in status bar via OperationManager signals
-    action->RunAsync(true);
+    return action;
 }

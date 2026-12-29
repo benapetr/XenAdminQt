@@ -32,6 +32,7 @@
 #include "../../dialogs/vmsnapshotdialog.h"
 
 class VM;
+class VMSnapshotCreateAction;
 
 class TakeSnapshotCommand : public VMCommand
 {
@@ -46,14 +47,20 @@ class TakeSnapshotCommand : public VMCommand
         bool CanRun() const override;
         QString MenuText() const override;
 
+        /**
+         * Asks for the details of the snapshot. The caller runs the action; null if the user cancelled or the VM
+         * can't have a snapshot now, which the user is told (C# GetCreateSnapshotAction).
+         */
+        VMSnapshotCreateAction* GetCreateSnapshotAction();
+
     signals:
         void snapshotStarted();
 
     private:
         // Check if VM supports snapshot operations
         bool canTakeSnapshot() const;
-        void showSnapshotDialog();
-        void executeSnapshotOperation(const QString& name, const QString& description, VmSnapshotDialog::SnapshotType type, bool makeExportable);
+        VMSnapshotCreateAction* showSnapshotDialog();
+        VMSnapshotCreateAction* createAction(const QString& name, const QString& description, VmSnapshotDialog::SnapshotType type, bool makeExportable);
 };
 
 #endif // TAKESNAPSHOTCOMMAND_H

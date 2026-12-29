@@ -26,10 +26,12 @@
  */
 
 #include "reverttosnapshotcommand.h"
+#include "takesnapshotcommand.h"
 #include <QDebug>
 #include "../../mainwindow.h"
 #include "xenlib/xencache.h"
 #include "xenlib/xen/network/connection.h"
+#include "xenlib/xen/actions/vm/vmsnapshotcreateaction.h"
 #include "xenlib/xen/actions/vm/vmsnapshotrevertaction.h"
 #include "xenlib/xen/xenobject.h"
 #include "xenlib/xen/vm.h"
@@ -63,9 +65,41 @@ void RevertToSnapshotCommand::Run()
         return;
     }
 
-    if (this->showConfirmationDialog())
+    // The selection may change while a question is open
+    const QSharedPointer<VM> snapshot = this->getSnapshot();
+    const QSharedPointer<VM> vm = snapshot->SnapshotOf();
+    const bool canTakeSnapshot = vm && vm->GetAllowedOperations().contains("snapshot");
+
+    QString message = tr("Are you sure you want to revert to '%1'?").arg(snapshot->GetName());
+    const QString created = snapshot->SnapshotTime().toString("yyyy-MM-dd HH:mm:ss");
+    if (!created.isEmpty())
+        message += "\n" + tr("Created: %1").arg(created);
+    message += "\n\n" + tr("Reverting to this snapshot will revert the VM back to the point in time that the snapshot was created, "
+                           "and the current state of the VM will be lost.");
+
+    QMessageBox dialog(QMessageBox::Warning, tr("Revert to Snapshot"), message, QMessageBox::Yes | QMessageBox::No, MainWindow::instance());
+    dialog.setDefaultButton(QMessageBox::No);
+    QCheckBox takeSnapshot(tr("&Take a snapshot of the VM's current state and then revert"));
+    if (canTakeSnapshot)
     {
-        this->revertToSnapshot();
+        takeSnapshot.setChecked(true);
+        dialog.setCheckBox(&takeSnapshot);
+    }
+    if (dialog.exec() != QMessageBox::Yes)
+        return;
+
+    if (!canTakeSnapshot || !takeSnapshot.isChecked())
+    {
+        revert(snapshot);
+        return;
+    }
+
+    TakeSnapshotCommand command(vm, MainWindow::instance());
+    if (VMSnapshotCreateAction* action = command.GetCreateSnapshotAction())
+    {
+        // Only if the current state has really been saved
+        connect(action, &AsyncOperation::completed, MainWindow::instance(), [snapshot]() { revert(snapshot); });
+        action->RunAsync(true);
     }
 }
 
@@ -87,13 +121,7 @@ QString RevertToSnapshotCommand::MenuText() const
 bool RevertToSnapshotCommand::canRevertToSnapshot() const
 {
     const QString snapshotUuid = this->effectiveSnapshotUuid();
-    if (!MainWindow::instance() || snapshotUuid.isEmpty())
-        return false;
-
-    QSharedPointer<XenObject> selectedObject = this->GetObject();
-    if (!selectedObject)
-        return false;
-    QSharedPointer<VM> snapshot = selectedObject->GetCache()->ResolveObject<VM>(XenObjectType::VM, snapshotUuid);
+    const QSharedPointer<VM> snapshot = this->getSnapshot();
 
     if (!snapshot)
     {
@@ -147,79 +175,29 @@ bool RevertToSnapshotCommand::canRevertToSnapshot() const
     return true;
 }
 
-bool RevertToSnapshotCommand::showConfirmationDialog()
+QSharedPointer<VM> RevertToSnapshotCommand::getSnapshot() const
 {
     const QString snapshotUuid = this->effectiveSnapshotUuid();
-    QString snapshotName = snapshotUuid;
-    QString snapshotTime;
-
-    QSharedPointer<XenObject> selectedObject = this->GetObject();
-    if (!selectedObject)
-        return false;
-    QSharedPointer<VM> snapshot = selectedObject->GetCache()->ResolveObject<VM>(XenObjectType::VM, snapshotUuid);
-
-    if (!snapshot)
-        return false;
-
-    snapshotName = snapshot->GetName();
-    if (snapshotName.isEmpty())
-        snapshotName = snapshotUuid;
-
-    snapshotTime = snapshot->SnapshotTime().toString("yyyy-MM-dd HH:mm:ss");
-
-    QString message = tr("Are you sure you want to revert to this snapshot?\n\n"
-                         "This will undo all changes made to the VM since this snapshot was created.\n"
-                         "The VM will be stopped if it is currently running.\n\n"
-                         "Snapshot: %1")
-                          .arg(snapshotName);
-
-    if (!snapshotTime.isEmpty())
-        message += tr("\nCreated: %1").arg(snapshotTime);
-
-    message += tr("\n\nThis action cannot be undone.");
-
-    QMessageBox::StandardButton reply = QMessageBox::question(
-        MainWindow::instance(),
-        tr("Revert to Snapshot"),
-        message,
-        QMessageBox::Yes | QMessageBox::No,
-        QMessageBox::No);
-
-    return reply == QMessageBox::Yes;
+    const QSharedPointer<XenObject> selectedObject = this->GetObject();
+    if (snapshotUuid.isEmpty() || !selectedObject || !selectedObject->GetCache())
+        return QSharedPointer<VM>();
+    return selectedObject->GetCache()->ResolveObject<VM>(XenObjectType::VM, snapshotUuid);
 }
 
-void RevertToSnapshotCommand::revertToSnapshot()
+void RevertToSnapshotCommand::revert(QSharedPointer<VM> snapshot)
 {
-    const QString snapshotUuid = this->effectiveSnapshotUuid();
-    qDebug() << "RevertToSnapshotCommand: Reverting to snapshot:" << snapshotUuid;
-
-    if (!MainWindow::instance())
-    {
-        qWarning() << "RevertToSnapshotCommand: No main window available";
-        return;
-    }
-
-    QSharedPointer<XenObject> selectedObject = this->GetObject();
-    if (!selectedObject)
-    {
-        qWarning() << "RevertToSnapshotCommand: No selected object";
-        return;
-    }
-    QSharedPointer<VM> snapshot = selectedObject->GetCache()->ResolveObject<VM>(XenObjectType::VM, snapshotUuid);
-
-    XenConnection* conn = snapshot->GetConnection();
-    if (!conn || !conn->IsConnected())
+    XenConnection* connection = snapshot->GetConnection();
+    if (!connection || !connection->IsConnected())
     {
         qWarning() << "RevertToSnapshotCommand: Not connected";
         QMessageBox::critical(MainWindow::instance(), tr("Revert Error"), tr("Not connected to XenServer."));
         return;
     }
 
-    // Resolve snapshot VM from cache
-    if (!snapshot || !snapshot->IsValid())
+    if (!snapshot->IsValid())
     {
-        qWarning() << "RevertToSnapshotCommand: Failed to resolve snapshot VM";
-        QMessageBox::critical(MainWindow::instance(), tr("Revert Error"), tr("Failed to resolve snapshot VM."));
+        qWarning() << "RevertToSnapshotCommand: The snapshot is gone:" << snapshot->OpaqueRef();
+        QMessageBox::critical(MainWindow::instance(), tr("Revert Error"), tr("The snapshot no longer exists."));
         return;
     }
 

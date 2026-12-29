@@ -533,6 +533,8 @@ are omitted.
 - Bonding a NIC no longer takes the name of a VLAN interface on it away.
 - Remove Host is only offered for servers that aren't connected and for coordinators, and
   it says what will be removed.
+- Reverting to a snapshot offers to take a snapshot of the current state first. It no
+  longer crashes if the snapshot is deleted in the meantime.
 
 ## [v0.2.0-beta] - 2026-11-26
 
