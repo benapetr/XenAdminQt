@@ -642,7 +642,7 @@ class XENLIB_EXPORT VM : public XenObject
 
         /**
          * @brief Get operating system name from guest_metrics
-         * @return OS name string (e.g., "Ubuntu 20.04", "Windows Server 2019")
+         * @return OS name string (e.g., "Ubuntu 20.04", "Windows Server 2019"), "Unknown" if the VM didn't report any
          * 
          * C# equivalent: VM.GetOSName() extension method
          * Used by PropertyAccessors.Get(PropertyNames.os_name)

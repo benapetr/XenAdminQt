@@ -506,6 +506,8 @@ are omitted.
   what happens after they were chosen.
 - The first shared storage of a pool is also used for suspend images and crash dumps, and
   storage that is attached instead of created reliably becomes the default as well.
+- Operating system names of Windows VMs are shown without disk paths and without
+  'Microsoft'.
 
 ## [v0.2.0-beta] - 2026-11-26
 

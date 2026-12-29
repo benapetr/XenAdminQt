@@ -689,10 +689,7 @@ void GeneralTabPage::populateVMProperties()
     bool isSnapshot = vm->IsSnapshot();
 
     // OS Name / Guest Operating System
-    QString osName = vm->GetOSName();
-    if (osName.isEmpty())
-        osName = "Unknown";
-    this->addPropertyByKey(this->ui->pdSectionGeneral, "VM.OSName", osName);
+    this->addPropertyByKey(this->ui->pdSectionGeneral, "VM.OSName", vm->GetOSName());
 
     // Operating Mode (HVM vs PV)
     bool isHVM = vm->IsHVM();

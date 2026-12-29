@@ -1766,31 +1766,25 @@ bool VM::IsOvfExportable() const
 QString VM::GetOSName() const
 {
     // C# equivalent: VM.GetOSName()
-    // Gets OS name from guest_metrics.os_version["name"]
-    
-    if (!this->IsRealVM())
-        return QString();
-    
-    QString guestMetricsRef = this->GetGuestMetricsRef();
-    if (guestMetricsRef.isEmpty() || guestMetricsRef == XENOBJECT_NULL)
-        return QString();
-    
-    // Get guest_metrics from cache
-    XenConnection* conn = this->GetConnection();
-    if (!conn)
-        return QString();
-    
-    XenCache* cache = conn->GetCache();
-    if (!cache)
-        return QString();
-    
-    QVariantMap guestMetrics = cache->ResolveObjectData(XenObjectType::VMGuestMetrics, guestMetricsRef);
-    if (guestMetrics.isEmpty())
-        return QString();
-    
-    // Get os_version dictionary and extract "name" key
-    QVariantMap osVersion = guestMetrics.value("os_version").toMap();
-    return osVersion.value("name", QString()).toString();
+    XenCache* cache = this->GetConnection() ? this->GetConnection()->GetCache() : nullptr;
+    const QVariantMap guestMetrics = cache ? cache->ResolveObjectData(XenObjectType::VMGuestMetrics, this->GetGuestMetricsRef()) : QVariantMap();
+    QString name = guestMetrics.value("os_version").toMap().value("name").toString();
+
+    // Windows reports "Microsoft Windows 10 Pro|C:\Windows|\Device\Harddisk0\Partition2"
+    const int separator = name.indexOf('|');
+    if (separator > 0)
+        name.truncate(separator);
+
+    const QString vendor = "Microsoft";
+    if (name.startsWith(vendor) && name != vendor)
+    {
+        name.remove(0, vendor.size());
+        if (name.startsWith(QChar(0x00AE))) // Registered sign
+            name.remove(0, 1);
+        name = name.trimmed();
+    }
+
+    return name.isEmpty() ? QString("Unknown") : name;
 }
 
 bool VM::CanEditMemory() const

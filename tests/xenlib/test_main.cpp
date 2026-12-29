@@ -6053,6 +6053,32 @@ private slots:
                                                              "pool.set_suspend_image_SR OpaqueRef:p OpaqueRef:sr"}));
     }
 
+    void operatingSystemNames_data()
+    {
+        QTest::addColumn<QString>("reported");
+        QTest::addColumn<QString>("shown");
+        QTest::newRow("Linux") << "Debian GNU/Linux 12 (bookworm)" << "Debian GNU/Linux 12 (bookworm)";
+        QTest::newRow("Windows") << "Microsoft Windows Server 2019 Standard|C:\\Windows|\\Device\\Harddisk0\\Partition2"
+                                 << "Windows Server 2019 Standard";
+        QTest::newRow("registered sign") << QString::fromUtf8("Microsoft\u00AE Windows Vista|C:\\Windows") << "Windows Vista";
+        QTest::newRow("only the vendor") << "Microsoft" << "Microsoft";
+        QTest::newRow("empty") << "" << "Unknown";
+        QTest::newRow("no guest metrics") << QString() << "Unknown";
+    }
+
+    void operatingSystemNames()
+    {
+        QFETCH(QString, reported);
+        QFETCH(QString, shown);
+        XenConnection connection;
+        XenCache* cache = connection.GetCache();
+        if (!reported.isNull())
+            cache->Update(XenObjectType::VMGuestMetrics, "OpaqueRef:gm", QVariantMap{{"os_version", QVariantMap{{"name", reported}}}});
+        cache->Update(XenObjectType::VM, "OpaqueRef:vm", QVariantMap{{"name_label", "vm"},
+            {"guest_metrics", reported.isNull() ? XENOBJECT_NULL : "OpaqueRef:gm"}});
+        QCOMPARE(cache->ResolveObject<VM>("OpaqueRef:vm")->GetOSName(), shown);
+    }
+
     void finishedExportIsKept_data()
     {
         QTest::addColumn<bool>("blocked");
