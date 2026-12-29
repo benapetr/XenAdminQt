@@ -519,6 +519,7 @@ are omitted.
   of leaving a VM without the disc.
 - The snapshot tree shows the current state of the VM (Now) also if the VM is based on a
   snapshot.
+- Changing the position of a disk of a running VM no longer leaves the disk unplugged.
 
 ## [v0.2.0-beta] - 2026-11-26
 

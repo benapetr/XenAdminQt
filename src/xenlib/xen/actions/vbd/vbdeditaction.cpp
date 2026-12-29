@@ -30,6 +30,7 @@
 #include "../../xenapi/xenapi_VM.h"
 #include "../../session.h"
 #include <QVariantMap>
+#include <stdexcept>
 
 VbdEditAction::VbdEditAction(const QString& vbdRef,
                              const QString& vbdMode,
@@ -107,31 +108,12 @@ void VbdEditAction::run()
         // Step 3: Change device position if requested
         if (this->changeDevicePosition_)
         {
-            QString vmRef = XenAPI::VBD::get_VM(session, this->vbdRef_);
-            
+            // With another disk, the two swap their positions
+            QList<QPair<QString, QString>> positions;
             if (!this->otherVbdRef_.isEmpty())
-            {
-                // We're swapping device positions with another VBD
-                QString vbdOldUserdevice = XenAPI::VBD::get_userdevice(session, this->vbdRef_);
-
-                // Set other VBD to our old position (unplug first)
-                this->setUserDevice(vmRef, this->otherVbdRef_, vbdOldUserdevice, false);
-
-                // Set our VBD to the new position
-                this->setUserDevice(vmRef, this->vbdRef_, this->devicePosition_, true);
-
-                // Re-plug the other VBD if VM is running and plug is allowed
-                QString powerState = XenAPI::VM::get_power_state(session, vmRef);
-                QVariantList allowedOps = XenAPI::VBD::get_allowed_operations(session, this->otherVbdRef_);
-                if (powerState == "Running" && allowedOps.contains("plug"))
-                {
-                    XenAPI::VBD::plug(session, this->otherVbdRef_);
-                }
-            } else
-            {
-                // Simple device position change (no swap)
-                this->setUserDevice(vmRef, this->vbdRef_, this->devicePosition_, false);
-            }
+                positions.append({this->otherVbdRef_, XenAPI::VBD::get_userdevice(session, this->vbdRef_)});
+            positions.append({this->vbdRef_, this->devicePosition_});
+            this->setUserDevices(positions);
         }
 
         this->SetPercentComplete(100);
@@ -142,25 +124,44 @@ void VbdEditAction::run()
     }
 }
 
-void VbdEditAction::setUserDevice(const QString& vmRef, const QString& vbdRef, const QString& userdevice, bool plug)
+void VbdEditAction::setUserDevices(const QList<QPair<QString, QString>>& positions)
 {
     XenAPI::Session* session = this->GetSession();
-    QString powerState = XenAPI::VM::get_power_state(session, vmRef);
-    bool currentlyAttached = XenAPI::VBD::get_currently_attached(session, vbdRef);
-    QVariantList allowedOps = XenAPI::VBD::get_allowed_operations(session, vbdRef);
+    const bool running = XenAPI::VM::get_power_state(session, XenAPI::VBD::get_VM(session, this->vbdRef_)) == "Running";
 
-    // Unplug VBD if running and currently attached
-    if (powerState == "Running" && currentlyAttached && allowedOps.contains("unplug"))
+    // Unlike C#, what is unplugged here is always plugged in again, also if the guest doesn't release the other disk
+    QStringList unplugged;
+    QString error;
+    try
     {
-        XenAPI::VBD::unplug(session, vbdRef);
+        for (const QPair<QString, QString>& position : positions)
+        {
+            if (running && XenAPI::VBD::get_currently_attached(session, position.first) &&
+                XenAPI::VBD::get_allowed_operations(session, position.first).contains("unplug"))
+            {
+                XenAPI::VBD::unplug(session, position.first);
+                unplugged.append(position.first);
+            }
+        }
+        for (const QPair<QString, QString>& position : positions)
+            XenAPI::VBD::set_userdevice(session, position.first, position.second);
+    } catch (const std::exception& e)
+    {
+        error = QString::fromUtf8(e.what());
     }
 
-    // Set the new userdevice
-    XenAPI::VBD::set_userdevice(session, vbdRef, userdevice);
-
-    // Re-plug if requested and allowed
-    if (plug && allowedOps.contains("plug") && powerState == "Running")
+    for (const QString& vbdRef : unplugged)
     {
-        XenAPI::VBD::plug(session, vbdRef);
+        try
+        {
+            XenAPI::VBD::plug(session, vbdRef);
+        } catch (const std::exception& e)
+        {
+            if (error.isEmpty())
+                error = tr("The disk could not be plugged in again: %1").arg(QString::fromUtf8(e.what()));
+        }
     }
+
+    if (!error.isEmpty())
+        throw std::runtime_error(error.toStdString());
 }

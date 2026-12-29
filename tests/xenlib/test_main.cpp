@@ -3092,6 +3092,84 @@ private slots:
         QCOMPARE(changes(), (QStringList{"VBD.unplug", "VBD.set_userdevice"}));
     }
 
+    void movedDiskIsPluggedInAgain_data()
+    {
+        QTest::addColumn<QString>("other");
+        QTest::addColumn<QString>("state");
+        QTest::addColumn<QStringList>("attached");
+        QTest::addColumn<QString>("refused");
+        QTest::addColumn<QStringList>("changes");
+        QTest::addColumn<bool>("fails");
+        const QStringList both{"a", "b"};
+        QTest::newRow("free position") << "" << "Running" << both << "" << QStringList{"unplug a", "set a 1", "plug a"} << false;
+        QTest::newRow("swapped") << "b" << "Running" << both << "" << QStringList{"unplug b", "unplug a", "set b 0", "set a 1", "plug b", "plug a"} << false;
+        QTest::newRow("halted") << "b" << "Halted" << QStringList() << "" << QStringList{"set b 0", "set a 1"} << false;
+        QTest::newRow("other was unplugged") << "b" << "Running" << QStringList{"a"} << "" << QStringList{"unplug a", "set b 0", "set a 1", "plug a"} << false;
+        QTest::newRow("in use") << "b" << "Running" << both << "unplug a" << QStringList{"unplug b", "unplug a", "plug b"} << true;
+        QTest::newRow("not plugged in") << "b" << "Running" << both << "plug b"
+                                        << QStringList{"unplug b", "unplug a", "set b 0", "set a 1", "plug b", "plug a"} << true;
+    }
+
+    void movedDiskIsPluggedInAgain()
+    {
+        QFETCH(QString, other);
+        QFETCH(QString, state);
+        QFETCH(QStringList, attached);
+        QFETCH(QString, refused);
+        QFETCH(QStringList, changes);
+        QFETCH(bool, fails);
+        TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"), QFINDTESTDATA("transport-testdata/server-key.pem"), {TransportTestServer::Login});
+        server.setKeepAlive();
+        QMutex mutex;
+        QStringList made;
+        server.setHandler([&](const QString& method, const QJsonArray& params, QJsonValue& answer)
+        {
+            if (method == "session.login_with_password")
+                return false;
+            const QMutexLocker locker(&mutex);
+            const QString ref = params.size() > 1 ? params.at(1).toString() : QString();
+            answer = "";
+            if (method == "VM.get_power_state")
+                answer = state;
+            else if (method == "VBD.get_currently_attached")
+                answer = attached.contains(ref);
+            else if (method == "VBD.get_allowed_operations")
+                answer = QJsonArray{attached.contains(ref) ? "unplug" : "plug"};
+            else if (method == "VBD.get_mode")
+                answer = "RW";
+            else if (method == "VBD.get_qos_algorithm_params")
+                answer = QJsonObject();
+            else if (method == "VBD.get_userdevice")
+                answer = "0";
+            else if (method == "VBD.unplug" || method == "VBD.plug" || method == "VBD.set_userdevice")
+            {
+                const QString change = method == "VBD.set_userdevice" ? "set " + ref + " " + params.at(2).toString() : method.mid(4) + " " + ref;
+                made.append(change);
+                if (change == refused)
+                    answer = QJsonObject{{"api_error", QJsonArray{"DEVICE_DETACH_REJECTED", "VBD", ref, "busy"}}};
+                else if (method == "VBD.unplug")
+                    attached.removeAll(ref);
+                else if (method == "VBD.plug")
+                    attached.append(ref);
+            }
+            return true;
+        });
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected() && connection.IsConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+
+        VbdEditAction action("a", "RW", 0, true, other, "1", true);
+        action.RunSync(&session);
+        QCOMPARE(action.HasError(), fails);
+        const QMutexLocker locker(&mutex);
+        QCOMPARE(made, changes);
+    }
+
     // Removing the network of a physical NIC would make the servers forget the NIC
     void networksAreAutomaticUnlessTurnedOff()
     {

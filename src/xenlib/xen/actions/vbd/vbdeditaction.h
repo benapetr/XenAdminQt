@@ -29,6 +29,8 @@
 #define VBDEDITACTION_H
 
 #include "../../asyncoperation.h"
+#include <QList>
+#include <QPair>
 #include <QString>
 
 class VBD;
@@ -81,18 +83,8 @@ class XENLIB_EXPORT VbdEditAction : public AsyncOperation
         void run() override;
 
     private:
-        /**
-         * @brief Set userdevice and optionally plug/unplug VBD
-         *
-         * Mimics C# SetUserDevice() helper method. Unplugs VBD if running,
-         * sets userdevice, then re-plugs if requested and allowed.
-         *
-         * @param vmRef VM opaque reference
-         * @param vbdRef VBD opaque reference
-         * @param userdevice New userdevice value
-         * @param plug Whether to plug after setting userdevice
-         */
-        void setUserDevice(const QString& vmRef, const QString& vbdRef, const QString& userdevice, bool plug);
+        //! Moves disks to other positions (first the VBD, then its position). A running VM has to release them for that.
+        void setUserDevices(const QList<QPair<QString, QString>>& positions);
 
         QString vbdRef_;              //!< VBD opaque reference
         QString vbdMode_;             //!< New VBD mode ("RO" or "RW")
