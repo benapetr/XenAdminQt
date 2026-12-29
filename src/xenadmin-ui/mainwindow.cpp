@@ -832,11 +832,7 @@ void MainWindow::onConnectionAdded(XenConnection* connection)
 
     connect(connection, &XenConnection::CachePopulated, this, &MainWindow::onCachePopulated);
     connect(connection->GetCache(), &XenCache::objectChanged, this, &MainWindow::onCacheObjectChanged);
-    connect(connection->GetCache(), &XenCache::objectRemoved, this, [this](QSharedPointer<XenObject> object)
-    {
-        if (object && object->GetObjectType() == XenObjectType::VM && !object->OpaqueRef().isEmpty())
-            this->closeConsoleViewsForVmRef(object->OpaqueRef());
-    });
+    connect(connection->GetCache(), &XenCache::objectRemoved, this, &MainWindow::onCacheObjectRemoved);
     connect(connection, &XenConnection::ClearingCache, this, [this, conn]()
     {
         this->closeConsoleViewsForConnection(conn);
@@ -2871,6 +2867,49 @@ void MainWindow::onCacheObjectChanged(QSharedPointer<XenObject> object)
         }
         this->updateToolbarsAndMenus();
     }
+}
+
+void MainWindow::onCacheObjectRemoved(QSharedPointer<XenObject> object)
+{
+    if (!object)
+        return;
+
+    if (object->GetObjectType() == XenObjectType::VM)
+        this->closeConsoleViewsForVmRef(object->OpaqueRef());
+
+    // The placeholder of a server that has just connected is removed while the tree is being built
+    if (!object->OpaqueRef().startsWith("OpaqueRef:"))
+        return;
+
+    // As in C#, a deleted object leaves the selection, and the title, tabs and buttons follow that
+    const auto isRemoved = [&object](const QSharedPointer<XenObject>& other)
+    {
+        return other && other->GetObjectType() == object->GetObjectType() && other->OpaqueRef() == object->OpaqueRef()
+               && other->GetConnection() == object->GetConnection();
+    };
+    QTreeWidget* tree = this->GetServerTreeWidget();
+    QList<QTreeWidgetItem*> removed, left;
+    for (QTreeWidgetItem* item : tree->selectedItems())
+        (isRemoved(item->data(0, Qt::UserRole).value<QSharedPointer<XenObject>>()) ? removed : left).append(item);
+    const bool wasShown = isRemoved(this->m_currentObject); // The tree may be filtered
+    if (removed.isEmpty() && !wasShown)
+        return;
+
+    {
+        const QSignalBlocker blocker(tree);
+        tree->setCurrentItem(left.value(0), 0, QItemSelectionModel::NoUpdate);
+        for (QTreeWidgetItem* item : removed)
+            item->setSelected(false);
+    }
+    if (wasShown)
+    {
+        this->m_currentObject.clear();
+        this->m_lastSelectedRef.clear();
+    }
+    if (this->m_searchMode)
+        this->updateToolbarsAndMenus(); // The search stays
+    else
+        this->onNavigationPaneTreeViewSelectionChanged();
 }
 
 void MainWindow::onMessageReceived(const QString& messageRef, const QVariantMap& messageData)

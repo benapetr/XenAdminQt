@@ -180,6 +180,7 @@ class MainWindow : public QMainWindow
 
         // Cache update handler for refreshing selected object
         void onCacheObjectChanged(QSharedPointer<XenObject> object);
+        void onCacheObjectRemoved(QSharedPointer<XenObject> object);
 
         // XenAPI Message handlers for alert system (matches C# MainWindow.cs line 993 - MessageCollectionChanged)
         void onMessageReceived(const QString& messageRef, const QVariantMap& messageData);
