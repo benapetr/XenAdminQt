@@ -45,19 +45,15 @@
 
 namespace
 {
-    struct GpuSettingsKey
+    // GPUs with the same settings share a row (C# GpuSettings)
+    QString settingsOf(const QSharedPointer<PGPU>& pgpu)
     {
-        QString gpuName;
-        QStringList enabledTypeRefs;
-        QStringList supportedTypeRefs;
-
-        bool operator==(const GpuSettingsKey& other) const
-        {
-            return this->gpuName == other.gpuName
-                   && this->enabledTypeRefs == other.enabledTypeRefs
-                   && this->supportedTypeRefs == other.supportedTypeRefs;
-        }
-    };
+        QStringList enabled = pgpu->EnabledVGPUTypeRefs();
+        QStringList supported = pgpu->SupportedVGPUTypeRefs();
+        enabled.sort();
+        supported.sort();
+        return pgpu->GetName() + QLatin1Char('|') + enabled.join(QLatin1Char(',')) + QLatin1Char('|') + supported.join(QLatin1Char(','));
+    }
 }
 
 GpuTabPage::GpuTabPage(QWidget* parent) : BaseTabPage(parent), ui(new Ui::GpuTabPage)
@@ -127,6 +123,14 @@ bool GpuTabPage::shouldShowPlacementPolicyPanel() const
     return GpuHelpers::VGpuCapability(this->m_object->GetConnection());
 }
 
+bool GpuTabPage::isShownHere(const QSharedPointer<PGPU>& pgpu) const
+{
+    if (!this->m_object || !pgpu || !pgpu->IsValid() || pgpu->SupportedVGPUTypeRefs().isEmpty())
+        return false;
+
+    return this->m_object->GetObjectType() == XenObjectType::Pool || pgpu->GetHostRef() == this->m_object->OpaqueRef();
+}
+
 void GpuTabPage::rebuild()
 {
     while (QLayoutItem* item = this->ui->pageLayout->takeAt(0))
@@ -138,6 +142,7 @@ void GpuTabPage::rebuild()
     this->m_policyPanel = nullptr;
     this->m_noGpuLabelContainer = nullptr;
     this->m_rowsByPgpuRef.clear();
+    this->m_settingsByPgpuRef.clear();
 
     if (!this->m_object)
     {
@@ -148,20 +153,9 @@ void GpuTabPage::rebuild()
     XenCache* cache = this->m_object->GetCache();
     QList<QSharedPointer<PGPU>> pGpus = cache->GetAll<PGPU>(XenObjectType::PGPU);
     const bool isPool = this->m_object->GetObjectType() == XenObjectType::Pool;
-    const bool isHost = this->m_object->GetObjectType() == XenObjectType::Host;
-    const QString selectedHostRef = isHost ? this->m_object->OpaqueRef() : QString();
 
-    pGpus.erase(std::remove_if(pGpus.begin(), pGpus.end(), [&](const QSharedPointer<PGPU>& pgpu) {
-                    if (!pgpu || !pgpu->IsValid())
-                        return true;
-                    if (pgpu->SupportedVGPUTypeRefs().isEmpty())
-                        return true;
-                    if (isPool)
-                        return false;
-                    if (isHost)
-                        return pgpu->GetHostRef() != selectedHostRef;
-                    return true;
-                }),
+    pGpus.erase(std::remove_if(pGpus.begin(), pGpus.end(),
+                               [this](const QSharedPointer<PGPU>& pgpu) { return !this->isShownHere(pgpu); }),
                 pGpus.end());
 
     std::sort(pGpus.begin(), pGpus.end(), [&](const QSharedPointer<PGPU>& a, const QSharedPointer<PGPU>& b) {
@@ -183,31 +177,25 @@ void GpuTabPage::rebuild()
         this->ui->pageLayout->addWidget(this->m_policyPanel);
     }
 
-    QList<GpuSettingsKey> keyOrder;
+    QStringList keyOrder;
     QHash<QString, QList<QSharedPointer<PGPU>>> grouped;
     for (const QSharedPointer<PGPU>& pgpu : std::as_const(pGpus))
     {
-        QStringList enabled = pgpu->EnabledVGPUTypeRefs();
-        QStringList supported = pgpu->SupportedVGPUTypeRefs();
-        std::sort(enabled.begin(), enabled.end());
-        std::sort(supported.begin(), supported.end());
-
-        GpuSettingsKey key{ pgpu->GetName(), enabled, supported };
-        QString hashKey = key.gpuName + QLatin1Char('|') + key.enabledTypeRefs.join(QLatin1Char(',')) + QLatin1Char('|') + key.supportedTypeRefs.join(QLatin1Char(','));
-        if (!grouped.contains(hashKey))
+        const QString key = settingsOf(pgpu);
+        if (!grouped.contains(key))
             keyOrder.append(key);
-        grouped[hashKey].append(pgpu);
+        grouped[key].append(pgpu);
     }
 
-    for (const GpuSettingsKey& key : std::as_const(keyOrder))
+    for (const QString& key : std::as_const(keyOrder))
     {
-        QString hashKey = key.gpuName + QLatin1Char('|') + key.enabledTypeRefs.join(QLatin1Char(',')) + QLatin1Char('|') + key.supportedTypeRefs.join(QLatin1Char(','));
-        GpuRow* row = new GpuRow(this->m_object, grouped.value(hashKey), this->ui->pageContainer);
+        const QList<QSharedPointer<PGPU>> rowGpus = grouped.value(key);
+        GpuRow* row = new GpuRow(this->m_object, rowGpus, this->ui->pageContainer);
         this->ui->pageLayout->addWidget(row);
-        for (const QSharedPointer<PGPU>& pgpu : grouped.value(hashKey))
+        for (const QSharedPointer<PGPU>& pgpu : rowGpus)
         {
-            if (pgpu)
-                this->m_rowsByPgpuRef.insert(pgpu->OpaqueRef(), row);
+            this->m_rowsByPgpuRef.insert(pgpu->OpaqueRef(), row);
+            this->m_settingsByPgpuRef.insert(pgpu->OpaqueRef(), key);
         }
     }
 
@@ -234,27 +222,40 @@ void GpuTabPage::onCacheObjectChanged(QSharedPointer<XenObject> object)
     if (!object || !this->isVisible() || object->GetConnection() != this->m_connection)
         return;
 
-    if (object->GetObjectType() == XenObjectType::PGPU)
+    // A rebuild checks all GPUs again, so only do it when the rows are not right anymore
+    // (C# pgpu_PropertyChanged)
+    switch (object->GetObjectType())
     {
-        const QString ref = object->OpaqueRef();
-        GpuRow* row = this->m_rowsByPgpuRef.value(ref, nullptr);
-        if (row)
+        case XenObjectType::PGPU:
         {
-            QSharedPointer<PGPU> pgpu = qSharedPointerDynamicCast<PGPU>(object);
-            row->RefreshGpu(pgpu);
-            return;
+            const QSharedPointer<PGPU> pgpu = qSharedPointerDynamicCast<PGPU>(object);
+            GpuRow* row = this->m_rowsByPgpuRef.value(object->OpaqueRef(), nullptr);
+            const bool shown = this->isShownHere(pgpu);
+            if (shown != (row != nullptr) || (shown && settingsOf(pgpu) != this->m_settingsByPgpuRef.value(pgpu->OpaqueRef())))
+                this->rebuild();
+            else if (row)
+                row->RefreshGpu(pgpu);
+            break;
         }
-        this->rebuild();
-        return;
-    }
 
-    if (object->GetObjectType() == XenObjectType::GPUGroup
-        || object->GetObjectType() == XenObjectType::VGPU
-        || object->GetObjectType() == XenObjectType::VGPUType
-        || object->GetObjectType() == XenObjectType::Host
-        || object->GetObjectType() == XenObjectType::Pool)
-    {
-        this->rebuild();
+        case XenObjectType::VGPU:
+            for (auto it = this->m_rowsByPgpuRef.constBegin(); it != this->m_rowsByPgpuRef.constEnd(); ++it)
+                it.value()->RefreshGpu(this->m_connection->GetCache()->ResolveObject<PGPU>(it.key()));
+            break;
+
+        case XenObjectType::VGPUType:
+            this->rebuild();
+            break;
+
+        case XenObjectType::Host:
+        case XenObjectType::Pool:
+            // The licence decides whether vGPUs can be used; the panel follows its other changes itself
+            if (this->shouldShowPlacementPolicyPanel() != (this->m_policyPanel != nullptr))
+                this->rebuild();
+            break;
+
+        default:
+            break;
     }
 }
 

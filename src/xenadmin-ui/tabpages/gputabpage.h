@@ -89,11 +89,13 @@ class GpuTabPage : public BaseTabPage
     private:
         void rebuild();
         bool shouldShowPlacementPolicyPanel() const;
+        bool isShownHere(const QSharedPointer<PGPU>& pgpu) const;
 
         Ui::GpuTabPage* ui = nullptr;
         GpuPlacementPolicyPanel* m_policyPanel = nullptr;
         QWidget* m_noGpuLabelContainer = nullptr;
         QHash<QString, GpuRow*> m_rowsByPgpuRef;
+        QHash<QString, QString> m_settingsByPgpuRef; // What the GPU's row was made for
 };
 
 #endif // GPUTABPAGE_H

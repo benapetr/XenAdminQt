@@ -500,6 +500,8 @@ are omitted.
   leaving the disk behind unnoticed.
 - Choosing a tag from the list in a Tags search condition works, and the condition can
   also be 'Are empty' or 'Are not empty'.
+- The GPU tab shows the allowed vGPU types as soon as they are changed, and unchecked GPUs
+  stay unchecked when something else changes on the server.
 
 ## [v0.2.0-beta] - 2026-11-26
 
