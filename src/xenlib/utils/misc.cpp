@@ -147,6 +147,29 @@ bool Misc::ProductVersionAtLeast(const QString& version, const QString& minimum)
     return !version.isEmpty() && ProductVersionCompare(version, minimum) >= 0;
 }
 
+void Misc::ParseHostnamePort(const QString& server, QString& hostname, int& port)
+{
+    hostname = server.trimmed();
+
+    QString portText;
+    const int bracket = hostname.startsWith('[') ? hostname.indexOf(']') : -1;
+    if (bracket > 0)
+    {
+        if (hostname.mid(bracket + 1).startsWith(':'))
+            portText = hostname.mid(bracket + 2);
+        hostname = hostname.mid(1, bracket - 1);
+    } else if (hostname.count(':') == 1) // More of them are an IPv6 address
+    {
+        portText = hostname.section(':', 1);
+        hostname = hostname.section(':', 0, 0).trimmed();
+    }
+
+    bool ok = false;
+    const int number = portText.toInt(&ok);
+    if (ok && number > 0 && number <= 65535)
+        port = number;
+}
+
 QString Misc::FormatSize(qint64 bytes)
 {
     const qint64 KB = 1024;

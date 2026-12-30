@@ -228,6 +228,7 @@
 #include "controls/vmoperationmenu.h"
 #include "xenlib/xen/actions/meddlingactionmanager.h"
 #include "xenlib/xen/actions/gpu/gpuhelpers.h"
+#include "xenlib/utils/misc.h"
 #include "titlebar.h"
 
 MainWindow *MainWindow::g_instance = nullptr;
@@ -578,20 +579,9 @@ void MainWindow::connectToServer()
     if (dialog.exec() != QDialog::Accepted)
         return;
 
-    QString serverInput = dialog.serverInput();
-    QString hostname = serverInput;
+    QString hostname;
     int port = 443;
-    const int lastColon = serverInput.lastIndexOf(':');
-    if (lastColon > 0 && lastColon < serverInput.size() - 1)
-    {
-        bool ok = false;
-        int parsedPort = serverInput.mid(lastColon + 1).toInt(&ok);
-        if (ok)
-        {
-            hostname = serverInput.left(lastColon).trimmed();
-            port = parsedPort;
-        }
-    }
+    Misc::ParseHostnamePort(dialog.serverInput(), hostname, port);
 
     XenConnection* connection = new XenConnection(nullptr);
     Xen::ConnectionsManager::instance()->AddConnection(connection);

@@ -66,6 +66,15 @@ class Misc
          */
         static bool ProductVersionAtLeast(const QString& version, const QString& minimum);
 
+        /**
+         * @brief Split what a user entered for a server, such as "server:8443", "fe80::1" or "[fe80::1]:8443"
+         *
+         * @param server The text entered
+         * @param hostname Name or address, without brackets
+         * @param port Unchanged if the text has none
+         */
+        static void ParseHostnamePort(const QString& server, QString& hostname, int& port);
+
         static QString FormatSize(qint64 bytes);
 
         static QString FormatUptime(qint64 seconds);

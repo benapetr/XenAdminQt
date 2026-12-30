@@ -2,6 +2,7 @@
 #include "xenlib/xensearch/propertyaccessorhelper.h"
 #include "xenlib/xen/pool.h"
 #include "xenlib/xencache.h"
+#include "xenlib/utils/misc.h"
 #include "xenlib/xen/vif.h"
 #include "xenlib/xen/vm.h"
 #include "xenlib/xen/vdi.h"
@@ -507,6 +508,30 @@ private slots:
             {"body", "value: 50\nconfig:\n<variable><name value=\"sr_io_throughput_total_abc\"/><alarm_trigger_level value=\"0.5\"/><alarm_trigger_period value=\"60\"/></variable>"}}));
         QVERIFY2(alert->GetDescription().contains("50.0 MB/s"), qPrintable(alert->GetDescription()));
         QVERIFY2(alert->GetDescription().contains("512.0 KB/s"), qPrintable(alert->GetDescription()));
+    }
+
+    void serverAddressesMayHaveAPort_data()
+    {
+        QTest::addColumn<QString>("hostname");
+        QTest::addColumn<int>("port");
+        QTest::newRow("server") << "server" << 443;
+        QTest::newRow("server:8443") << "server" << 8443;
+        QTest::newRow(" 10.0.0.1:80 ") << "10.0.0.1" << 80;
+        QTest::newRow("fe80::1") << "fe80::1" << 443;
+        QTest::newRow("2001:db8::1:8443") << "2001:db8::1:8443" << 443;
+        QTest::newRow("[fe80::1]") << "fe80::1" << 443;
+        QTest::newRow("[fe80::1]:8443") << "fe80::1" << 8443;
+        QTest::newRow("server:") << "server" << 443;
+        QTest::newRow("server:99999") << "server" << 443;
+    }
+
+    void serverAddressesMayHaveAPort()
+    {
+        QString hostname;
+        int port = 443;
+        Misc::ParseHostnamePort(QTest::currentDataTag(), hostname, port);
+        QTEST(hostname, "hostname");
+        QTEST(port, "port");
     }
 
     void alertsGoWithTheirConnection()

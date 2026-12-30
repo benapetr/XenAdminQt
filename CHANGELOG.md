@@ -606,6 +606,8 @@ are omitted.
   small.
 - Performance graphs that show more than two days have dates on their axis instead of only
   the time of day.
+- Servers can be added by their IPv6 address, with or without a port ("fe80::1",
+  "[fe80::1]:8443").
 
 ## [v0.2.0-beta] - 2026-11-26
 

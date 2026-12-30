@@ -36,6 +36,7 @@
 #include "xenlib/xen/network/connectionsmanager.h"
 #include "xenlib/xen/network/connection.h"
 #include "xenlib/xencache.h"
+#include "xenlib/utils/misc.h"
 #include <QDebug>
 #include <QMessageBox>
 
@@ -83,21 +84,9 @@ void AddNewHostToPoolCommand::Run()
     if (dialog.exec() != QDialog::Accepted)
         return;
 
-    QString serverInput = dialog.serverInput();
-    QString hostname = serverInput;
+    QString hostname;
     int port = 443;
-
-    const int lastColon = serverInput.lastIndexOf(':');
-    if (lastColon > 0 && lastColon < serverInput.size() - 1)
-    {
-        bool ok = false;
-        const int parsedPort = serverInput.mid(lastColon + 1).toInt(&ok);
-        if (ok)
-        {
-            hostname = serverInput.left(lastColon).trimmed();
-            port = parsedPort;
-        }
-    }
+    Misc::ParseHostnamePort(dialog.serverInput(), hostname, port);
 
     XenConnection* connection = new XenConnection(nullptr);
     Xen::ConnectionsManager::instance()->AddConnection(connection);
