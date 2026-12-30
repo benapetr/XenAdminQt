@@ -38,6 +38,7 @@
 #include "xenlib/xencache.h"
 #include "xenlib/vmhelpers.h"
 #include "xenlib/xensearch/grouping.h"
+#include "xenlib/xensearch/groupingtag.h"
 #include "xenlib/xensearch/queryscope.h"
 #include "xenlib/xensearch/search.h"
 #include "xenlib/xensearch/query.h"
@@ -250,12 +251,15 @@ void NavigationView::SetNavigationMode(NavigationPane::NavigationMode mode)
     if (this->m_navigationMode != mode)
     {
         this->m_navigationMode = mode;
+        this->m_otherView = true;
         this->updateDragDropAvailability();
     }
 }
 
 void NavigationView::SetSavedSearch(const QString& uuid)
 {
+    if (this->m_savedSearchUuid != uuid)
+        this->m_otherView = true;
     this->m_savedSearchUuid = uuid;
 }
 
@@ -763,6 +767,11 @@ void NavigationView::persistSelection()
         this->m_savedSelectionRef.clear();
     }
 
+    // Groups and the root have no object. Those of another view are not looked for.
+    const bool isKept = currentItem && currentItem->isSelected() && !this->m_otherView;
+    this->m_savedGroup = isKept ? currentItem->data(0, Qt::UserRole + 3) : QVariant();
+    this->m_savedRoot = isKept && !currentItem->parent();
+    this->m_otherView = false;
 }
 
 void NavigationView::restoreSelection()
@@ -841,6 +850,24 @@ void NavigationView::restoreSelection()
             if (primaryItem)
                 break;
         }
+    }
+
+    if (!primaryItem && !firstRestoredItem)
+    {
+        if (const GroupingTag* group = GroupingTag::FromVariant(this->m_savedGroup))
+        {
+            for (QTreeWidgetItemIterator it(this->ui->treeWidget); *it && !primaryItem; ++it)
+            {
+                const GroupingTag* tag = GroupingTag::FromVariant((*it)->data(0, Qt::UserRole + 3));
+                if (tag && *tag == *group)
+                    primaryItem = *it;
+            }
+        } else if (this->m_savedRoot)
+        {
+            primaryItem = this->ui->treeWidget->topLevelItem(0);
+        }
+        if (primaryItem)
+            primaryItem->setSelected(true);
     }
 
     if (primaryItem)
