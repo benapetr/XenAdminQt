@@ -492,9 +492,12 @@ void SrStorageTabPage::requestSrRefresh(int delayMs)
     if (!this->m_object || !this->m_object->IsConnected())
         return;
 
-    auto request = [this]()
+    // Another object may be shown by then, or its server may be gone
+    auto request = [sr = this->m_object]()
     {
-        SrRefreshAction* action = new SrRefreshAction(this->m_object->GetConnection(), this->m_object->OpaqueRef());
+        if (!sr->IsConnected())
+            return;
+        SrRefreshAction* action = new SrRefreshAction(sr->GetConnection(), sr->OpaqueRef());
         action->RunAsync(true);
     };
 

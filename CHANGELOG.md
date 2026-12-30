@@ -692,6 +692,8 @@ are omitted.
   undocked.
 - Closing a console right after ejecting a DVD no longer crashes.
 - The GPU placement policy can be changed in the properties of a standalone server.
+- Selecting something else right after opening the storage tab no longer crashes or scans
+  the wrong storage.
 
 ## [v0.2.0-beta] - 2026-11-26
 
