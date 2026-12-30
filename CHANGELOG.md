@@ -677,6 +677,8 @@ are omitted.
 - An error is shown if storage is attached but can't be renamed, and a bond that can't be
   created no longer leaves a hidden network behind.
 - Detaching several disks no longer crashes if the VM disappears meanwhile.
+- Search results sorted by uptime or IP address are in the right order; they were compared
+  as text, so 10 days came before 2 days.
 
 ## [v0.2.0-beta] - 2026-11-26
 

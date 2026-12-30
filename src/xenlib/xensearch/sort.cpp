@@ -33,7 +33,9 @@
 #include "../utils/misc.h"
 #include <QDateTime>
 #include <QHash>
+#include <QHostAddress>
 #include <QScopedPointer>
+#include <cstring>
 
 using namespace XenSearch;
 #include <QDebug>
@@ -150,6 +152,15 @@ namespace
         }
     }
 
+    // C# ComparableAddress.CompareTo. Names come first.
+    int compareAddresses(const QString& a1, const QString& a2)
+    {
+        const Q_IPV6ADDR b1 = QHostAddress(a1).toIPv6Address();
+        const Q_IPV6ADDR b2 = QHostAddress(a2).toIPv6Address();
+        const int r = memcmp(&b1, &b2, sizeof(b1));
+        return r != 0 ? r : QString::localeAwareCompare(a1, a2);
+    }
+
     // C# IComparable.CompareTo for the values the sort properties return
     int compareValues(const QVariant& v1, const QVariant& v2)
     {
@@ -164,6 +175,19 @@ namespace
             const QDateTime t1 = v1.toDateTime();
             const QDateTime t2 = v2.toDateTime();
             return t1 < t2 ? -1 : (t1 > t2 ? 1 : 0);
+        }
+        if (v1.userType() == QMetaType::QStringList && v2.userType() == QMetaType::QStringList)
+        {
+            // Only the addresses are lists
+            const QStringList l1 = v1.toStringList();
+            const QStringList l2 = v2.toStringList();
+            for (int i = 0; i < qMin(l1.size(), l2.size()); ++i)
+            {
+                const int r = compareAddresses(l1.at(i), l2.at(i));
+                if (r != 0)
+                    return r;
+            }
+            return l1.size() < l2.size() ? -1 : (l1.size() > l2.size() ? 1 : 0);
         }
         return QString::localeAwareCompare(v1.toString(), v2.toString());
     }

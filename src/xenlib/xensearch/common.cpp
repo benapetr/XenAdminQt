@@ -526,7 +526,7 @@ QVariant PropertyAccessors::UptimeProperty(XenObject* o)
         if (uptimeSeconds < 0)
             return QVariant();
 
-        return Misc::FormatUptime(uptimeSeconds);
+        return uptimeSeconds;
     }
     
     Host* host = qobject_cast<Host*>(o);
@@ -536,7 +536,7 @@ QVariant PropertyAccessors::UptimeProperty(XenObject* o)
         if (uptimeSeconds < 0)
             return QVariant();
 
-        return Misc::FormatUptime(uptimeSeconds);
+        return uptimeSeconds;
     }
     
     return QVariant();

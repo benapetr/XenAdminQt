@@ -2250,6 +2250,29 @@ private slots:
         // Halted VMs have no CPU value; both missing compares equal, so later sorts decide
         QCOMPARE(Sort("cpu", true).Compare(vm2, vm10), 0);
         QCOMPARE(Sort("nonsense", true).Compare(vm2, vm10), 0);
+
+        // Uptime as a time, not as text, and addresses number by number
+        const qint64 now = QDateTime::currentSecsSinceEpoch();
+        const auto host = [cache, now](const QString& name, int days, const QStringList& addresses)
+        {
+            QVariantList pifs;
+            for (const QString& address : addresses)
+            {
+                cache->Update(XenObjectType::PIF, "OpaqueRef:" + name + address, QVariantMap{{"IP", address}});
+                pifs.append("OpaqueRef:" + name + address);
+            }
+            cache->Update(XenObjectType::Host, "OpaqueRef:" + name, QVariantMap{{"name_label", name}, {"PIFs", pifs},
+                {"other_config", QVariantMap{{"boot_time", QString::number(now - days * 86400)}}}});
+            return cache->ResolveObject<Host>(XenObjectType::Host, "OpaqueRef:" + name);
+        };
+        const QSharedPointer<Host> a = host("a", 2, {"10.0.0.9", "192.168.0.1"});
+        const QSharedPointer<Host> b = host("b", 10, {"10.0.0.10", "192.168.0.1"});
+        const QSharedPointer<Host> c = host("c", 3, {"10.0.0.10"});
+        QVERIFY(Sort("uptime", true).Compare(a.data(), b.data()) < 0);
+        QVERIFY(Sort("uptime", false).Compare(a.data(), b.data()) > 0);
+        QVERIFY(Sort("ip", true).Compare(a.data(), b.data()) < 0);
+        QVERIFY(Sort("ip", true).Compare(b.data(), c.data()) > 0);
+        QCOMPARE(Sort("ip", true).Compare(b.data(), b.data()), 0);
     }
 
     void iqnCheckFindsMissingAndDuplicateIqns()
