@@ -573,26 +573,6 @@
        <item row="0" column="1">
         <widget class="QComboBox" name="defaultSrCombo"/>
        </item>
-       <item row="1" column="0" colspan="2">
-        <widget class="QCheckBox" name="fullCopyCheckBox">
-         <property name="text">
-          <string>Make a full copy of the selected template disks</string>
-         </property>
-         <property name="checked">
-          <bool>true</bool>
-         </property>
-        </widget>
-       </item>
-       <item row="2" column="0" colspan="2">
-        <widget class="QCheckBox" name="thinProvisionCheckBox">
-         <property name="text">
-          <string>Use thin provisioning where possible</string>
-         </property>
-         <property name="checked">
-          <bool>true</bool>
-         </property>
-        </widget>
-       </item>
       </layout>
      </widget>
     </item>
@@ -724,16 +704,6 @@
          </property>
          <property name="checked">
           <bool>true</bool>
-         </property>
-        </widget>
-       </item>
-       <item>
-        <widget class="QCheckBox" name="createShortcutCheckBox">
-         <property name="text">
-          <string>Create shortcut in inventory</string>
-         </property>
-         <property name="checked">
-          <bool>false</bool>
          </property>
         </widget>
        </item>

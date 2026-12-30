@@ -643,6 +643,8 @@ are omitted.
 - The context menu of a VM's network interface only offers what is possible.
 - Names from the server are no longer shown as formatted text on the Snapshots, HA and
   Active Directory tabs.
+- Removed three options of the New VM wizard that had no effect: full copy, thin
+  provisioning and shortcut in the inventory.
 
 ## [v0.2.0-beta] - 2026-11-26
 
