@@ -312,7 +312,11 @@ Search* SearchTabPage::defaultSearch() const
 {
     QStringList refs;
     QStringList types;
-    if (this->m_connection && this->m_object && !this->m_object->OpaqueRef().isEmpty())
+    if (this->m_connection && this->m_object && this->m_object->GetObjectType() == XenObjectType::Folder)
+    {
+        refs.append(this->m_object->OpaqueRef());
+        types.append(this->m_object->GetObjectTypeName());
+    } else if (this->m_connection && this->m_object && !this->m_object->OpaqueRef().isEmpty())
     {
         // C# MainWindow: whatever is selected, its pool or standalone server is shown
         XenCache* cache = this->m_connection->GetCache();

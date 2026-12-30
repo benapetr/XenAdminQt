@@ -454,6 +454,10 @@ Search* Search::SearchFor(const QStringList& objectRefs, const QStringList& obje
             }
             QString name = QString("Pool: %1").arg(nameLabel);
             return new Search(query, poolGrouping, name, "", false);
+        } else if (objType == "folder")
+        {
+            delete scope;
+            return SearchForFolder(objRef);
         } else
         {
             return buildOverviewSearch(scope);
@@ -691,6 +695,7 @@ bool Search::PopulateAdapters(XenConnection* conn, const QList<IAcceptGroups*>& 
 
     int totalItems = 0;
     bool addedAny = false;
+    Grouping* const grouping = this->GetEffectiveGrouping();
 
     for (XenConnection* connection : connections)
     {
@@ -749,7 +754,7 @@ bool Search::PopulateAdapters(XenConnection* conn, const QList<IAcceptGroups*>& 
         totalItems += matchedObjects.count();
         setGroupingConnection(this->m_grouping, connection);
 
-        if (!this->m_grouping)
+        if (!grouping)
         {
             // C# LeafGroup.Populate sorts its items with Group.Compare
             const QList<Sort> sorting = this->m_sorting;
@@ -785,7 +790,7 @@ bool Search::PopulateAdapters(XenConnection* conn, const QList<IAcceptGroups*>& 
 
         for (IAcceptGroups* adapter : adapters)
         {
-            addedAny |= this->populateGroupedObjects(adapter, this->m_grouping, matchedObjects, 0, connection);
+            addedAny |= this->populateGroupedObjects(adapter, grouping, matchedObjects, 0, connection);
             adapter->FinishedInThisGroup(true);
         }
     }

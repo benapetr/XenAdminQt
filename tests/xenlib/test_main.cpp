@@ -588,6 +588,10 @@ private slots:
         // Folders in folders, first the folders and then the other objects
         QCOMPARE(shown(new Search(everything(), new FolderGrouping(nullptr), "", "", false)),
                  QStringList({"a:", ".b:", "..c:", "...deep", "..in b", ".empty:", ".in a", "b:", "z:", ".other"}));
+        // Only what is in the folder. The path above the results shows where it is.
+        QStringList inFolder = shown(Search::SearchFor({"/a"}, {"folder"}, &connection));
+        inFolder.sort();
+        QCOMPARE(inFolder, QStringList({"b", "empty", "in a"}));
     }
 
     void alertsGoWithTheirConnection()

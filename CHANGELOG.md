@@ -620,6 +620,8 @@ are omitted.
   Folders view.
 - The Folders view shows folders inside their parent folders instead of all of them next
   to each other.
+- The Search tab shows the contents of the selected folder instead of the overview of
+  everything, without its parent folders.
 
 ## [v0.2.0-beta] - 2026-11-26
 
