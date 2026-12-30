@@ -1247,9 +1247,11 @@ static QTcpSocket* connectGuest(const QString& ipAddress, int port, XenConnectio
     socket->connectToHost(ipAddress, port);
 
     // Keep this short to avoid UI stalls when multiple addresses are probed
-    if (!socket->waitForConnected(1000)) // 1 second timeout
+    const bool connected = socket->waitForConnected(1000); // 1 second timeout
+    // On macOS a refused connection can be reported as made, but then nobody is at the other end
+    if (!connected || socket->peerPort() == 0)
     {
-        const QString error = socket->errorString();
+        const QString error = connected ? QObject::tr("Connection refused") : socket->errorString();
         qDebug() << "XSVNCScreen: Connection failed:" << error;
         delete socket; // worker threads have no event loop for deleteLater
         throw std::runtime_error(error.toStdString());
