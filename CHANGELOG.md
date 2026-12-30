@@ -660,6 +660,7 @@ are omitted.
 - The Storage tab of servers and pools sorts sizes by their value, shows the names of the
   storage types, and shows hidden storage if hidden objects are shown.
 - The General tab remembers when all sections were collapsed.
+- Buttons with a menu, like the saved searches, can be opened with the keyboard.
 
 ## [v0.2.0-beta] - 2026-11-26
 

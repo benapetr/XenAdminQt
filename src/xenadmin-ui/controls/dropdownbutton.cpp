@@ -42,6 +42,13 @@ DropDownButton::DropDownButton(const QString& text, QWidget* parent) : QPushButt
     //       DoubleBuffered = true;
     //   }
     
+    // The keyboard, a shortcut or a screen reader. The mouse has opened the menu when the button was pressed.
+    connect(this, &QPushButton::clicked, this, [this]()
+    {
+        if (!this->m_releasingMouse)
+            this->showMenu();
+    });
+
     // Add padding on the right for the dropdown triangle
     this->setStyleSheet(this->styleSheet() + " padding-right: 20px;");
 }
@@ -104,14 +111,23 @@ void DropDownButton::mousePressEvent(QMouseEvent* event)
     
     QPushButton::mousePressEvent(event);
     
-    if (this->m_menu && !this->m_ignoreNextClick && event->button() == Qt::LeftButton)
-    {
-        // Show menu below the button
-        QPoint menuPos = this->mapToGlobal(QPoint(0, this->height()));
-        this->m_menu->exec(menuPos);
-    }
+    if (!this->m_ignoreNextClick && event->button() == Qt::LeftButton)
+        this->showMenu();
     
     this->m_ignoreNextClick = false;
+}
+
+void DropDownButton::mouseReleaseEvent(QMouseEvent* event)
+{
+    this->m_releasingMouse = true;
+    QPushButton::mouseReleaseEvent(event);
+    this->m_releasingMouse = false;
+}
+
+void DropDownButton::showMenu()
+{
+    if (this->m_menu)
+        this->m_menu->exec(this->mapToGlobal(QPoint(0, this->height())));
 }
 
 void DropDownButton::onMenuAboutToHide()

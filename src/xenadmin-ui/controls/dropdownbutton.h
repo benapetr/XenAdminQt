@@ -102,6 +102,7 @@ class DropDownButton : public QPushButton
          * C# equivalent: OnClick override (DropDownButton.cs lines 95-104)
          */
         void mousePressEvent(QMouseEvent* event) override;
+        void mouseReleaseEvent(QMouseEvent* event) override;
 
         /*!
          * \brief Paint the button with dropdown triangle
@@ -125,6 +126,10 @@ class DropDownButton : public QPushButton
     private:
         QMenu* m_menu;              ///< Dropdown menu
         bool m_ignoreNextClick;     ///< Flag to prevent menu re-opening
+        bool m_releasingMouse = false;
+
+        //! Show the menu below the button
+        void showMenu();
 };
 
 #endif // DROPDOWNBUTTON_H
