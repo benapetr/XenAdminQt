@@ -45,25 +45,6 @@ class XENLIB_EXPORT VMHelpers
 {
     public:
         /**
-         * @brief Get the "home" host for a VM
-         *
-         * A VM's "home" is determined by:
-         * 1. If it's a snapshot: the home of its snapshot_of VM
-         * 2. If it's a template (non-snapshot): null (templates don't have homes)
-         * 3. If Running or Paused: the resident_on host
-         * 4. If it has local storage: the storage host
-         * 5. If it has affinity set: the affinity host (if live)
-         * 6. Otherwise: null (offline VM with no affinity)
-         *
-         * This matches the C# VM.Home() method in VM.cs line 457-481
-         *
-         * @param conn XenLib instance for cache access
-         * @param vmRecord VM record containing all VM fields
-         * @return Host reference string, or empty string if no home
-         */
-        static QString getVMHome(XenConnection *conn, const QVariantMap& vmRecord);
-
-        /**
          * @brief Get the storage host for a VM
          *
          * Returns the host where the VM's storage is located (for non-shared storage).

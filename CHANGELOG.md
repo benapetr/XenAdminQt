@@ -631,6 +631,7 @@ are omitted.
   because of their distribution.
 - The status of the guest tools is shown correctly: drivers and management agent of
   Windows VMs, outdated tools, and VMs that aren't running or were just started.
+- Copy and Move VM no longer assume that a VM belongs to a home server that isn't running.
 
 ## [v0.2.0-beta] - 2026-11-26
 

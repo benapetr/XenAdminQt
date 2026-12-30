@@ -209,7 +209,7 @@ void CopyVMDialog::initialize()
 
         this->ui->srPicker->Populate(SrPicker::SRPickerType::Copy, 
                                      this->m_connection, 
-                                     VMHelpers::getVMHome(this->m_connection, this->m_vm->GetData()), 
+                                     this->m_vm->GetHomeRef(), 
                                      QString(), 
                                      vdiRefs);
     }

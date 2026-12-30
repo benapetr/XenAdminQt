@@ -111,7 +111,7 @@ void MoveVMDialog::initialize()
     // Populate SR picker with Move mode
     this->ui->srPicker->Populate(SrPicker::SRPickerType::Move,
                                  this->m_connection,
-                                 VMHelpers::getVMHome(this->m_connection, this->m_vm->GetData()),
+                                 this->m_vm->GetHomeRef(),
                                  QString(),
                                  QStringList()); // VDI refs not needed for Move mode
 
