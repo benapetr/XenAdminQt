@@ -676,6 +676,7 @@ are omitted.
 - Alerts about snapshot schedules say which schedule they are about.
 - An error is shown if storage is attached but can't be renamed, and a bond that can't be
   created no longer leaves a hidden network behind.
+- Detaching several disks no longer crashes if the VM disappears meanwhile.
 
 ## [v0.2.0-beta] - 2026-11-26
 

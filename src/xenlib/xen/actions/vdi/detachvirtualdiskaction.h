@@ -57,7 +57,7 @@ class XENLIB_EXPORT DetachVirtualDiskAction : public AsyncOperation
          * @param parent Parent object
          */
         explicit DetachVirtualDiskAction(const QString& vdiRef,
-                                         VM* vm,
+                                         const QSharedPointer<VM>& vm,
                                          QObject* parent = nullptr);
 
     protected:
@@ -66,7 +66,7 @@ class XENLIB_EXPORT DetachVirtualDiskAction : public AsyncOperation
     private:
         QString m_vdiRef;
         QString m_vbdRef;
-        VM* m_vm;
+        QSharedPointer<VM> m_vm;
 };
 
 #endif // DETACHVIRTUALDISKACTION_H

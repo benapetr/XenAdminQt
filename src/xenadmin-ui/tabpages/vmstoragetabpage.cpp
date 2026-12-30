@@ -1023,7 +1023,7 @@ void VMStorageTabPage::runDetachOperations(const QStringList& vdiRefs)
         {
             continue;
         }
-        operations.append(new DetachVirtualDiskAction(vdiRef, this->m_vm.data(), this));
+        operations.append(new DetachVirtualDiskAction(vdiRef, this->m_vm, this));
     }
 
     if (operations.isEmpty())

@@ -34,7 +34,7 @@
 #include "../../xenapi/xenapi_VBD.h"
 
 DetachVirtualDiskAction::DetachVirtualDiskAction(const QString& vdiRef,
-                                                 VM* vm,
+                                                 const QSharedPointer<VM>& vm,
                                                  QObject* parent)
     : AsyncOperation(vm->GetConnection(),
                      tr("Detaching disk from VM '%1'").arg(vm->GetName()),

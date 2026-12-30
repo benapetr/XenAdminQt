@@ -213,7 +213,7 @@ void DetachVirtualDiskCommand::Run()
             continue;
 
         // Create detach action
-        DetachVirtualDiskAction* action = new DetachVirtualDiskAction(vdi->OpaqueRef(), vm.data(), nullptr);
+        DetachVirtualDiskAction* action = new DetachVirtualDiskAction(vdi->OpaqueRef(), vm, nullptr);
 
         // Register with OperationManager for history tracking
 
