@@ -286,7 +286,7 @@ void CreatePoolAction::run()
             // belong to the GUI thread.
             QMetaObject::invokeMethod(memberConnection, [memberConnection]()
             {
-                memberConnection->EndConnect(true, false);
+                memberConnection->EndConnect();
                 Xen::ConnectionsManager::instance()->RemoveConnection(memberConnection);
                 memberConnection->deleteLater();
             }, Qt::BlockingQueuedConnection);

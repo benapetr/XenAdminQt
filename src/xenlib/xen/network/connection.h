@@ -124,7 +124,7 @@ class XENLIB_EXPORT XenConnection : public QObject
         static constexpr const char* CONNECTION_EXISTS = "CONNECTION_EXISTS";
 
         void BeginConnect(bool initiateCoordinatorSearch, const PasswordPrompt& promptForNewPassword = PasswordPrompt());
-        void EndConnect(bool clearCache = true, bool exiting = false);
+        void EndConnect(bool clearCache = true);
         /**
          * C# Interrupt: treat the connection as lost now (cancel its operations unless a disruption
          * is expected, clear the cache, schedule the reconnect or coordinator search), as after
@@ -278,7 +278,8 @@ class XENLIB_EXPORT XenConnection : public QObject
         void handleConnectFailure(const QSharedPointer<ConnectTask>& task, const QString& reason, const QStringList& description);
         //! Returns false if there is no search for the coordinator, or nothing left to try
         bool continueCoordinatorSearch(const QStringList& description);
-        void logoutSession(XenAPI::Session* session, bool exiting);
+        //! In the background, because the server may not answer. The application waits a few seconds for it at exit.
+        void logoutSession(XenAPI::Session* session);
         //! False if another connection already has the pool that these first events are about
         bool claimPool(const QSharedPointer<ConnectTask>& task, const QVariantList& events, QString* reason);
         void handleConnectionLostNewFlow(AsyncOperation* initiator = nullptr);

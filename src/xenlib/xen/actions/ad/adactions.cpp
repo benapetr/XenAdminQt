@@ -336,7 +336,7 @@ void AddRemoveSubjectsAction::run()
     if (logoutSelf)
     {
         XenConnection* connection = this->GetConnection();
-        QMetaObject::invokeMethod(connection, [connection]() { connection->EndConnect(true, false); }, Qt::QueuedConnection);
+        QMetaObject::invokeMethod(connection, [connection]() { connection->EndConnect(); }, Qt::QueuedConnection);
     }
 }
 

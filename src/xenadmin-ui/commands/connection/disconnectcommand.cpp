@@ -149,6 +149,6 @@ void DisconnectCommand::doDisconnect()
 
     MainWindow::instance()->ShowStatusMessage("Disconnecting...");
 
-    this->m_connection->EndConnect(true, false);
+    this->m_connection->EndConnect();
     MainWindow::instance()->SaveServerList();
 }

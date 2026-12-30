@@ -98,7 +98,7 @@ void ShutdownHostAction::run()
         {
             XenConnection* connection = this->GetConnection();
             if (connection)
-                connection->EndConnect(true, false);
+                connection->EndConnect();
         }
 
     } catch (const CancelledException&)

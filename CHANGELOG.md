@@ -707,6 +707,7 @@ are omitted.
   keys that can't be sent there no longer send an invalid code.
 - The same pool can no longer be added twice under different addresses. A message says
   that you are already connected to it.
+- The window closes immediately on exit, even if a server doesn't answer.
 
 ## [v0.2.0-beta] - 2026-11-26
 

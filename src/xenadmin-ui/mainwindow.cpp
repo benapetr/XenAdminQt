@@ -2118,7 +2118,7 @@ void MainWindow::closeEvent(QCloseEvent* event)
         for (XenConnection* connection : connections)
         {
             if (connection && (connection->IsConnected() || connection->InProgress()))
-                connection->EndConnect(true, true);
+                connection->EndConnect();
         }
     }
 

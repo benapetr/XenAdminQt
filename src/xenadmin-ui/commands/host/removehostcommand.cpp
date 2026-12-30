@@ -145,7 +145,7 @@ void RemoveHostCommand::ForgetConnection(XenConnection* connection)
         return;
 
     if (connection->IsConnected() || connection->InProgress())
-        connection->EndConnect(true, false);
+        connection->EndConnect();
 
     const QString hostname = connection->GetHostname();
     const int port = connection->GetPort();

@@ -209,7 +209,7 @@ void XenConnectionUI::ShowConnectingDialogError(QWidget* owner, XenConnection* c
                                           "Do you want to connect to the pool coordinator '%2'?").arg(oldHost, masterHost);
                 if (QMessageBox::question(owner, QObject::tr("Connect to Server"), prompt) == QMessageBox::Yes)
                 {
-                    connection->EndConnect(false, false);
+                    connection->EndConnect(false);
                     connection->SetFindingNewCoordinator(false);
                     connection->SetFindingNewCoordinatorStartedAt(QDateTime());
                     connection->SetHostname(masterHost);

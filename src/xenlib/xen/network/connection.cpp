@@ -223,7 +223,7 @@ XenConnection::XenConnection(QObject* parent) : QObject(parent), d(new Private)
 XenConnection::~XenConnection()
 {
     if (this->d->connectTask)
-        this->EndConnect(false, true);
+        this->EndConnect(false);
 
     // The connect thread uses this object until it notices that its task was ended.
     // DeleteLaterWhenIdle() is there to avoid this wait.
@@ -585,15 +585,8 @@ void XenConnection::BeginConnect(bool initiateCoordinatorSearch, const PasswordP
     thread->start();
 }
 
-void XenConnection::logoutSession(Session* session, bool exiting)
+void XenConnection::logoutSession(Session* session)
 {
-    if (exiting)
-    {
-        session->LogoutWithoutDisconnect();
-        session->deleteLater();
-        return;
-    }
-
     QPointer<Session> sessionPtr(session);
     QThread* logoutThread = QThread::create([sessionPtr]() {
         if (!sessionPtr)
@@ -606,9 +599,8 @@ void XenConnection::logoutSession(Session* session, bool exiting)
     logoutThread->start();
 }
 
-void XenConnection::EndConnect(bool clearCache, bool exiting)
+void XenConnection::EndConnect(bool clearCache)
 {
-    Q_UNUSED(exiting);
     const QSharedPointer<ConnectTask> task = this->d->connectTask;
     this->d->connectTask.reset();
 
@@ -625,7 +617,7 @@ void XenConnection::EndConnect(bool clearCache, bool exiting)
         Session* session = task->Session;
         task->Session = nullptr;
         if (session)
-            this->logoutSession(session, exiting);
+            this->logoutSession(session);
     }
     releasePool(this);
 
@@ -932,7 +924,7 @@ void XenConnection::handleConnectionLostNewFlow(AsyncOperation* initiator)
         this->d->lastConnectionFullName = QString("'%1' (%2)").arg(poolName, hostnameWithPort);
 
     const QStringList members = this->GetPoolMembers();
-    this->EndConnect(true, false);
+    this->EndConnect();
 
     if (!members.isEmpty() && coordinatorAddress == members.first() && members.size() > 1)
         this->SetCurrentPoolMemberIndex(1);
@@ -1119,7 +1111,7 @@ void XenConnection::handleConnectFailure(const QSharedPointer<ConnectTask>& task
     {
         // Lost during the first synchronization
         this->SetSession(nullptr);
-        this->logoutSession(task->Session, false);
+        this->logoutSession(task->Session);
         task->Session = nullptr;
         if (this->d->cache)
             this->d->cache->Clear();
