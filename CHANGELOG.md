@@ -636,6 +636,7 @@ are omitted.
 - With several servers, search results and the views of the resource tree have each group
   once and are sorted across all servers.
 - Performance graphs continue after a server stopped answering a request.
+- With too many consoles open, the one that wasn't used for the longest time is closed.
 
 ## [v0.2.0-beta] - 2026-11-26
 

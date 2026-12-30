@@ -230,6 +230,9 @@ class ConsolePanel : public QWidget
         //! Reference: C# Dictionary<VM, VNCView> vncViews
         QMap<QString, VNCView*> _vncViews;
 
+        //! VMs in the order in which their consoles were used, the last one at the end
+        QStringList m_useOrder;
+
         //! Current VM OpaqueRef
         QString m_currentVmRef;
 
@@ -264,7 +267,7 @@ class ConsolePanel : public QWidget
         /**
          * @brief Remove oldest cached console view to make room for new one
          *
-         * Removes first cached view (oldest) that is docked.
+         * Removes the docked view that wasn't used for the longest time.
          * Does not remove undocked views (user may still be viewing them).
          */
         void evictOldestView();

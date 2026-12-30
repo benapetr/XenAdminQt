@@ -245,6 +245,8 @@ void ConsolePanel::SetCurrentSource(QSharedPointer<XenObject> xen_obj)
 
     // Switch to view if different from active
     VNCView* targetView = this->_vncViews[vmRef];
+    this->m_useOrder.removeAll(vmRef);
+    this->m_useOrder.append(vmRef);
 
     if (this->_activeVNCView != targetView)
     {
@@ -529,36 +531,28 @@ void ConsolePanel::evictOldestView()
     qDebug() << "ConsolePanel: evictOldestView() - cache size:" << this->_vncViews.count();
 
     // C#: Lines 142-151
-    // Remove oldest (first) cached view that is docked
-
     int toRemoveCount = this->_vncViews.count() - MAX_ACTIVE_VM_CONSOLES + 1;
-    if (toRemoveCount <= 0)
-        return;
-
-    qDebug() << "ConsolePanel: Removing" << toRemoveCount << "oldest views";
-
-    // Iterate through cache and remove docked views until we've freed enough space
-    auto it = this->_vncViews.begin();
     int removed = 0;
-
-    while (it != this->_vncViews.end() && removed < toRemoveCount)
+    const QStringList order = this->m_useOrder;
+    for (const QString& vmRef : order)
     {
-        VNCView* view = it.value();
+        if (removed >= toRemoveCount)
+            break;
 
-        if (view->IsDocked())
-        {
-            qDebug() << "ConsolePanel: Evicting view for VM:" << it.key();
+        VNCView* view = this->_vncViews.value(vmRef);
+        if (view && !view->IsDocked())
+            continue;
 
-            if (view == this->_activeVNCView)
-                this->removeActiveView();
+        this->m_useOrder.removeAll(vmRef);
+        if (!view)
+            continue; // Closed since then
 
-            view->deleteLater();
-            it = this->_vncViews.erase(it);
-            removed++;
-        } else
-        {
-            ++it;
-        }
+        qDebug() << "ConsolePanel: Evicting view for VM:" << vmRef;
+        if (view == this->_activeVNCView)
+            this->removeActiveView();
+        this->_vncViews.remove(vmRef);
+        view->deleteLater();
+        removed++;
     }
 
     qDebug() << "ConsolePanel: Evicted" << removed << "views, cache size now:" << this->_vncViews.count();
