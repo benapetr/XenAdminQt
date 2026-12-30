@@ -151,6 +151,12 @@ PerformanceTabPage::PerformanceTabPage(QWidget* parent) : BaseTabPage(parent)
     connect(this->ui->moveUpButton, &QPushButton::clicked, this, &PerformanceTabPage::onMoveUpClicked);
     connect(this->ui->moveDownButton, &QPushButton::clicked, this, &PerformanceTabPage::onMoveDownClicked);
     connect(this->m_graphList, &GraphList::SelectedGraphChanged, this, &PerformanceTabPage::onGraphSelectionChanged);
+    connect(this->m_graphList, &GraphList::GraphsChanged, this, [this]()
+    {
+        // Not when the graphs of another object are loaded: it gets a maintainer of its own
+        if (this->m_archiveMaintainer && !this->m_needsVisibleInitialization)
+            this->m_archiveMaintainer->SetDataSourceIds(this->m_graphList->DisplayedUuids());
+    });
 
     QAction* newGraphAction = this->m_graphActionsMenu->addAction(tr("New Graph"));
     QAction* editGraphAction = this->m_graphActionsMenu->addAction(tr("Edit Graph"));

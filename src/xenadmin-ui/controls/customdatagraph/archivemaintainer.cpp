@@ -34,6 +34,7 @@
 #include "xenlib/xen/vm.h"
 #include "xenlib/xencache.h"
 #include "xenlib/xen/network/certificatemanager.h"
+#include <algorithm>
 #include <QEventLoop>
 #include <QHash>
 #include <QMetaObject>
@@ -475,7 +476,16 @@ namespace CustomDataGraph
 
     void ArchiveMaintainer::SetDataSourceIds(const QStringList& dataSourceIds)
     {
+        const QStringList previous = this->m_dataSourceIds;
         this->m_dataSourceIds = dataSourceIds;
+
+        // The history is only loaded at the start, and only for the shown data sources
+        const bool added = std::any_of(dataSourceIds.begin(), dataSourceIds.end(), [&previous](const QString& id) { return !previous.contains(id); });
+        if (added && this->m_running)
+        {
+            this->Stop();
+            this->Start();
+        }
     }
 
     QStringList ArchiveMaintainer::DataSourceIds() const

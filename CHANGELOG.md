@@ -665,6 +665,7 @@ are omitted.
   answered the first attempt yet.
 - A server certificate that was installed successfully is no longer reported as failed.
 - The console tab of storage with a driver domain shows the console of that VM.
+- A data source that is added to a performance graph shows its history right away.
 
 ## [v0.2.0-beta] - 2026-11-26
 
