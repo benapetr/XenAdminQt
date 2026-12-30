@@ -702,6 +702,7 @@ are omitted.
   pool, readable storage types and how the memory of a server is really used.
 - The migration network of a pool is shared with Xen Orchestra: each uses what was chosen
   in the other.
+- The Delete key no longer works as Backspace in some consoles on Linux.
 
 ## [v0.2.0-beta] - 2026-11-26
 

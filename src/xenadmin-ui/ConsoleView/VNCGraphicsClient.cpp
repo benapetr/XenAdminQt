@@ -1777,6 +1777,10 @@ quint32 VNCGraphicsClient::qtKeyToKeysymWithModifiers(Qt::Key key, Qt::KeyboardM
 {
     Q_UNUSED(modifiers); // Reserved for future use (e.g., detecting Alt+key combinations)
 
+    // On Linux its text is DEL, which is taken for Backspace below
+    if (key == Qt::Key_Delete)
+        return 0xFFFF;
+
     // First, try to use the text if it's a printable character
     // This handles keyboard layout, Shift, and Caps Lock automatically
     if (!text.isEmpty())
