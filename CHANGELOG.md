@@ -671,6 +671,8 @@ are omitted.
   running server. The tabs change when the server goes down or comes back.
 - The context menu of snapshots can create a VM, and the one of pools can create storage,
   add a server and reconnect as another user.
+- Ctrl+E exports the selected VM again. It was assigned to two menu entries, so it did
+  nothing.
 
 ## [v0.2.0-beta] - 2026-11-26
 
