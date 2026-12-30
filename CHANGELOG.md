@@ -682,6 +682,7 @@ are omitted.
 - Searches for the objects of a server find the virtual disks on its local storage.
 - A search for the objects on one network, grouped by network, no longer lists the other
   networks of these objects. The same goes for servers, storage and other related objects.
+- Cancelling "Custom..." in "Search for" keeps the types that were searched for before.
 
 ## [v0.2.0-beta] - 2026-11-26
 

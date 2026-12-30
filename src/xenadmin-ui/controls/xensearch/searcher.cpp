@@ -294,6 +294,7 @@ void SearchFor::onCustomDialogRequested()
         if (scope)
         {
             this->customValue_ = scope->GetObjectTypes();
+            this->savedTypes_ = this->customValue_;
             delete scope;
             
             // Update combo box to reflect custom selection
@@ -323,7 +324,10 @@ void SearchFor::SetQueryScope(QueryScope* scope)
 {
     this->autoSelecting_ = true;
     if (scope)
+    {
         this->customValue_ = scope->getObjectTypes();
+        this->savedTypes_ = this->customValue_;
+    }
     this->setFromScope(scope);
     this->autoSelecting_ = false;
 }
