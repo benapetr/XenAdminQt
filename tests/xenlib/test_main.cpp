@@ -585,6 +585,9 @@ private slots:
         QStringList all = shown(new Search(everything(), nullptr, "", "", false));
         all.sort();
         QCOMPARE(all, QStringList({"a", "b", "b", "c", "deep", "empty", "in a", "in b", "other", "z"}));
+        // Folders in folders, first the folders and then the other objects
+        QCOMPARE(shown(new Search(everything(), new FolderGrouping(nullptr), "", "", false)),
+                 QStringList({"a:", ".b:", "..c:", "...deep", "..in b", ".empty:", ".in a", "b:", "z:", ".other"}));
     }
 
     void alertsGoWithTheirConnection()

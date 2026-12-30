@@ -909,7 +909,7 @@ QList<QPair<XenObjectType, QString>> Search::getMatchedObjects(XenConnection* co
 
 bool Search::populateGroupedObjects(IAcceptGroups* adapter, Grouping* grouping, 
                                     const QList<QPair<XenObjectType, QString>>& objects,
-                                    int indent, XenConnection* conn)
+                                    int indent, XenConnection* conn, int level)
 {
     if (grouping)
         grouping->SetConnection(conn);
@@ -926,6 +926,7 @@ bool Search::populateGroupedObjects(IAcceptGroups* adapter, Grouping* grouping,
     QHash<QString, QList<QPair<XenObjectType, QString>>> groupedObjects;
     QHash<QString, QVariant> groupValueLookup; // Map string key back to original group value
     QList<QPair<XenObjectType, QString>> ungroupedObjects;
+    bool hasLevels = false; // A group that is a list, such as nested folders, has a level for each of its elements
 
     for (const auto& objPair : objects)
     {
@@ -978,8 +979,25 @@ bool Search::populateGroupedObjects(IAcceptGroups* adapter, Grouping* grouping,
             continue;
         }
 
-        for (const QVariant& value : groupValues)
+        for (QVariant value : groupValues)
         {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+            const bool isNested = value.typeId() == QMetaType::QVariantList;
+#else
+            const bool isNested = value.type() == QVariant::List;
+#endif
+            if (isNested)
+            {
+                hasLevels = true;
+                const QVariantList levels = value.toList();
+                if (level >= levels.size())
+                {
+                    ungroupedObjects.append(objPair); // It is directly in the group that is being filled
+                    continue;
+                }
+                value = levels.at(level);
+            }
+
             const QString groupKey = value.toString();
             if (groupKey.isEmpty())
                 continue;
@@ -1111,7 +1129,11 @@ bool Search::populateGroupedObjects(IAcceptGroups* adapter, Grouping* grouping,
         // Get subgrouping for this group
         Grouping* subgrouping = grouping->getSubgrouping(groupValue);
 
-        if (subgrouping)
+        if (hasLevels)
+        {
+            this->populateGroupedObjects(childAdapter, grouping, groupObjects, indent + 1, conn, level + 1);
+        }
+        else if (subgrouping)
         {
             // Recursively populate subgroups
             this->populateGroupedObjects(childAdapter, subgrouping, groupObjects, indent + 1, conn);

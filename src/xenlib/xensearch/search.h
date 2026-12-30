@@ -414,7 +414,7 @@ class Search
          * @param conn XenConnection instance for resolving data
          * @return true if any objects were added
          */
-        bool populateGroupedObjects(IAcceptGroups* adapter, Grouping* grouping, const QList<QPair<XenObjectType, QString>>& objects, int indent, XenConnection *conn);
+        bool populateGroupedObjects(IAcceptGroups* adapter, Grouping* grouping, const QList<QPair<XenObjectType, QString>>& objects, int indent, XenConnection *conn, int level = 0);
 
         Query* m_query;              // The query (what to match)
         Grouping* m_grouping;        // The grouping (how to organize)

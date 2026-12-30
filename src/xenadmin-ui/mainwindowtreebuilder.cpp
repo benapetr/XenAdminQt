@@ -490,7 +490,7 @@ MainWindowTreeNodeGroupAcceptor::MainWindowTreeNodeGroupAcceptor(QObject* highli
       treeViewForeColor_(treeViewForeColor),
       treeViewBackColor_(treeViewBackColor),
       highlightedDragTarget_(highlightedDragTarget),
-      index_(0)
+      index_(parent ? parent->childCount() : 0)
 {
 }
 
@@ -528,7 +528,21 @@ IAcceptGroups* MainWindowTreeNodeGroupAcceptor::Add(Grouping* grouping,
         if (conn && conn->GetCache() && !ref.isEmpty())
             obj = conn->GetCache()->ResolveObject(objectType, ref);
 
-        if (obj)
+        if (obj && obj->GetObjectType() == XenObjectType::Folder)
+        {
+            // Several servers can have the same folder
+            for (int i = 0; this->parent_ && !node && i < this->parent_->childCount(); ++i)
+            {
+                const auto shown = this->parent_->child(i)->data(0, Qt::UserRole).value<QSharedPointer<XenObject>>();
+                if (shown && shown->GetObjectType() == XenObjectType::Folder && shown->OpaqueRef() == ref)
+                    node = this->parent_->child(i);
+            }
+        }
+
+        if (node)
+        {
+            // The contents are added to those of the other server
+        } else if (obj)
         {
             if (QSharedPointer<Pool> pool = qSharedPointerDynamicCast<Pool>(obj))
                 node = this->addPoolNode(pool);

@@ -618,6 +618,8 @@ are omitted.
   certificates or updates that it shows change.
 - Searches for objects in a folder also find folders, and empty folders are shown in the
   Folders view.
+- The Folders view shows folders inside their parent folders instead of all of them next
+  to each other.
 
 ## [v0.2.0-beta] - 2026-11-26
 

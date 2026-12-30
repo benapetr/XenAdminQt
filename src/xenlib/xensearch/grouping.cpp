@@ -536,31 +536,17 @@ QIcon FolderGrouping::getGroupIcon(const QVariant& group) const
 
 QVariant FolderGrouping::getGroup(const QVariantMap& objectData, const QString& objectType) const
 {
-    if (objectType == "folder")
-    {
-        const QString folderRef = objectData.value("ref").toString();
-        const QString parent = FoldersManager::GetParent(folderRef);
-        if (parent.isEmpty() || parent == FoldersManager::PATH_SEPARATOR)
-            return QVariant();
-        QVariantList list;
-        list.append(parent);
-        return list;
-    }
+    // A folder is a group itself, below its parents
+    const QString path = objectType == "folder" ? objectData.value("ref").toString() : FoldersManager::FolderPathFromRecord(objectData);
 
-    const QString path = FoldersManager::FolderPathFromRecord(objectData);
-    if (path.isEmpty())
+    QVariantList levels;
+    for (const QString& folder : FoldersManager::AncestorFolders(path))
+        levels.append(folder);
+    if (levels.isEmpty())
         return QVariant();
 
-    const QStringList ancestors = FoldersManager::AncestorFolders(path);
-    if (ancestors.isEmpty())
-        return QVariant();
-
-    QVariantList nested;
-    QVariantList chain;
-    for (const QString& ancestor : ancestors)
-        chain.append(ancestor);
-    nested.append(chain);
-    return nested;
+    // One group that is several levels deep
+    return QVariantList{QVariant(levels)};
 }
 
 bool FolderGrouping::belongsAsGroupNotMember(const QVariantMap& objectData, const QString& objectType) const
@@ -568,9 +554,8 @@ bool FolderGrouping::belongsAsGroupNotMember(const QVariantMap& objectData, cons
     if (objectType != "folder")
         return false;
 
-    const QString folderRef = objectData.value("ref").toString();
-    const QString parent = FoldersManager::GetParent(folderRef);
-    return !parent.isEmpty() && parent == FoldersManager::PATH_SEPARATOR;
+    // All of them are shown as the folders that they are (C# FolderGroup)
+    return objectData.value("ref").toString() != FoldersManager::PATH_SEPARATOR;
 }
 
 bool FolderGrouping::equals(const Grouping* other) const
