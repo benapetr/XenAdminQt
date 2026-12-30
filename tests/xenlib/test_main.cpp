@@ -2786,7 +2786,7 @@ private slots:
         QVERIFY(transport && transport->IsTransportConnected());
         connection.EndConnect();
         QTRY_VERIFY_WITH_TIMEOUT(!transport->IsTransportConnected(), 5000);
-        QVERIFY(transport->SendRequest("{}", 1000).isEmpty()); // Whoever still has it gets an answer at once
+        QVERIFY_EXCEPTION_THROWN(session->SendApiRequest("{}"), std::runtime_error); // Whoever still has it gets an error at once
     }
 
     void objectsAreLockedWhileAnActionUsesThem()

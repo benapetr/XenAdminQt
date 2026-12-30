@@ -152,29 +152,6 @@ class XENLIB_EXPORT XenConnection : public QObject
         bool GetFromDialog() const;
         void SetFromDialog(bool fromDialog);
 
-        /**
-         * @brief Send an API request and BLOCK waiting for response
-         *
-         * This method queues the request to the worker thread and waits for the response.
-         * It blocks the calling thread, so avoid using from UI thread.
-         * For non-blocking operation, use sendRequestAsync() instead.
-         *
-         * @param data request body
-         * @return API response body (extracted from HTTP response)
-         */
-        QByteArray SendRequest(const QByteArray& data, int timeoutMs = 60000); // OBSOLETE: legacy direct request path
-
-        /**
-         * @brief Send an API request asynchronously (non-blocking)
-         *
-         * This method queues the request to the worker thread and returns immediately.
-         * Connect to the apiResponse() signal to receive the response.
-         *
-         * @param data request body
-         * @return Request ID (use to match with apiResponse signal)
-         */
-        int SendRequestAsync(const QByteArray& data); // OBSOLETE: legacy direct request path
-
         // Session association (for heartbeat and other operations)
         void SetSession(XenAPI::Session* session);
         XenAPI::Session* GetSession() const;
@@ -271,6 +248,12 @@ class XENLIB_EXPORT XenConnection : public QObject
         void onEventPollerConnectionLost();
 
     private:
+        friend class XenAPI::Session;
+
+        //! Sends a request over this transport and blocks until the response. Empty if there is none, also when this is not
+        //! the transport of a session. Everything else has to use Session::SendApiRequest(), which reports that as an error.
+        QByteArray SendRequest(const QByteArray& data, int timeoutMs = 60000);
+
         //! Connection orchestration thread: login / cache warm / event loop
         //! Returns false if it failed; exceptions mean the same
         bool connectWorkerThread(const QSharedPointer<ConnectTask>& task, QString* reason);

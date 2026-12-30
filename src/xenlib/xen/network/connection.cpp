@@ -1613,21 +1613,6 @@ QByteArray XenConnection::SendRequest(const QByteArray& data, int timeoutMs)
     return response;
 }
 
-int XenConnection::SendRequestAsync(const QByteArray& data)
-{
-    if (!this->d->worker || !this->d->worker->isRunning())
-    {
-        qWarning() << "XenConnection::sendRequestAsync: Not connected or no worker";
-        return -1;
-    }
-
-    // Queue request to worker thread and return immediately (non-blocking)
-    int requestId = this->d->worker->QueueRequest(data);
-
-    // Response will be delivered via apiResponse signal
-    return requestId;
-}
-
 // Worker signal handlers
 void XenConnection::onWorkerEstablished()
 {
