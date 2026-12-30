@@ -26,6 +26,7 @@
  */
 
 #include "deletevifaction.h"
+#include "../../failure.h"
 #include "../../network/connection.h"
 #include "../../session.h"
 #include "../../network.h"
@@ -91,19 +92,15 @@ void DeleteVIFAction::run()
                     XenAPI::VIF::unplug(GetSession(), m_vifRef);
                     qDebug() << "VIF unplugged successfully";
                     SetPercentComplete(50);
-                } catch (const std::exception& e)
+                } catch (const Failure& failure)
                 {
-                    QString error = e.what();
-                    // Ignore if already detached - this is expected in some cases
-                    if (!error.contains("DEVICE_ALREADY_DETACHED"))
+                    if (failure.errorCode() != Failure::DEVICE_ALREADY_DETACHED)
                     {
-                        qWarning() << "Unplug failed:" << error;
+                        qWarning() << "Unplug failed:" << failure.what();
                         throw;
-                    } else
-                    {
-                        qDebug() << "VIF already detached, continuing...";
-                        SetPercentComplete(50);
                     }
+                    qDebug() << "VIF already detached, continuing...";
+                    SetPercentComplete(50);
                 }
             } else
             {

@@ -632,6 +632,7 @@ are omitted.
 - The status of the guest tools is shown correctly: drivers and management agent of
   Windows VMs, outdated tools, and VMs that aren't running or were just started.
 - Copy and Move VM no longer assume that a VM belongs to a home server that isn't running.
+- Network cards that are already unplugged can be deleted and changed.
 
 ## [v0.2.0-beta] - 2026-11-26
 

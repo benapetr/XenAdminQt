@@ -13,6 +13,8 @@
 #include "xenlib/xen/actions/host/installservercertificateaction.h"
 #include "xenlib/xen/actions/network/destroybondaction.h"
 #include "xenlib/xen/actions/pool/createpoolaction.h"
+#include "xenlib/xen/actions/vif/deletevifaction.h"
+#include "xenlib/xen/actions/vif/updatevifaction.h"
 #include "xenlib/xen/actions/vm/vmcloneaction.h"
 #include "xenlib/xen/actions/vm/resumeandstartvmsaction.h"
 #include "xenlib/xen/actions/vm/vmdestroyaction.h"
@@ -665,6 +667,65 @@ private slots:
                       QVariantMap{{"power_state", state}, {"metrics", "OpaqueRef:metrics"}, {"guest_metrics", "OpaqueRef:guest"},
                                   {"HVM_boot_policy", "BIOS order"}, {"platform", QVariantMap{{"viridian", windows ? "true" : "false"}}}});
         QTEST(cache->ResolveObject<VM>("OpaqueRef:vm")->GetVirtualizationStatus(), "status");
+    }
+
+    void detachedNetworkCardsCanBeChanged_data()
+    {
+        QTest::addColumn<QString>("error");
+        QTest::addColumn<bool>("works");
+        QTest::newRow("detached") << "DEVICE_ALREADY_DETACHED" << true;
+        QTest::newRow("refused") << "DEVICE_DETACH_REJECTED" << false;
+    }
+
+    void detachedNetworkCardsCanBeChanged()
+    {
+        QFETCH(QString, error);
+        QFETCH(bool, works);
+        TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"), QFINDTESTDATA("transport-testdata/server-key.pem"),
+                                   QVector<TransportTestServer::Reply>(40, TransportTestServer::Truncated));
+        server.setHandler([error](const QString& method, const QJsonArray&, QJsonValue& answer)
+        {
+            answer = "";
+            if (method == "session.login_with_password")
+                answer = "OpaqueRef:session";
+            else if (method == "VIF.get_allowed_operations")
+                answer = QJsonArray{"unplug"};
+            else if (method == "VIF.unplug")
+                answer = QJsonObject{{"api_error", QJsonArray{error, "OpaqueRef:vif"}}};
+            else if (method == "Async.VIF.create")
+                answer = "OpaqueRef:task";
+            else if (method == "task.get_record")
+                answer = QJsonObject{{"status", "success"}, {"progress", 1.0}, {"result", "OpaqueRef:new"}};
+            return true;
+        });
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "root", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected(), 10000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("root", "test"));
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+        const auto end = qScopeGuard([&connection]() { connection.SetSession(nullptr); });
+        connection.GetCache()->Update(XenObjectType::VM, "OpaqueRef:vm", QVariantMap{{"name_label", "vm"}, {"power_state", "Running"}});
+        connection.GetCache()->Update(XenObjectType::VIF, "OpaqueRef:vif", QVariantMap{{"VM", "OpaqueRef:vm"}});
+
+        const auto calls = [&server]()
+        {
+            int count = 0;
+            for (const QJsonObject& request : server.recordedRequests())
+                count += request.value("method").toString() == "VIF.destroy";
+            return count;
+        };
+        DeleteVIFAction remove(&connection, "OpaqueRef:vif");
+        remove.RunSync(&session);
+        QCOMPARE(!remove.HasError(), works);
+        QCOMPARE(calls(), works ? 1 : 0);
+        UpdateVIFAction update(&connection, "OpaqueRef:vm", "OpaqueRef:vif", QVariantMap{{"VM", "OpaqueRef:vm"}});
+        update.RunSync(&session);
+        QCOMPARE(!update.HasError(), works);
+        QCOMPARE(calls(), works ? 2 : 0);
     }
 
     void alertsGoWithTheirConnection()

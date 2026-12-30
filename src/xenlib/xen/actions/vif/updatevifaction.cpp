@@ -26,6 +26,7 @@
  */
 
 #include "updatevifaction.h"
+#include "../../failure.h"
 #include "../../network/connection.h"
 #include "../../session.h"
 #include "../../network.h"
@@ -98,18 +99,14 @@ void UpdateVIFAction::run()
                 {
                     XenAPI::VIF::unplug(GetSession(), m_oldVifRef);
                     qDebug() << "Old VIF unplugged successfully";
-                } catch (const std::exception& e)
+                } catch (const Failure& failure)
                 {
-                    QString error = e.what();
-                    // Ignore if already detached
-                    if (!error.contains("DEVICE_ALREADY_DETACHED"))
+                    if (failure.errorCode() != Failure::DEVICE_ALREADY_DETACHED)
                     {
-                        qWarning() << "Unplug failed:" << error;
+                        qWarning() << "Unplug failed:" << failure.what();
                         throw;
-                    } else
-                    {
-                        qDebug() << "VIF already detached, continuing...";
                     }
+                    qDebug() << "VIF already detached, continuing...";
                 }
             }
         }
