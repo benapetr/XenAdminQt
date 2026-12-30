@@ -28,6 +28,7 @@
 // consolesoptionspage.cpp - Console settings options page
 #include "consolesoptionspage.h"
 #include "../../settingsmanager.h"
+#include "../../ConsoleView/RdpClient.h"
 
 ConsolesOptionsPage::ConsolesOptionsPage(QWidget* parent)
     : IOptionsPage(parent), ui(new Ui::ConsolesOptionsPage)
@@ -61,12 +62,7 @@ QIcon ConsolesOptionsPage::GetImage() const
 void ConsolesOptionsPage::Build()
 {
     // Matches C# ConsolesOptionsPage.Build()
-    const bool rdpSupported =
-#ifdef HAVE_FREERDP
-        true;
-#else
-        false;
-#endif
+    const bool rdpSupported = RdpClient::IS_FINISHED;
 
     // Fullscreen shortcut keys
     this->buildKeyCodeListBox();
@@ -87,11 +83,11 @@ void ConsolesOptionsPage::Build()
     this->ui->ConnectToServerConsoleCheckBox->setChecked(settings.GetConsoleConnectToServerConsole());
 
     // The clipboard setting also applies to VNC consoles (C# VNCGraphicsClient), so it
-    // stays available in builds without FreeRDP
+    // stays available
     this->ui->RDPGroupBox->setEnabled(rdpSupported);
     if (!rdpSupported)
     {
-        const QString reason = tr("RDP options are unavailable because this build was compiled without FreeRDP support.");
+        const QString reason = tr("Remote Desktop consoles are not supported yet.");
         this->ui->RDPGroupBox->setToolTip(reason);
     }
     else
@@ -186,12 +182,7 @@ void ConsolesOptionsPage::Save()
 {
     // Matches C# ConsolesOptionsPage.Save()
     SettingsManager& settings = SettingsManager::instance();
-    const bool rdpSupported =
-#ifdef HAVE_FREERDP
-        true;
-#else
-        false;
-#endif
+    const bool rdpSupported = RdpClient::IS_FINISHED;
 
     // Keyboard shortcuts
     settings.SetConsoleFullScreenShortcutKey(this->ui->KeyComboListBox->currentIndex());

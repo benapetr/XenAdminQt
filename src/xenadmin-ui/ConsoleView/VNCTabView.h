@@ -434,6 +434,8 @@ class VNCTabView : public QWidget
          * Reference: VNCTabView.cs lines 592-598
          */
         void enableRDPIfCapable();
+        void setToggleButtonEnabled(bool enabled); //!< Except while it is only a placeholder
+        bool isRdpPlaceholder() const; //!< The button would switch to Remote Desktop, which isn't finished
 
         /**
          * @brief Update button states and labels based on protocol

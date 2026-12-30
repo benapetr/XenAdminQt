@@ -28,6 +28,7 @@
 #include "VNCTabView.h"
 #include "ui_VNCTabView.h"
 #include "XSVNCScreen.h"
+#include "RdpClient.h"
 #include "FullScreenForm.h"
 #include "sshcommand.h"
 #include "../widgets/isodropdownbox.h"
@@ -188,7 +189,7 @@ VNCTabView::VNCTabView(VNCView* parent, QSharedPointer<VM> vm, const QString& el
         // Control domain zero never has RDP
         hideToggleButton = true;
         qDebug() << "VNCTabView: Hiding toggle console button (control domain zero)";
-    } else if (vm->IsHVM() && !this->hasRDP(vm))
+    } else if (vm->IsHVM() && !this->canEnableRDPForVm())
     {
         // Linux HVM without RDP (only VNC available)
         hideToggleButton = true;
@@ -235,6 +236,7 @@ VNCTabView::VNCTabView(VNCView* parent, QSharedPointer<VM> vm, const QString& el
 
     // Set toggle console button label
     this->ui->toggleConsoleButton->setText(guessNativeConsoleLabel());
+    this->setToggleButtonEnabled(true);
 
     // Update UI elements
     this->UpdateFullScreenButton();
@@ -437,7 +439,7 @@ void VNCTabView::DisableToggleVNCButton()
 void VNCTabView::EnableToggleVNCButton()
 {
     qDebug() << "VNCTabView: enableToggleVNCButton()";
-    this->ui->toggleConsoleButton->setEnabled(true);
+    this->setToggleButtonEnabled(true);
 }
 
 void VNCTabView::UpdateDockButton()
@@ -768,7 +770,7 @@ void VNCTabView::onToggleConsoleButtonClicked()
     // Reference: XenAdmin/ConsoleView/VNCTabView.cs lines 1143-1241
     qDebug() << "VNCTabView: onToggleConsoleButtonClicked()";
 
-    if (!this->m_vncScreen)
+    if (!this->m_vncScreen || this->isRdpPlaceholder())
         return;
 
     bool rdp = (m_toggleToXVNCorRDP == RDP);
@@ -1051,7 +1053,7 @@ void VNCTabView::onDetectRDP()
         if (this->m_vncScreen && this->m_vncScreen->GetUseVNC())
             this->ui->toggleConsoleButton->setText(canEnableRDP() ? tr("Enable Remote Desktop") : tr("Switch to Remote Desktop"));
 
-        this->ui->toggleConsoleButton->setEnabled(true);
+        this->setToggleButtonEnabled(true);
         updateTooltipOfToggleButton();
         
         // Auto-switch to RDP if setting enabled and user hasn't manually switched
@@ -1270,8 +1272,11 @@ void VNCTabView::registerEventListeners()
                     {
                         // RDP availability is in 'other' (C# guestMetrics_PropertyChanged). The button of a guest with
                         // its own VNC server switches between that and the text console.
-                        if (this->m_toggleToXVNCorRDP == RDP)
+                        if (this->m_toggleToXVNCorRDP == RDP && this->m_vm->IsHVM())
+                        {
+                            this->enableRDPIfCapable();
                             this->onDetectRDP();
+                        }
 
                         QSharedPointer<XenObject> metrics = this->m_vm->GetCache()->ResolveObject(XenObjectType::VMGuestMetrics, this->_guestMetricsRef);
                         const QVariant networks = metrics ? metrics->GetData().value("networks") : QVariant();
@@ -1567,7 +1572,7 @@ void VNCTabView::maybeEnableButton()
     // C#: if (vncScreen != null && (!vncScreen.UseVNC || !vncScreen.UseSource))
     if (this->m_vncScreen && (!this->m_vncScreen->GetUseVNC() || !this->m_vncScreen->GetUseSource()))
     {
-        this->ui->toggleConsoleButton->setEnabled(true);
+        this->setToggleButtonEnabled(true);
     }
 }
 
@@ -1765,7 +1770,17 @@ void VNCTabView::enableRDPIfCapable()
 
     // C#: toggleConsoleButton.Visible = toggleConsoleButton.Enabled = enable;
     this->ui->toggleConsoleButton->setVisible(enable);
-    this->ui->toggleConsoleButton->setEnabled(enable);
+    this->setToggleButtonEnabled(enable);
+}
+
+void VNCTabView::setToggleButtonEnabled(bool enabled)
+{
+    this->ui->toggleConsoleButton->setEnabled(enabled && !this->isRdpPlaceholder());
+}
+
+bool VNCTabView::isRdpPlaceholder() const
+{
+    return !RdpClient::IS_FINISHED && this->m_toggleToXVNCorRDP == RDP;
 }
 
 /**
@@ -1993,7 +2008,7 @@ void VNCTabView::updateTooltipOfToggleButton()
     if (this->hasRDP(this->m_vm) || rdpControlEnabledForVm(this->m_vm))
     {
         // Clear tooltip when RDP is available
-        this->ui->toggleConsoleButton->setToolTip("");
+        this->ui->toggleConsoleButton->setToolTip(this->isRdpPlaceholder() ? tr("Remote Desktop consoles are not supported yet.") : QString());
     } else
     {
         // Show informative tooltip when RDP is not available
@@ -2295,7 +2310,7 @@ bool VNCTabView::canEnableRDPForVm() const
     if (this->m_vm->IsTemplate() || this->m_vm->IsSnapshot())
         return false;
 
-    return true;
+    return this->rdpControlEnabledForVm(this->m_vm);
 }
 
 bool VNCTabView::isCurrentVMWindows() const

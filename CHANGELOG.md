@@ -718,6 +718,8 @@ are omitted.
 - Commands for VMs, disks and storage are disabled while another action is using them.
 - The storage and VM wizards say what is missing, name new disks after the VM and keep to
   the memory limits of the template.
+- The button and the options for Remote Desktop consoles are shown disabled until such
+  consoles are supported. The button no longer turns Remote Desktop on inside the VM.
 
 ## [v0.2.0-beta] - 2026-11-26
 

@@ -73,7 +73,8 @@ Native `.deb` packaging additionally requires `debhelper` and `dpkg-dev`.
 For the alternative CMake build, install `cmake` (3.22 or newer) in addition
 to the Qt6 dependencies above; CMake does not support Qt5 in this project.
 
-RDP console support is optional; VNC remains available without FreeRDP.
+RDP consoles are not finished yet, so consoles always use VNC. FreeRDP is optional
+and only needed to work on the RDP client.
 For Debian 12 / Ubuntu 22.04, the optional FreeRDP 2 development packages are:
 
 ```bash
@@ -81,7 +82,7 @@ sudo apt-get install freerdp2-dev libwinpr2-dev
 ```
 
 The qmake build currently detects FreeRDP 2 only. CMake probes FreeRDP 3 first,
-then FreeRDP 2; a version-3-only installation does not enable RDP in qmake builds.
+then FreeRDP 2; a version-3-only installation is not used by qmake builds.
 Package names vary by distribution release.
 
 ### Fedora/RHEL/CentOS

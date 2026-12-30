@@ -62,6 +62,10 @@ class RdpClient : public QWidget, public IRemoteConsole
     Q_OBJECT
 
     public:
+        //! The consoles don't create an RdpClient yet. Until they do, the Remote Desktop button and options are only
+        //! disabled placeholders.
+        static constexpr bool IS_FINISHED = false;
+
         /**
          * @brief Constructor
          * @param parent Parent widget (container for RDP display)
