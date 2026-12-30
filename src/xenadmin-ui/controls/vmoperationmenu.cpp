@@ -42,6 +42,7 @@
 #include "xenlib/xen/actions/wlb/wlbretrievevmrecommendationsaction.h"
 #include "xenlib/xen/actions/wlb/wlbrecommendations.h"
 #include "xenlib/operations/producerconsumerqueue.h"
+#include <QCoreApplication>
 #include <QMutexLocker>
 #include <QSet>
 #include <QPointer>
@@ -97,7 +98,7 @@ namespace
         CFRelease(timer);
         CFRunLoopWakeUp(mainLoop);
 #else
-        QMetaObject::invokeMethod(menu.data(), [menu, fn]()
+        QMetaObject::invokeMethod(qApp, [menu, fn]()
         {
             if (menu)
                 fn();
@@ -139,8 +140,6 @@ VMOperationMenu::VMOperationMenu(MainWindow* main_window, const QList<QSharedPoi
 VMOperationMenu::~VMOperationMenu()
 {
     this->stop();
-    // Workers may still be posting results to this QObject. Join them before
-    // freeing records or allowing QObject destruction to begin.
     this->clearWorkerQueue();
     qDeleteAll(this->m_hostMenuItems);
     this->m_hostMenuItems.clear();
@@ -207,8 +206,8 @@ void VMOperationMenu::clearWorkerQueue()
 {
     if (this->m_workerQueue)
     {
-        this->m_workerQueue->CancelWorkers(true);
-        delete this->m_workerQueue;
+        // A running check may wait for the server for a minute. Its result is ignored.
+        this->m_workerQueue->CancelAndDeleteLater();
         this->m_workerQueue = nullptr;
     }
 }
@@ -691,8 +690,8 @@ void VMOperationMenu::enqueueHostMenuItem(const QSharedPointer<Host>& host, Host
         if (cancelled->load())
             return;
 
-        // No menu item is accessed by a worker. Teardown joins the queue before
-        // destroying this receiver; the guard drops callbacks that run after that.
+        // No menu item is accessed by a worker, and the guard drops callbacks that
+        // run after the menu was destroyed.
         runOnGuiThread(guard, [this, menuItem, cancelled, generation, label, canRunAny, reasons, cantRunReasons]()
         {
             // stop() invalidates even callbacks already queued before closing.
@@ -715,22 +714,14 @@ void VMOperationMenu::enqueueHostMenuItem(const QSharedPointer<Host>& host, Host
 
 void VMOperationMenu::runHomeServerOperation()
 {
-    QHash<QSharedPointer<VM>, QString> cantRun;
+    // What was found out for the menu
+    const QHash<QSharedPointer<VM>, QString> cantRun = this->cantRunReasons(QSharedPointer<Host>());
     QList<QPair<QSharedPointer<VM>, QSharedPointer<Host>>> targets;
     for (const QSharedPointer<VM>& vm : this->m_vms)
     {
         const QSharedPointer<Host> affinityHost = vm->GetAffinityHost();
-        QString reason;
-        if (!affinityHost)
-        {
-            reason = tr("No home server");
-        } else if (VMOperationHelpers::VMCanBootOnHost(vm->GetConnection(), vm, affinityHost->OpaqueRef(),
-                                                      this->m_operationName, &reason))
-        {
+        if (affinityHost && !cantRun.contains(vm))
             targets.append(qMakePair(vm, affinityHost));
-            continue;
-        }
-        cantRun.insert(vm, reason);
     }
 
     // Report all ineligible VMs together before starting any eligible VM.
@@ -778,6 +769,16 @@ void VMOperationMenu::runOptimalServerOperation()
         this->runOperationOnHostForVms(target.second, QList<QSharedPointer<VM>>{target.first});
 }
 
+QHash<QSharedPointer<VM>, QString> VMOperationMenu::cantRunReasons(const QSharedPointer<Host>& host) const
+{
+    for (const HostMenuItem* item : this->m_hostMenuItems)
+    {
+        if (host ? item->host == host : item->isHomeServer)
+            return item->cantRunReasons;
+    }
+    return QHash<QSharedPointer<VM>, QString>();
+}
+
 void VMOperationMenu::runOperationOnHost(const QSharedPointer<Host>& host)
 {
     this->runOperationOnHostForVms(host, this->m_vms);
@@ -800,19 +801,16 @@ void VMOperationMenu::runOperationOnHostForVms(const QSharedPointer<Host>& host,
         return;
     }
 
-    // Verify operation is still allowed
+    // What was found out for the menu; the server checks again anyway
+    const QHash<QSharedPointer<VM>, QString> known = this->cantRunReasons(host);
     QHash<QSharedPointer<VM>, QString> cantRun;
     QList<QSharedPointer<VM>> runnable;
     for (const QSharedPointer<VM>& vm : vms)
     {
-        QString reason;
-        if (VMOperationHelpers::VMCanBootOnHost(connection, vm, host->OpaqueRef(), this->m_operationName, &reason))
-        {
+        if (known.contains(vm))
+            cantRun.insert(vm, known.value(vm));
+        else
             runnable.append(vm);
-        } else
-        {
-            cantRun.insert(vm, reason);
-        }
     }
 
     if (!cantRun.isEmpty())

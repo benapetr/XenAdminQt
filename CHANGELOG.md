@@ -713,6 +713,8 @@ are omitted.
   connected.
 - Each reconnect no longer leaves a thread and a connection to the server behind.
 - vApps in the vApps view have their commands, such as Start and Shut Down.
+- The window doesn't freeze while servers are checked for starting, resuming or migrating
+  VMs.
 
 ## [v0.2.0-beta] - 2026-11-26
 

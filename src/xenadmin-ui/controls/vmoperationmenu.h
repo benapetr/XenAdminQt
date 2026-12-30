@@ -120,6 +120,8 @@ class VMOperationMenu : public QMenu
         bool isStopped() const;
         void setStopped(bool stopped);
         void clearWorkerQueue();
+        //! Why VMs can't run on the server, or on their home server without one
+        QHash<QSharedPointer<VM>, QString> cantRunReasons(const QSharedPointer<Host>& host) const;
         XenConnection* getConnection() const;
         QStringList getSelectionRefs() const;
         QString getErrorDialogTitle() const;

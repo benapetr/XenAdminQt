@@ -84,6 +84,9 @@ class ProducerConsumerQueue : public QObject
          */
         void CancelWorkers(bool waitForWorkers);
 
+        //! Drops the waiting tasks and deletes the queue once the running ones have ended, without waiting for them
+        void CancelAndDeleteLater();
+
         /**
          * @brief Get the number of pending tasks in the queue
          * @return Number of tasks waiting to be executed

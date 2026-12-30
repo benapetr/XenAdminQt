@@ -98,6 +98,23 @@ void ProducerConsumerQueue::CancelWorkers(bool waitForWorkers)
     StopWorkers(waitForWorkers);
 }
 
+void ProducerConsumerQueue::CancelAndDeleteLater()
+{
+    const auto deleteIfFinished = [this]()
+    {
+        for (const ProducerConsumerWorker* worker : std::as_const(this->m_workers))
+        {
+            if (!worker->isFinished())
+                return;
+        }
+        this->deleteLater();
+    };
+    for (ProducerConsumerWorker* worker : std::as_const(this->m_workers))
+        connect(worker, &QThread::finished, this, deleteIfFinished);
+    this->CancelWorkers(false);
+    deleteIfFinished(); // They may have been stopped before
+}
+
 int ProducerConsumerQueue::GetPendingTaskCount() const
 {
     QMutexLocker locker(&m_mutex);

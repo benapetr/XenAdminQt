@@ -28,11 +28,13 @@
 #include "vmoperationhelpers.h"
 #include "../../dialogs/warningdialogs/warningdialog.h"
 #include "xenlib/xen/actions/vm/vmstartabstractaction.h"
+#include "xenlib/xen/actions/delegatedasyncoperation.h"
 #include "xenlib/xen/actions/vm/vmstartaction.h"
 #include "../../mainwindow.h"
 #include <QCoreApplication>
 #include <QThread>
 #include <QPointer>
+#include "../../dialogs/actionprogressdialog.h"
 #include "../../dialogs/commanderrordialog.h"
 #include "xenlib/xencache.h"
 #include "xenlib/xen/friendlyerrornames.h"
@@ -46,6 +48,7 @@
 #include <QMessageBox>
 #include <QDebug>
 #include <QRegularExpression>
+#include <memory>
 
 namespace
 {
@@ -139,21 +142,13 @@ void VMOperationHelpers::StartDiagnosisForm(XenConnection* connection, const QSt
         return;
     }
 
-    XenAPI::Session* session = connection->GetSession();
-    if (!session || !session->IsLoggedIn())
-    {
-        qWarning() << "VMOperationHelpers::startDiagnosisForm: Session is not valid";
-        return;
-    }
-
     XenCache* cache = connection->GetCache();
 
     QString title = isStart ? QObject::tr("Error Starting VM") : QObject::tr("Error Resuming VM");
     QString text = QObject::tr("The VM '%1' could not be %2. The following servers cannot run this VM:")
                        .arg(vmName, isStart ? "started" : "resumed");
 
-    QHash<QSharedPointer<XenObject>, QString> reasons;
-    QList<QSharedPointer<Host>> hosts = cache->GetAll<Host>(XenObjectType::Host);
+    const QList<QSharedPointer<Host>> hosts = cache->GetAll<Host>(XenObjectType::Host);
     
     if (hosts.isEmpty())
     {
@@ -165,33 +160,41 @@ void VMOperationHelpers::StartDiagnosisForm(XenConnection* connection, const QSt
 
     qDebug() << "VMOperationHelpers: Checking" << hosts.size() << "hosts for VM" << vmName;
 
-    foreach (const QSharedPointer<Host> &host, hosts)
+    // Each server can take a while to answer
+    const auto found = std::make_shared<QList<QPair<QSharedPointer<Host>, QString>>>();
+    DelegatedAsyncOperation* check = new DelegatedAsyncOperation(connection, title, QObject::tr("Checking which servers can run '%1'...").arg(vmName), true,
+        [hosts, vmRef, found](DelegatedAsyncOperation* self)
     {
-        QString hostRef = host->OpaqueRef();
-        QString hostName = host->GetName();
-        QString reason;
-        bool canBoot = false;
-
-        try
+        for (const QSharedPointer<Host>& host : hosts)
         {
-            XenAPI::VM::assert_can_boot_here(session, vmRef, hostRef);
-            canBoot = true;
+            if (self->IsCancelRequested())
+                return;
+            try
+            {
+                XenAPI::VM::assert_can_boot_here(self->GetSession(), vmRef, host->OpaqueRef());
+            } catch (const Failure& failure)
+            {
+                found->append(qMakePair(host, failure.message()));
+            } catch (const std::exception& e)
+            {
+                qWarning() << "VMOperationHelpers: Error calling assert_can_boot_here:" << e.what();
+                found->append(qMakePair(host, QObject::tr("Unknown error checking this server")));
+            }
         }
-        catch (const Failure& failure)
-        {
-            reason = failure.message();
-            qDebug() << "VMOperationHelpers: Host" << hostName << "cannot run VM:" << reason;
-        }
-        catch (const std::exception& e)
-        {
-            qWarning() << "VMOperationHelpers: Error calling assert_can_boot_here on host" 
-                      << hostName << ":" << e.what();
-            reason = QObject::tr("Unknown error checking this server");
-        }
-
-        if (!canBoot && !reason.isEmpty())
-            reasons.insert(host, reason);
+    });
+    check->AddApiMethodToRoleCheck("VM.assert_can_boot_here");
+    {
+        ActionProgressDialog progress(check, parent);
+        progress.exec();
     }
+    const bool checked = check->GetState() == AsyncOperation::Completed && !check->IsCancelRequested();
+    check->deleteLater();
+    if (!checked)
+        return;
+
+    QHash<QSharedPointer<XenObject>, QString> reasons;
+    for (const auto& pair : std::as_const(*found))
+        reasons.insert(pair.first, pair.second);
 
     if (reasons.isEmpty())
     {
@@ -363,6 +366,7 @@ bool VMOperationHelpers::VMCanBootOnHost(XenConnection* connection, const QShare
         return false;
     }
 
+    const QPointer<XenConnection> stillThere(connection);
     try
     {
         XenAPI::VM::assert_can_boot_here(session, vm->OpaqueRef(), hostRef);
@@ -373,7 +377,8 @@ bool VMOperationHelpers::VMCanBootOnHost(XenConnection* connection, const QShare
         if (params.size() > 2 && params[0] == Failure::VM_REQUIRES_SR)
         {
             QString srRef = params[2];
-            QSharedPointer<SR> sr = cache->ResolveObject<SR>(XenObjectType::SR, srRef);
+            // The server may have been removed while we waited
+            QSharedPointer<SR> sr = stillThere ? cache->ResolveObject<SR>(XenObjectType::SR, srRef) : QSharedPointer<SR>();
             if (sr && sr->ContentType() == "iso")
             {
                 if (cannotBootReason)
