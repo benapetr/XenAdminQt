@@ -268,8 +268,10 @@ namespace CustomDataGraph
         const qint64 spanMs = endMs - startMs;
         if (spanMs <= 10LL * 60LL * 1000LL)
             this->m_axisX->setFormat(QStringLiteral("h:mm:ss AP"));
-        else
+        else if (spanMs < 2LL * 24LL * 60LL * 60LL * 1000LL)
             this->m_axisX->setFormat(QStringLiteral("h:mm AP"));
+        else
+            this->m_axisX->setFormat(QStringLiteral("d MMM"));
 
         const double axisMax = mixed || maxByUnit.isEmpty() ? 1.0 : maxByUnit.first() / divisor;
         this->m_axisY->setRange(0.0, axisMax > 0 ? axisMax : 1.0);

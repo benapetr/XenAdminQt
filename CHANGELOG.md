@@ -604,6 +604,8 @@ are omitted.
   macOS can report.
 - Storage throughput alarms show the right values instead of ones a million times too
   small.
+- Performance graphs that show more than two days have dates on their axis instead of only
+  the time of day.
 
 ## [v0.2.0-beta] - 2026-11-26
 
