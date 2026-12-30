@@ -292,6 +292,10 @@ void ImportApplianceAction::run()
             vmRecord["memory_dynamic_min"]     = memMin;
             vmRecord["VCPUs_max"]              = vcpus;
             vmRecord["VCPUs_at_startup"]       = vcpus;
+            const OvfStartup startup = pkg.StartupBySystem().value(systemId);
+            vmRecord["order"]                  = startup.order;
+            vmRecord["start_delay"]            = startup.startDelay;
+            vmRecord["shutdown_delay"]         = startup.stopDelay;
             vmRecord["actions_after_shutdown"] = QString("destroy");
             vmRecord["actions_after_reboot"]   = QString("restart");
             vmRecord["actions_after_crash"]    = QString("restart");
@@ -457,13 +461,18 @@ void ImportApplianceAction::run()
                 // ── 4d: OS fixups (optional) ──────────────────────────────────
                 // C# equivalent: OVF.SetRunOnceBootCDROMOSFixup / SetTargetISOSRInRASD
                 // Attach fixup ISO from the selected SR as a CDROM and boot from it first.
+                bool hasCdDrive = false;
                 if (this->m_runFixups)
                 {
                     this->checkCancelled();
                     this->SetDescription(QString("Applying OS fixups for '%1'...").arg(vmName));
-                    if (!this->applyFixups(vmRef, this->m_fixupIsoSrRef))
+                    hasCdDrive = this->applyFixups(vmRef, this->m_fixupIsoSrRef);
+                    if (!hasCdDrive)
                         qWarning() << "ImportApplianceAction: fixups requested but could not be applied for VM" << vmRef;
                 }
+
+                if (hw.hasCdDrive && !hasCdDrive)
+                    this->step(tr("Failed to create the CD drive of '%1'").arg(vmName), [&]() { this->attachCdDrive(vmRef); });
 
                 // ── 4e: Make the VM visible now that it is fully set up ─────────
                 XenAPI::VM::remove_from_other_config(session, vmRef, "HideFromXenCenter");
@@ -490,12 +499,13 @@ void ImportApplianceAction::run()
             // What was imported is kept, even if it can't be started
             this->step(tr("The import is complete, but the virtual machines could not be started"), [&]()
             {
-                QString taskRef;
                 if (!this->m_applianceRef.isEmpty())
-                    taskRef = XenAPI::VM_appliance::async_start(session, this->m_applianceRef, false);
-                else if (!this->m_importedVmRef.isEmpty())
-                    taskRef = XenAPI::VM::async_start(session, this->m_importedVmRef, false, false);
-                this->pollToCompletion(taskRef, 95, 100);
+                {
+                    this->pollToCompletion(XenAPI::VM_appliance::async_start(session, this->m_applianceRef, false), 95, 100);
+                    return;
+                }
+                for (const QString& vmRef : this->m_createdVmRefs)
+                    this->pollToCompletion(XenAPI::VM::async_start(session, vmRef, false, false), 95, 100);
             });
         }
 

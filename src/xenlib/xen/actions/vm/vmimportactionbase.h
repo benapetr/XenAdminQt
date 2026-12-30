@@ -105,6 +105,9 @@ class XENLIB_EXPORT VmImportActionBase : public AsyncOperation
                         const QString& mode,
                         const QString& type);
 
+        //! Give the VM an empty CD drive. Throws std::runtime_error on failure.
+        void attachCdDrive(const QString& vmRef);
+
         /**
          * @brief Create a VIF connecting the VM to a network.
          * @throws std::runtime_error on failure

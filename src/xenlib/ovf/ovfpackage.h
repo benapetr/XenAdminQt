@@ -72,13 +72,21 @@ struct OvfNetworkAdapter
     QString mac;        ///< Empty if there is none, or no valid one
 };
 
+//! When a VM of the package is started and shut down, compared to the others. Delays are in seconds.
+struct OvfStartup
+{
+    int order = 0;
+    int startDelay = 0;
+    int stopDelay = 0;
+};
+
 /**
  * @brief Virtual hardware configuration parsed from OVF RASD elements.
  *
  * Maps to a single VirtualSystem's VirtualHardwareSection.
  * ResourceType values follow CIM 28 schema:
  *   3  = CPU, 4 = Memory, 10 = Ethernet adapter,
- *  17  = CD/DVD drive, 22 = VHD/VDI disk.
+ *  15, 16 = CD/DVD drive, 17, 19, 22 = disk.
  */
 struct OvfVirtualHardware
 {
@@ -90,6 +98,8 @@ struct OvfVirtualHardware
 
     // Disk sizes by disk file href (used to set VDI virtual_size)
     QMap<QString, qint64> diskSizesByHref;  ///< href → capacity in bytes
+
+    bool hasCdDrive = false;    ///< Types 15 and 16, CD and DVD; a VM can only have one
 
     // Network adapters (RASD type-10 items), in the order of the package
     QList<OvfNetworkAdapter> networkAdapters;
@@ -268,6 +278,9 @@ class OvfPackage
             return this->virtualHardwareBySystem_;
         }
 
+        //! From the StartupSection of the envelope (XenCenter) or of each VM (this program), keyed by system id
+        QMap<QString, OvfStartup> StartupBySystem() const { return this->startupBySystem_; }
+
         /**
          * @brief Raw XML text of the OVF descriptor, for advanced inspection.
          */
@@ -387,6 +400,7 @@ class OvfPackage
         QStringList virtualSystemNames_;
         QStringList virtualSystemIds_;
         QMap<QString, OvfVirtualHardware> virtualHardwareBySystem_;
+        QMap<QString, OvfStartup> startupBySystem_;
         QMap<QString, OvfRecommendations> m_recommendationsBySystem;
         QMap<QString, QMap<QString, QString>> m_xenConfigBySystem_;
 };

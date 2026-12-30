@@ -625,6 +625,8 @@ are omitted.
 - New VM: the installation address is passed on for paravirtualized templates, BIOS
   strings of a host can be copied, and an emptied home server or emptied kernel arguments
   are no longer those of the template.
+- Imported OVF packages keep the CD drives, the start order and the delays of their VMs,
+  and all VMs are started if there is no vApp.
 
 ## [v0.2.0-beta] - 2026-11-26
 

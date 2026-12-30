@@ -275,6 +275,8 @@ namespace RasdType
     static const int CPU           = 3;
     static const int Memory        = 4;
     static const int Ethernet      = 10;
+    static const int CdDrive       = 15;
+    static const int DvdDrive      = 16;
     static const int DiskDrive     = 17;
     static const int StorageExtent = 19;
     static const int VirtualDisk   = 22;
@@ -339,6 +341,32 @@ static qint64 bytesPerUnit(const QString& unit, qint64 defaultValue)
     return text.startsWith("byte") ? 1 : defaultValue;
 }
 
+// Add what the StartupSections anywhere below the element say about the VMs
+static void collectStartup(const QDomElement& parent, QMap<QString, OvfStartup>& startup)
+{
+    for (QDomElement child = parent.firstChildElement(); !child.isNull(); child = child.nextSiblingElement())
+    {
+        if (child.localName() != "StartupSection")
+        {
+            collectStartup(child, startup);
+            continue;
+        }
+        for (QDomElement item = child.firstChildElement(); !item.isNull(); item = item.nextSiblingElement())
+        {
+            QMap<QString, QString> values; // "startDelay" is the standard, this program writes "StartDelay"
+            const QDomNamedNodeMap attributes = item.attributes();
+            for (int i = 0; i < attributes.count(); ++i)
+                values.insert(attributes.item(i).localName().toLower(), attributes.item(i).nodeValue());
+            if (values.value("id").isEmpty())
+                continue;
+            OvfStartup& entry = startup[values.value("id")];
+            entry.order = qMax(0, values.value("order").toInt());
+            entry.startDelay = qMax(0, values.value("startdelay").toInt());
+            entry.stopDelay = qMax(0, values.value("stopdelay").toInt());
+        }
+    }
+}
+
 OvfVirtualHardware OvfPackage::collectVirtualHardware(const QDomElement& virtualSystemElem,
                                                         const QMap<QString,qint64>& capacitiesByRef)
 {
@@ -399,6 +427,10 @@ OvfVirtualHardware OvfPackage::collectVirtualHardware(const QDomElement& virtual
                 {
                     hw.memoryBytes = q * bytesPerUnit(allocUnit, 1024LL * 1024); // C#: MB is the default
                 }
+            }
+            else if (resourceType == RasdType::CdDrive || resourceType == RasdType::DvdDrive)
+            {
+                hw.hasCdDrive = true;
             }
             else if (resourceType == RasdType::Ethernet)
             {
@@ -816,6 +848,8 @@ void OvfPackage::parseFromOvfXml(const QString& xml){
         const QMap<QString, QString> xenCfg = parseXenConfig(vs);
         this->m_xenConfigBySystem_.insert(vsId, xenCfg);
     }
+
+    collectStartup(root, this->startupBySystem_);
 
     // ── EULA sections ─────────────────────────────────────────────────────────
     collectEulas(root, this->eulas_);

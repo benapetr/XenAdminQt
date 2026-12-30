@@ -234,6 +234,25 @@ void VmImportActionBase::attachDisk(const QString& vmRef,
     qDebug() << "VmImportActionBase: created VBD" << vbdRef;
 }
 
+void VmImportActionBase::attachCdDrive(const QString& vmRef)
+{
+    XenAPI::Session* session = this->GetSession();
+    const QVariantList allowed = XenAPI::VM::get_allowed_VBD_devices(session, vmRef).toList();
+
+    QVariantMap vbdRecord;
+    vbdRecord["VM"]           = vmRef;
+    vbdRecord["VDI"]          = QString(XENOBJECT_NULL);
+    vbdRecord["userdevice"]   = allowed.isEmpty() || allowed.contains("3") ? QString("3") : allowed.first().toString();
+    vbdRecord["bootable"]     = false;
+    vbdRecord["mode"]         = QString("RO");
+    vbdRecord["type"]         = QString("CD");
+    vbdRecord["empty"]        = true;
+    vbdRecord["other_config"] = QVariantMap();
+    vbdRecord["qos_algorithm_type"]   = QString("");
+    vbdRecord["qos_algorithm_params"] = QVariantMap();
+    XenAPI::VBD::create(session, vbdRecord);
+}
+
 // ─── createVif ───────────────────────────────────────────────────────────────
 
 void VmImportActionBase::createVif(const QString& vmRef,

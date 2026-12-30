@@ -5845,6 +5845,44 @@ private slots:
         QVERIFY(!vm->IsRealVM());
     }
 
+    void ovfStartOrderAndCdDrives()
+    {
+        OvfEnvelopeData package; // As this program writes them
+        for (int i = 0; i < 2; ++i)
+        {
+            OvfVirtualSystemEntry system;
+            system.id = QString("vm-%1").arg(i);
+            system.name = system.id;
+            system.startOrder = i;
+            system.startDelay = 30 * i;
+            system.shutdownDelay = 60 * i;
+            OvfDiskEntry drive;
+            drive.isCdrom = true;
+            if (i == 1)
+                system.disks << drive;
+            package.systems << system;
+        }
+        const OvfPackage own = OvfPackage::FromXml(OvfWriter().generateXml(package));
+        QVERIFY(own.IsValid());
+        QCOMPARE(own.StartupBySystem().keys(), QStringList({"vm-0", "vm-1"}));
+        const OvfStartup second = own.StartupBySystem().value("vm-1");
+        QCOMPARE(QList<int>({second.order, second.startDelay, second.stopDelay}), QList<int>({1, 30, 60}));
+        QVERIFY(!own.VirtualHardwareBySystem().value("vm-0").hasCdDrive);
+        QVERIFY(own.VirtualHardwareBySystem().value("vm-1").hasCdDrive);
+
+        // As XenCenter and others do
+        const OvfPackage other = OvfPackage::FromXml(
+            "<?xml version=\"1.0\"?><Envelope xmlns=\"http://schemas.dmtf.org/ovf/envelope/1\" xmlns:ovf=\"http://schemas.dmtf.org/ovf/envelope/1\" "
+            "xmlns:rasd=\"http://schemas.dmtf.org/wbem/wscim/1/cim-schema/2/CIM_ResourceAllocationSettingData\">"
+            "<StartupSection><Info>x</Info><Item ovf:id=\"a\" ovf:order=\"2\" ovf:startDelay=\"5\" ovf:stopDelay=\"7\"/></StartupSection>"
+            "<VirtualSystem ovf:id=\"a\"><Info>x</Info><VirtualHardwareSection><Info>x</Info><Item><rasd:InstanceID>1</rasd:InstanceID>"
+            "<rasd:ResourceType>16</rasd:ResourceType></Item></VirtualHardwareSection></VirtualSystem></Envelope>");
+        QVERIFY(other.IsValid());
+        const OvfStartup only = other.StartupBySystem().value("a");
+        QCOMPARE(QList<int>({only.order, only.startDelay, only.stopDelay}), QList<int>({2, 5, 7}));
+        QVERIFY(other.VirtualHardwareBySystem().value("a").hasCdDrive);
+    }
+
     // ── OvfPackage::XenConfigBySystem — Qt OvfWriter format ──────────────────
     // Format: <xen:Data><xen:Name>key</xen:Name><xen:Value>val</xen:Value></xen:Data>
     // Namespace: http://www.citrix.com/xencenter/2009/xen
@@ -7577,7 +7615,9 @@ private slots:
             : "ovf:compression=\"" + (compression == "damaged" ? QByteArray("gzip") : compression.toLatin1()) + "\"";
         QVERIFY(write("vm.ovf", "<?xml version=\"1.0\"?><Envelope xmlns=\"http://schemas.dmtf.org/ovf/envelope/1\" "
                                 "xmlns:ovf=\"http://schemas.dmtf.org/ovf/envelope/1\"><References><File ovf:id=\"f\" ovf:href=\"" + diskName.toLatin1() + "\" " + attribute + "/></References>"
-                                "<VirtualSystem ovf:id=\"vm-1\"><Info>x</Info><Name>web</Name></VirtualSystem></Envelope>"));
+                                "<StartupSection><Info>x</Info><Item ovf:id=\"vm-1\" ovf:order=\"2\" ovf:startDelay=\"5\" ovf:stopDelay=\"7\"/></StartupSection>"
+                                "<VirtualSystem ovf:id=\"vm-1\"><Info>x</Info><Name>web</Name><VirtualHardwareSection><Info>x</Info><Item>"
+                                "<ResourceType>15</ResourceType></Item></VirtualHardwareSection></VirtualSystem></Envelope>"));
 
         const QString cert = QFINDTESTDATA("transport-testdata/server-cert.pem");
         const QString key = QFINDTESTDATA("transport-testdata/server-key.pem");
@@ -7675,9 +7715,17 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(action->GetState() > AsyncOperation::Running, 15000);
         QThreadPool::globalInstance()->waitForDone(5000);
 
-        QStringList destroyed, methods;
+        QStringList destroyed, methods, drives, startup;
         for (const QJsonObject& request : api.recordedRequests())
         {
+            const QJsonObject record = request.value("params").toArray().at(1).toObject();
+            if (request.value("method").toString() == "VBD.create" && record.value("empty").toBool())
+                drives << record.value("type").toString() + record.value("userdevice").toString();
+            if (request.value("method").toString() == "VM.create" && appliance)
+            {
+                for (const char* field : {"order", "start_delay", "shutdown_delay"})
+                    startup << QString::number(record.value(field).toInt());
+            }
             if (request.value("method").toString() == "VDI.create") // The disk is bigger than the file
                 QCOMPARE(request.value("params").toArray().at(1).toObject().value("virtual_size").toDouble(), 4.0 * 1024 * 1024);
             const QString method = request.value("method").toString();
@@ -7711,7 +7759,11 @@ private slots:
         else if (!refused.isEmpty())
             QVERIFY2(action->GetErrorMessage().contains("TEST_REFUSED"), qPrintable(action->GetErrorMessage()));
         else
+        {
             QVERIFY(methods.contains("VBD.create") && methods.contains("VIF.create") && methods.contains("Async.VM.start"));
+            QCOMPARE(drives, appliance ? QStringList("CD0") : QStringList());
+            QCOMPARE(startup, appliance ? QStringList({"2", "5", "7"}) : QStringList());
+        }
     }
 
     void secondaryInterfacesCanBeRenamedAndChanged_data()
