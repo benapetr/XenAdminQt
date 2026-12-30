@@ -79,7 +79,7 @@ QString Folder::GetPath() const
 
 bool Folder::IsRootFolder() const
 {
-    return this->parent_ == nullptr;
+    return this->OpaqueRef() == "/"; // Those in the cache don't have parent_
 }
 
 void Folder::AddObject(XenObject* obj)

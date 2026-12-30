@@ -35,6 +35,14 @@
 
 namespace XenSearch
 {
+    //! The folder that an object is in. Folders are no objects of the server and know their parent folder.
+    inline QVariant getFolderPath(const QVariantMap& objectData)
+    {
+        if (objectData.contains("isRootFolder"))
+            return objectData.value("parent");
+        return objectData.value("other_config").toMap().value("folder");
+    }
+
     // Helper function to get property value from QVariantMap
     inline QVariant getPropertyValue(const QVariantMap& objectData, PropertyNames property)
     {
@@ -103,10 +111,10 @@ namespace XenSearch
                     return QVariant();
                 }
             case PropertyNames::folder:
-                return objectData.value("other_config").toMap().value("folder");
+                return getFolderPath(objectData);
             case PropertyNames::folders:
                 {
-                    const QString path = objectData.value("other_config").toMap().value("folder").toString();
+                    const QString path = getFolderPath(objectData).toString();
                     if (path.isEmpty())
                         return QVariantList();
                     QString normalized = path;

@@ -616,6 +616,8 @@ are omitted.
   connections and disks that they show.
 - The General tab is refreshed when the metrics, guest tools, storage connections,
   certificates or updates that it shows change.
+- Searches for objects in a folder also find folders, and empty folders are shown in the
+  Folders view.
 
 ## [v0.2.0-beta] - 2026-11-26
 

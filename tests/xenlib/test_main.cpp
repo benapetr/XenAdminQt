@@ -534,6 +534,59 @@ private slots:
         QTEST(port, "port");
     }
 
+    void foldersAreShownWithTheirContents()
+    {
+        class Collector : public IAcceptGroups
+        {
+            public:
+                QStringList Names; //!< Indented; those of groups have a colon
+
+                IAcceptGroups* Add(Grouping* grouping, const QVariant& group, const QString& type, const QVariantMap& data, int indent, XenConnection*) override
+                {
+                    const QString name = data.value("name_label").toString();
+                    this->Names.append(QString(indent, '.') + (grouping ? (type == "folder" ? name : grouping->getGroupName(group) + "?") + ":" : name));
+                    return this;
+                }
+
+                void FinishedInThisGroup(bool) override {}
+        };
+
+        FakePool pool(QFINDTESTDATA("transport-testdata/server-cert.pem"), QFINDTESTDATA("transport-testdata/server-key.pem"));
+        const int port = pool.api.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        connection.SetHostname("127.0.0.1");
+        connection.SetPort(port);
+        connection.SetUsername("root");
+        connection.SetPassword("test");
+        QSignalSpy results(&connection, &XenConnection::ConnectionResult);
+        connection.BeginConnect(false);
+        QTRY_COMPARE_WITH_TIMEOUT(results.count(), 1, 15000);
+        QVERIFY(connection.IsConnected());
+        XenCache* cache = connection.GetCache();
+        const auto vm = [&](const QString& name, const QString& folder)
+        {
+            cache->Update(XenObjectType::VM, "OpaqueRef:" + name, QVariantMap{{"name_label", name}, {"uuid", name}, {"other_config", QVariantMap{{"folder", folder}}}});
+        };
+        vm("deep", "/a/b/c");
+        vm("in b", "/a/b");
+        vm("in a", "/a");
+        vm("other", "/z");
+        FoldersManager::instance()->SetCachedEmptyFolders(&connection, {"/a/empty", "/b"});
+
+        const auto shown = [&](Search* search)
+        {
+            Collector found;
+            search->PopulateAdapters(&connection, {&found});
+            delete search;
+            return found.Names;
+        };
+        const auto everything = []() { return new Query(new QueryScope(XenSearch::ObjectTypes::AllIncFolders), new NullPropertyQuery(XenSearch::PropertyNames::folder, false)); };
+        QStringList all = shown(new Search(everything(), nullptr, "", "", false));
+        all.sort();
+        QCOMPARE(all, QStringList({"a", "b", "b", "c", "deep", "empty", "in a", "in b", "other", "z"}));
+    }
+
     void alertsGoWithTheirConnection()
     {
         XenLib::AlertManager* manager = XenLib::AlertManager::instance();
