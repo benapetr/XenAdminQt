@@ -243,6 +243,8 @@ class VAppGrouping : public Grouping
     public:
         explicit VAppGrouping(Grouping* subgrouping = nullptr);
 
+        bool belongsAsGroupNotMember(const QVariantMap& objectData, const QString& objectType) const override;
+
         QString getGroupingName() const override;
         QString getGroupName(const QVariant& group) const override;
         QIcon getGroupIcon(const QVariant& group) const override;

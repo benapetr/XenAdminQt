@@ -2795,9 +2795,11 @@ private slots:
         {
             public:
                 QStringList Names; //!< Groups with a colon, then their members
+                QList<XenObjectType> Types;
 
-                IAcceptGroups* Add(Grouping* grouping, const QVariant& group, const QString&, const QVariantMap& data, int, XenConnection*) override
+                IAcceptGroups* Add(Grouping* grouping, const QVariant& group, const QString& objectType, const QVariantMap& data, int, XenConnection*) override
                 {
+                    this->Types.append(XenObject::TypeFromString(objectType));
                     this->Names.append(grouping ? grouping->getGroupName(group) + ":" : data.value("name_label").toString());
                     return this;
                 }
@@ -2829,6 +2831,7 @@ private slots:
         GroupCollector found;
         search.PopulateAdapters(&connection, {&found});
         QCOMPARE(found.Names, QStringList({"Empty:", "Full:", "in"}));
+        QCOMPARE(found.Types, QList<XenObjectType>({XenObjectType::VMAppliance, XenObjectType::VMAppliance, XenObjectType::VM})); // Commands need the vApp itself
         QVERIFY(!XenSearch::PropertyAccessors::Get(XenSearch::PropertyNames::appliance)(cache->ResolveObject(XenObjectType::VM, "OpaqueRef:out").data()).isValid());
     }
 

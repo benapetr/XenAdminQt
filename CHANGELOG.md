@@ -712,6 +712,7 @@ are omitted.
 - The page of a disconnected server is replaced by its pool or server once it is
   connected.
 - Each reconnect no longer leaves a thread and a connection to the server behind.
+- vApps in the vApps view have their commands, such as Start and Shut Down.
 
 ## [v0.2.0-beta] - 2026-11-26
 

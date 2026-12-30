@@ -537,7 +537,11 @@ IAcceptGroups* MainWindowTreeNodeGroupAcceptor::Add(Grouping* grouping,
             else if (QSharedPointer<VM> vm = qSharedPointerDynamicCast<VM>(obj))
                 node = this->addVMNode(vm);
             else if (QSharedPointer<VMAppliance> appliance = qSharedPointerDynamicCast<VMAppliance>(obj))
+            {
                 node = this->addVmApplianceNode(appliance);
+                if (node && grouping) // Its overview lists the VMs
+                    node->setData(0, Qt::UserRole + 3, GroupingTag::ToVariant(new GroupingTag(grouping, this->getGroupingTagFromNode(this->parent_), group)));
+            }
             else if (QSharedPointer<SR> sr = qSharedPointerDynamicCast<SR>(obj))
                 node = this->addSRNode(sr);
             else if (QSharedPointer<Network> network = qSharedPointerDynamicCast<Network>(obj))

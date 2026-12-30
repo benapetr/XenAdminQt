@@ -669,6 +669,12 @@ QueryFilter* VAppGrouping::getSubquery(const QVariant& parent, const QVariant& g
     return new XenModelObjectPropertyQuery(XenSearch::PropertyNames::appliance, group.toString(), true);
 }
 
+bool VAppGrouping::belongsAsGroupNotMember(const QVariantMap& objectData, const QString& objectType) const
+{
+    Q_UNUSED(objectData);
+    return XenObject::TypeFromString(objectType) == XenObjectType::VMAppliance;
+}
+
 bool VAppGrouping::equals(const Grouping* other) const
 {
     return dynamic_cast<const VAppGrouping*>(other) != nullptr;
