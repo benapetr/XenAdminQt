@@ -34,6 +34,7 @@
 #include <QMetaObject>
 #include <QPointer>
 
+class AsyncOperation;
 class XenObject;
 
 namespace CustomDataGraph
@@ -87,7 +88,8 @@ namespace CustomDataGraph
             QPointer<DataPlotNav> m_dataPlotNav;
             QPointer<DataEventList> m_dataEventList;
 
-            XenObject* m_xenObject = nullptr;
+            QPointer<XenObject> m_xenObject;
+            QList<AsyncOperation*> m_saves; //!< The first one is running
             QList<DesignedGraph> m_graphs;
             QList<DataPlot*> m_plots;
             QList<DataKey*> m_keys;
@@ -102,11 +104,10 @@ namespace CustomDataGraph
             QString objectTypeToken() const;
             QString objectUuid() const;
             QList<DesignedGraph> loadGraphsFromGuiConfig() const;
-            QVariantMap buildUpdatedGuiConfig(const QList<DesignedGraph>& graphsToPersist) const;
+            //! The entries of the pool's gui_config for the graphs
+            QVariantMap buildGuiConfig(const QList<DesignedGraph>& graphsToPersist) const;
             QString serializeGraphLayout(const DesignedGraph& graph) const;
-            QList<DataSourceItem> fetchDataSources() const;
-            void updateDataSources(QList<DataSourceItem>& dataSourceItems, const QSet<QString>& previousIds) const;
-            QList<QVariantMap> buildDataSourceStatePayload(const QList<DataSourceItem>& dataSourceItems) const;
+            void onSaved(AsyncOperation* action);
             void applySelectionState();
 
             QMetaObject::Connection m_plotNavRangeChangedConnection;

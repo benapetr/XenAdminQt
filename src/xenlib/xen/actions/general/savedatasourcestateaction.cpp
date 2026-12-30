@@ -26,6 +26,7 @@
  */
 
 #include "savedatasourcestateaction.h"
+#include "getdatasourcesaction.h"
 #include "../../network/connection.h"
 #include "../../../xencache.h"
 #include "../../pool.h"
@@ -36,14 +37,18 @@
 SaveDataSourceStateAction::SaveDataSourceStateAction(XenConnection* connection,
                                                      XenObjectType objectType,
                                                      const QString& objectRef,
-                                                     const QList<QVariantMap>& dataSourceStates,
-                                                     const QVariantMap& newGuiConfig,
+                                                     const QString& objectUuid,
+                                                     const QSet<QString>& previousDataSources,
+                                                     const QSet<QString>& dataSources,
+                                                     const QVariantMap& graphs,
                                                      QObject* parent)
     : AsyncOperation(connection, "Save data source state", "Saving performance graph settings...", true, parent),
       m_objectType(objectType),
       m_objectRef(objectRef),
-      m_dataSourceStates(dataSourceStates),
-      m_newGuiConfig(newGuiConfig)
+      m_objectUuid(objectUuid),
+      m_previousDataSources(previousDataSources),
+      m_dataSources(dataSources),
+      m_graphs(graphs)
 {
     if (this->m_objectType == XenObjectType::Host)
     {
@@ -59,29 +64,9 @@ SaveDataSourceStateAction::SaveDataSourceStateAction(XenConnection* connection,
 
 void SaveDataSourceStateAction::run()
 {
-    for (const QVariantMap& state : this->m_dataSourceStates)
-    {
-        const QString nameLabel = state.value(QStringLiteral("name_label")).toString();
-        const bool currentEnabled = state.value(QStringLiteral("current_enabled")).toBool();
-        const bool desiredEnabled = state.value(QStringLiteral("desired_enabled")).toBool();
-
-        if (nameLabel.isEmpty() || currentEnabled == desiredEnabled)
-            continue;
-
-        if (this->m_objectType == XenObjectType::Host)
-        {
-            if (desiredEnabled)
-                XenAPI::Host::record_data_source(this->GetSession(), this->m_objectRef, nameLabel);
-            else
-                XenAPI::Host::forget_data_source_archives(this->GetSession(), this->m_objectRef, nameLabel);
-        } else if (this->m_objectType == XenObjectType::VM)
-        {
-            if (desiredEnabled)
-                XenAPI::VM::record_data_source(this->GetSession(), this->m_objectRef, nameLabel);
-            else
-                XenAPI::VM::forget_data_source_archives(this->GetSession(), this->m_objectRef, nameLabel);
-        }
-    }
+    // Nothing to turn on or off on the server when graphs were only moved
+    if (this->m_dataSources != this->m_previousDataSources)
+        this->updateDataSources();
 
     XenConnection* connection = this->GetConnection();
     XenCache* cache = connection ? connection->GetCache() : nullptr;
@@ -89,5 +74,49 @@ void SaveDataSourceStateAction::run()
     if (!pool)
         return;
 
-    XenAPI::Pool::set_gui_config(this->GetSession(), pool->OpaqueRef(), this->m_newGuiConfig);
+    QVariantMap guiConfig = pool->GUIConfig();
+    for (auto it = guiConfig.begin(); it != guiConfig.end();)
+    {
+        const QString& key = it.key();
+        if ((key.startsWith("XenCenter.GraphLayout.") || key.startsWith("XenCenter.GraphName.")) && key.contains(this->m_objectUuid))
+            it = guiConfig.erase(it);
+        else
+            ++it;
+    }
+    for (auto it = this->m_graphs.constBegin(); it != this->m_graphs.constEnd(); ++it)
+        guiConfig.insert(it.key(), it.value());
+
+    XenAPI::Pool::set_gui_config(this->GetSession(), pool->OpaqueRef(), guiConfig);
+}
+
+void SaveDataSourceStateAction::updateDataSources()
+{
+    GetDataSourcesAction get(this->GetConnection(), this->m_objectType, this->m_objectRef);
+    get.RunSync(this->GetSession());
+    if (get.HasError())
+        throw std::runtime_error(get.GetErrorMessage().toStdString());
+
+    for (const QVariantMap& source : get.DataSources())
+    {
+        const QString name = source.value("name_label").toString();
+        const bool wanted = this->m_dataSources.contains(name);
+        // Turning one off deletes what the server has recorded. Others may use those that were in no graph.
+        if (source.value("standard").toBool() || (!wanted && !this->m_previousDataSources.contains(name))
+            || source.value("enabled", true).toBool() == wanted)
+            continue;
+
+        if (this->m_objectType == XenObjectType::Host)
+        {
+            if (wanted)
+                XenAPI::Host::record_data_source(this->GetSession(), this->m_objectRef, name);
+            else
+                XenAPI::Host::forget_data_source_archives(this->GetSession(), this->m_objectRef, name);
+        } else if (this->m_objectType == XenObjectType::VM)
+        {
+            if (wanted)
+                XenAPI::VM::record_data_source(this->GetSession(), this->m_objectRef, name);
+            else
+                XenAPI::VM::forget_data_source_archives(this->GetSession(), this->m_objectRef, name);
+        }
+    }
 }

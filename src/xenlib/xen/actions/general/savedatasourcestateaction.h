@@ -30,7 +30,7 @@
 
 #include "../../asyncoperation.h"
 #include "../../xenobjecttype.h"
-#include <QList>
+#include <QSet>
 #include <QVariantMap>
 
 class XENLIB_EXPORT SaveDataSourceStateAction : public AsyncOperation
@@ -38,11 +38,15 @@ class XENLIB_EXPORT SaveDataSourceStateAction : public AsyncOperation
     Q_OBJECT
 
     public:
+        //! The names of the data sources that the graphs had before and have now, and what the pool's gui_config is to have
+        //! about the graphs
         explicit SaveDataSourceStateAction(XenConnection* connection,
                                            XenObjectType objectType,
                                            const QString& objectRef,
-                                           const QList<QVariantMap>& dataSourceStates,
-                                           const QVariantMap& newGuiConfig,
+                                           const QString& objectUuid,
+                                           const QSet<QString>& previousDataSources,
+                                           const QSet<QString>& dataSources,
+                                           const QVariantMap& graphs,
                                            QObject* parent = nullptr);
 
     protected:
@@ -51,8 +55,12 @@ class XENLIB_EXPORT SaveDataSourceStateAction : public AsyncOperation
     private:
         XenObjectType m_objectType = XenObjectType::Null;
         QString m_objectRef;
-        QList<QVariantMap> m_dataSourceStates;
-        QVariantMap m_newGuiConfig;
+        QString m_objectUuid;
+        QSet<QString> m_previousDataSources;
+        QSet<QString> m_dataSources;
+        QVariantMap m_graphs;
+
+        void updateDataSources();
 };
 
 #endif // SAVEDATASOURCESTATEACTION_H

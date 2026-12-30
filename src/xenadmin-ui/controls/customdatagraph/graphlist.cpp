@@ -41,11 +41,11 @@
 #include "xenlib/xen/pif.h"
 #include "xenlib/xen/pool.h"
 #include "xenlib/xen/network/connection.h"
-#include "xenlib/xen/actions/general/getdatasourcesaction.h"
 #include "xenlib/xen/actions/general/savedatasourcestateaction.h"
 #include "xenlib/xencache.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
+#include <QMessageBox>
 #include <QSet>
 
 namespace CustomDataGraph
@@ -152,47 +152,46 @@ namespace CustomDataGraph
         if (!connection)
             return;
 
-        XenCache* cache = connection->GetCache();
-        if (!cache)
-            return;
-
-        QSharedPointer<Pool> pool = cache->GetPoolOfOne();
-        if (!pool)
-            return;
-
-        const auto idsOf = [](const QList<DesignedGraph>& graphs)
+        const auto namesOf = [](const QList<DesignedGraph>& graphs)
         {
-            QSet<QString> ids;
+            QSet<QString> names;
             for (const DesignedGraph& graph : graphs)
             {
                 for (const DataSourceItem& item : graph.DataSourceItems)
-                    ids.insert(item.Id);
+                    names.insert(item.GetDataSource());
             }
-            return ids;
+            return names;
         };
 
-        // Nothing to turn on or off on the server when graphs were only moved
-        const QSet<QString> previousIds = idsOf(previous);
-        QList<DataSourceItem> items;
-        if (idsOf(this->m_graphs) != previousIds)
-        {
-            items = this->fetchDataSources();
-            this->updateDataSources(items, previousIds);
-        }
+        auto* action = new SaveDataSourceStateAction(connection, this->m_xenObject->GetObjectType(), this->m_xenObject->OpaqueRef(),
+                                                     this->objectUuid(), namesOf(previous), namesOf(this->m_graphs),
+                                                     this->buildGuiConfig(this->m_showingDefaultGraphs ? QList<DesignedGraph>() : this->m_graphs));
+        connect(action, &AsyncOperation::ended, this, [this, action]() { this->onSaved(action); });
 
-        QVariantMap newGuiConfig = this->buildUpdatedGuiConfig(this->m_showingDefaultGraphs ? QList<DesignedGraph>() : this->m_graphs);
-        QList<QVariantMap> dataSourceStates = this->buildDataSourceStatePayload(items);
-
-        auto* action = new SaveDataSourceStateAction(connection,
-                                                     this->m_xenObject->GetObjectType(),
-                                                     this->m_xenObject->OpaqueRef(),
-                                                     dataSourceStates,
-                                                     newGuiConfig,
-                                                     this);
-        action->RunSync(connection->GetSession());
-        action->deleteLater();
+        // One after the other, because each one writes all the graphs
+        this->m_saves.append(action);
+        if (this->m_saves.size() == 1)
+            action->RunAsync();
 
         this->m_showingDefaultGraphs = this->m_graphs.isEmpty();
+    }
+
+    void GraphList::onSaved(AsyncOperation* action)
+    {
+        this->m_saves.removeOne(action);
+        if (!this->m_saves.isEmpty())
+            this->m_saves.first()->RunAsync();
+        else if (action->GetState() != AsyncOperation::Completed && this->m_xenObject)
+            this->LoadGraphs(this->m_xenObject); // Back to what the server has
+
+        if (action->HasError())
+        {
+            auto* box = new QMessageBox(QMessageBox::Warning, tr("Performance Graphs"),
+                                        tr("The graphs could not be saved: %1").arg(action->GetErrorMessage()), QMessageBox::Ok, this);
+            box->setAttribute(Qt::WA_DeleteOnClose);
+            box->open();
+        }
+        action->deleteLater();
     }
 
     void GraphList::RestoreDefaultGraphs()
@@ -683,39 +682,9 @@ namespace CustomDataGraph
         return result;
     }
 
-    QVariantMap GraphList::buildUpdatedGuiConfig(const QList<DesignedGraph>& graphsToPersist) const
+    QVariantMap GraphList::buildGuiConfig(const QList<DesignedGraph>& graphsToPersist) const
     {
         QVariantMap updated;
-
-        if (!this->m_xenObject)
-            return updated;
-
-        XenConnection* connection = this->m_xenObject->GetConnection();
-        if (!connection)
-            return updated;
-
-        XenCache* cache = connection->GetCache();
-        if (!cache)
-            return updated;
-
-        QSharedPointer<Pool> pool = cache->GetPoolOfOne();
-        if (!pool)
-            return updated;
-
-        const QVariantMap current = pool->GUIConfig();
-        const QString uuid = this->objectUuid();
-
-        for (auto it = current.constBegin(); it != current.constEnd(); ++it)
-        {
-            const QString key = it.key();
-            const bool isLayout = key.startsWith(QStringLiteral("XenCenter.GraphLayout."));
-            const bool isName = key.startsWith(QStringLiteral("XenCenter.GraphName."));
-
-            if ((isLayout || isName) && key.contains(uuid))
-                continue;
-
-            updated.insert(key, it.value());
-        }
 
         for (int i = 0; i < graphsToPersist.size(); ++i)
         {
@@ -749,56 +718,5 @@ namespace CustomDataGraph
         for (const DataSourceItem& item : graph.DataSourceItems)
             names.append(item.GetDataSource());
         return names.join(',');
-    }
-
-    QList<DataSourceItem> GraphList::fetchDataSources() const
-    {
-        if (!this->m_xenObject)
-            return {};
-
-        XenConnection* connection = this->m_xenObject->GetConnection();
-        if (!connection)
-            return {};
-
-        auto* action = new GetDataSourcesAction(connection,
-                                                this->m_xenObject->GetObjectType(),
-                                                this->m_xenObject->OpaqueRef(),
-                                                nullptr);
-        action->RunSync(connection->GetSession());
-        const QList<QVariantMap> dataSources = action->DataSources();
-        action->deleteLater();
-        return DataSourceItemList::BuildList(this->m_xenObject, dataSources);
-    }
-
-    void GraphList::updateDataSources(QList<DataSourceItem>& dataSourceItems, const QSet<QString>& previousIds) const
-    {
-        for (DataSourceItem& item : dataSourceItems)
-        {
-            bool found = false;
-            for (const DesignedGraph& graph : this->m_graphs)
-            {
-                found = graph.DataSourceItems.contains(item);
-                if (found)
-                    break;
-            }
-
-            // Turning one off deletes what the server has recorded. Others may use those that were in no graph.
-            if (!item.DataSource.Standard && (found || previousIds.contains(item.Id)))
-                item.Enabled = found;
-        }
-    }
-
-    QList<QVariantMap> GraphList::buildDataSourceStatePayload(const QList<DataSourceItem>& dataSourceItems) const
-    {
-        QList<QVariantMap> result;
-        for (const DataSourceItem& item : dataSourceItems)
-        {
-            QVariantMap state;
-            state.insert(QStringLiteral("name_label"), item.DataSource.NameLabel);
-            state.insert(QStringLiteral("current_enabled"), item.DataSource.Enabled);
-            state.insert(QStringLiteral("desired_enabled"), item.Enabled);
-            result.append(state);
-        }
-        return result;
     }
 }

@@ -653,6 +653,8 @@ are omitted.
   entered to connect to the pool.
 - A search that was opened from a group of object types can be edited and saved with its
   filter.
+- Saving performance graphs no longer blocks the window, and an error is shown if it
+  fails.
 
 ## [v0.2.0-beta] - 2026-11-26
 
