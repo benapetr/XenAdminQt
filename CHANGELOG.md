@@ -694,6 +694,8 @@ are omitted.
 - The GPU placement policy can be changed in the properties of a standalone server.
 - Selecting something else right after opening the storage tab no longer crashes or scans
   the wrong storage.
+- The Snapshots tab only shows progress for the VM whose snapshot is being taken or
+  reverted.
 
 ## [v0.2.0-beta] - 2026-11-26
 

@@ -53,6 +53,7 @@ VMSnapshotRevertAction::VMSnapshotRevertAction(QSharedPointer<VM> snapshot, QObj
     if (!vmRef.isEmpty() && vmRef != XENOBJECT_NULL)
     {
         m_vm = m_snapshot->GetConnection()->GetCache()->ResolveObject<VM>(vmRef);
+        this->SetVM(m_vm);
         if (m_vm && m_vm->IsValid())
         {
             // Get the host the VM was running on

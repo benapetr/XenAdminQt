@@ -904,10 +904,12 @@ bool SnapshotsTabPage::isSpinningActionForCurrentVm(AsyncOperation* operation, Q
     if (!operation || this->m_object.isNull() || this->m_object->GetObjectType() != XenObjectType::VM)
         return false;
 
+    const QSharedPointer<VM> vm = operation->GetVM();
+    if (!vm || vm->OpaqueRef() != this->m_object->OpaqueRef())
+        return false;
+
     if (qobject_cast<VMSnapshotCreateAction*>(operation))
     {
-        // VMSnapshotCreateAction takes VM directly, check snapshot result instead
-        // Compare with parent VM after snapshot is created
         if (message)
             *message = tr("Snapshotting...");
         return true;
@@ -915,8 +917,6 @@ bool SnapshotsTabPage::isSpinningActionForCurrentVm(AsyncOperation* operation, Q
 
     if (qobject_cast<VMSnapshotRevertAction*>(operation))
     {
-        // VMSnapshotRevertAction takes snapshot, need to check its parent VM
-        // The action's snapshot should belong to current VM
         if (message)
             *message = tr("Reverting VM...");
         return true;
