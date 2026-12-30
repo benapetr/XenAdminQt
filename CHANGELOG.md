@@ -659,6 +659,7 @@ are omitted.
 - Force Shut Down and Force Reboot are always listed in the VM menu.
 - The Storage tab of servers and pools sorts sizes by their value, shows the names of the
   storage types, and shows hidden storage if hidden objects are shown.
+- The General tab remembers when all sections were collapsed.
 
 ## [v0.2.0-beta] - 2026-11-26
 

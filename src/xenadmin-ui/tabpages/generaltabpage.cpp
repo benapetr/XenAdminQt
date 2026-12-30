@@ -644,9 +644,8 @@ void GeneralTabPage::applyExpandedState()
     if (key.isEmpty())
         return;
 
-    QList<PDSection*> expanded = this->m_expandedSections.value(key);
-    if (expanded.isEmpty())
-        expanded = { this->ui->pdSectionGeneral };
+    // The list is empty if the user has collapsed all of them
+    const QList<PDSection*> expanded = this->m_expandedSections.value(key, { this->ui->pdSectionGeneral });
 
     for (PDSection* section : this->m_sections)
     {
