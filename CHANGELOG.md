@@ -720,6 +720,8 @@ are omitted.
   the memory limits of the template.
 - The button and the options for Remote Desktop consoles are shown disabled until such
   consoles are supported. The button no longer turns Remote Desktop on inside the VM.
+- Removed two options that had no effect: confirming the dismissal of updates, and the
+  authentication method of the proxy, which is chosen automatically.
 
 ## [v0.2.0-beta] - 2026-11-26
 

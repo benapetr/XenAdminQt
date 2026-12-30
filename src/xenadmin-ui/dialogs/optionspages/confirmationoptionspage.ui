@@ -43,13 +43,6 @@
     </widget>
    </item>
    <item>
-    <widget class="QCheckBox" name="checkBoxDontConfirmDismissUpdates">
-     <property name="text">
-      <string>Do not confirm dismissal of Updates</string>
-     </property>
-    </widget>
-   </item>
-   <item>
     <widget class="QCheckBox" name="checkBoxDontConfirmDismissEvents">
      <property name="text">
       <string>Do not confirm dismissal of Events</string>

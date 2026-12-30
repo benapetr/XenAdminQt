@@ -171,8 +171,6 @@ class SettingsManager : public QObject
         // Confirmation settings
         bool GetDoNotConfirmDismissAlerts() const;
         void SetDoNotConfirmDismissAlerts(bool doNotConfirm);
-        bool GetDoNotConfirmDismissUpdates() const;
-        void SetDoNotConfirmDismissUpdates(bool doNotConfirm);
         bool GetDoNotConfirmDismissEvents() const;
         void SetDoNotConfirmDismissEvents(bool doNotConfirm);
         bool GetIgnoreOvfValidationWarnings() const;
@@ -196,8 +194,6 @@ class SettingsManager : public QObject
         void SetBypassProxyForServers(bool bypass);
         bool GetProvideProxyAuthentication() const;
         void SetProvideProxyAuthentication(bool provide);
-        int GetProxyAuthenticationMethod() const;
-        void SetProxyAuthenticationMethod(int method);
         QString GetConnectionProxyUsername() const;
         void SetConnectionProxyUsername(const QString& username);
         QString GetConnectionProxyPassword() const;
@@ -347,7 +343,6 @@ class SettingsManager : public QObject
         bool m_rememberLastSelectedTab;
         bool m_showDebugMenu;
         bool m_doNotConfirmDismissAlerts;
-        bool m_doNotConfirmDismissUpdates;
         bool m_doNotConfirmDismissEvents;
         bool m_ignoreOvfValidationWarnings;
         ProxySetting m_connectionProxySetting;
@@ -355,7 +350,6 @@ class SettingsManager : public QObject
         int m_connectionProxyPort;
         bool m_bypassProxyForServers;
         bool m_provideProxyAuthentication;
-        int m_proxyAuthenticationMethod;
         QString m_connectionProxyUsernameProtected;
         QString m_connectionProxyPasswordProtected;
         int m_connectionTimeoutMs;

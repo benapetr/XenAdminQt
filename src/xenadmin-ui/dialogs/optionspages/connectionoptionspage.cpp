@@ -47,9 +47,6 @@ ConnectionOptionsPage::ConnectionOptionsPage(QWidget* parent) : IOptionsPage(par
     connect(this->ui->ProxyUsernameTextBox, &QLineEdit::textChanged, this, &ConnectionOptionsPage::onProxyFieldChanged);
     connect(this->ui->ProxyPasswordTextBox, &QLineEdit::textChanged, this, &ConnectionOptionsPage::onProxyFieldChanged);
 
-    connect(this->ui->BasicRadioButton, &QRadioButton::toggled, this, &ConnectionOptionsPage::onProxyFieldChanged);
-    connect(this->ui->DigestRadioButton, &QRadioButton::toggled, this, &ConnectionOptionsPage::onProxyFieldChanged);
-
     this->updateControlStates();
 }
 
@@ -108,16 +105,6 @@ void ConnectionOptionsPage::Build()
 
     this->ui->AuthenticationCheckBox->setChecked(settings.GetProvideProxyAuthentication());
 
-    // Authentication method
-    int authMethod = settings.GetProxyAuthenticationMethod(); // 1 = Digest
-    if (authMethod == 0)
-    { // Basic
-        this->ui->BasicRadioButton->setChecked(true);
-    } else
-    {
-        this->ui->DigestRadioButton->setChecked(true);
-    }
-
     // Credentials (stored encrypted in C#, plain in Qt for now)
     this->ui->ProxyUsernameTextBox->setText(settings.GetConnectionProxyUsername());
     this->ui->ProxyPasswordTextBox->setText(settings.GetConnectionProxyPassword());
@@ -165,7 +152,7 @@ void ConnectionOptionsPage::onProxyFieldChanged()
     if (sender == this->ui->ProxyAddressTextBox || sender == this->ui->ProxyPortTextBox)
     {
         this->selectUseThisProxyServer();
-    } else if (sender == this->ui->ProxyUsernameTextBox || sender == this->ui->ProxyPasswordTextBox || sender == this->ui->BasicRadioButton || sender == this->ui->DigestRadioButton)
+    } else if (sender == this->ui->ProxyUsernameTextBox || sender == this->ui->ProxyPasswordTextBox)
     {
         this->selectProvideCredentials();
     }
@@ -200,9 +187,6 @@ void ConnectionOptionsPage::updateControlStates()
     bool useAuth = useProxy && this->ui->AuthenticationCheckBox->isChecked();
     this->ui->ProxyUsernameTextBox->setEnabled(useAuth);
     this->ui->ProxyPasswordTextBox->setEnabled(useAuth);
-    this->ui->AuthMethodLabel->setEnabled(useAuth);
-    this->ui->BasicRadioButton->setEnabled(useAuth);
-    this->ui->DigestRadioButton->setEnabled(useAuth);
 }
 
 bool ConnectionOptionsPage::IsValidToSave(QWidget** control, QString& invalidReason)
@@ -317,10 +301,6 @@ void ConnectionOptionsPage::Save()
 
     settings.SetConnectionProxyUsername(this->ui->ProxyUsernameTextBox->text());
     settings.SetConnectionProxyPassword(this->ui->ProxyPasswordTextBox->text());
-
-    // Authentication method
-    int authMethod = this->ui->BasicRadioButton->isChecked() ? 0 : 1; // 0 = Basic, 1 = Digest
-    settings.SetProxyAuthenticationMethod(authMethod);
 
     // Connection timeout (store in milliseconds like C#)
     int timeoutSeconds = this->ui->ConnectionTimeoutSpinBox->value();

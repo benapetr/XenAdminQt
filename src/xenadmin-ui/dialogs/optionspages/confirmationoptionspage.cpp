@@ -66,8 +66,6 @@ void ConfirmationOptionsPage::Build()
     // Dismissing notifications
     this->ui->checkBoxDontConfirmDismissAlerts->setChecked(
         settings.GetDoNotConfirmDismissAlerts());
-    this->ui->checkBoxDontConfirmDismissUpdates->setChecked(
-        settings.GetDoNotConfirmDismissUpdates());
     this->ui->checkBoxDontConfirmDismissEvents->setChecked(
         settings.GetDoNotConfirmDismissEvents());
 
@@ -104,7 +102,6 @@ void ConfirmationOptionsPage::Save()
 
     // Dismissing notifications
     settings.SetDoNotConfirmDismissAlerts(this->ui->checkBoxDontConfirmDismissAlerts->isChecked());
-    settings.SetDoNotConfirmDismissUpdates(this->ui->checkBoxDontConfirmDismissUpdates->isChecked());
     settings.SetDoNotConfirmDismissEvents(this->ui->checkBoxDontConfirmDismissEvents->isChecked());
 
     // Import/Export warnings

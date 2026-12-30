@@ -145,7 +145,6 @@ void SettingsManager::Load()
     this->m_rememberLastSelectedTab = this->m_settings->value("Display/RememberLastSelectedTab", true).toBool();
     this->m_showDebugMenu = this->m_settings->value("Display/ShowDebugMenu", false).toBool();
     this->m_doNotConfirmDismissAlerts = this->m_settings->value("Confirmation/DoNotConfirmDismissAlerts", false).toBool();
-    this->m_doNotConfirmDismissUpdates = this->m_settings->value("Confirmation/DoNotConfirmDismissUpdates", false).toBool();
     this->m_doNotConfirmDismissEvents = this->m_settings->value("Confirmation/DoNotConfirmDismissEvents", false).toBool();
     this->m_ignoreOvfValidationWarnings = this->m_settings->value("Confirmation/IgnoreOvfValidationWarnings", false).toBool();
     this->m_connectionProxySetting = static_cast<ProxySetting>(this->m_settings->value("Connection/ProxySetting", DirectConnection).toInt());
@@ -153,7 +152,6 @@ void SettingsManager::Load()
     this->m_connectionProxyPort = this->m_settings->value("Connection/ProxyPort", 80).toInt();
     this->m_bypassProxyForServers = this->m_settings->value("Connection/BypassProxyForServers", false).toBool();
     this->m_provideProxyAuthentication = this->m_settings->value("Connection/ProvideProxyAuthentication", false).toBool();
-    this->m_proxyAuthenticationMethod = this->m_settings->value("Connection/ProxyAuthenticationMethod", 1).toInt();
     this->m_connectionProxyUsernameProtected = this->m_settings->value("Connection/ProxyUsername", "").toString();
     this->m_connectionProxyPasswordProtected = this->m_settings->value("Connection/ProxyPassword", "").toString();
     this->m_connectionTimeoutMs = this->m_settings->value("Connection/ConnectionTimeout", 20000).toInt();
@@ -221,7 +219,6 @@ void SettingsManager::Save()
     this->m_settings->setValue("Display/RememberLastSelectedTab", this->m_rememberLastSelectedTab);
     this->m_settings->setValue("Display/ShowDebugMenu", this->m_showDebugMenu);
     this->m_settings->setValue("Confirmation/DoNotConfirmDismissAlerts", this->m_doNotConfirmDismissAlerts);
-    this->m_settings->setValue("Confirmation/DoNotConfirmDismissUpdates", this->m_doNotConfirmDismissUpdates);
     this->m_settings->setValue("Confirmation/DoNotConfirmDismissEvents", this->m_doNotConfirmDismissEvents);
     this->m_settings->setValue("Confirmation/IgnoreOvfValidationWarnings", this->m_ignoreOvfValidationWarnings);
     this->m_settings->setValue("Connection/ProxySetting", static_cast<int>(this->m_connectionProxySetting));
@@ -229,7 +226,6 @@ void SettingsManager::Save()
     this->m_settings->setValue("Connection/ProxyPort", this->m_connectionProxyPort);
     this->m_settings->setValue("Connection/BypassProxyForServers", this->m_bypassProxyForServers);
     this->m_settings->setValue("Connection/ProvideProxyAuthentication", this->m_provideProxyAuthentication);
-    this->m_settings->setValue("Connection/ProxyAuthenticationMethod", this->m_proxyAuthenticationMethod);
     this->m_settings->setValue("Connection/ProxyUsername", this->m_connectionProxyUsernameProtected);
     this->m_settings->setValue("Connection/ProxyPassword", this->m_connectionProxyPasswordProtected);
     this->m_settings->setValue("Connection/ConnectionTimeout", this->m_connectionTimeoutMs);
@@ -880,17 +876,6 @@ void SettingsManager::SetDoNotConfirmDismissAlerts(bool doNotConfirm)
     emit settingsChanged("Confirmation/DoNotConfirmDismissAlerts");
 }
 
-bool SettingsManager::GetDoNotConfirmDismissUpdates() const
-{
-    return this->m_doNotConfirmDismissUpdates;
-}
-
-void SettingsManager::SetDoNotConfirmDismissUpdates(bool doNotConfirm)
-{
-    this->m_doNotConfirmDismissUpdates = doNotConfirm;
-    emit settingsChanged("Confirmation/DoNotConfirmDismissUpdates");
-}
-
 bool SettingsManager::GetDoNotConfirmDismissEvents() const
 {
     return this->m_doNotConfirmDismissEvents;
@@ -968,17 +953,6 @@ void SettingsManager::SetProvideProxyAuthentication(bool provide)
 {
     this->m_provideProxyAuthentication = provide;
     emit settingsChanged("Connection/ProvideProxyAuthentication");
-}
-
-int SettingsManager::GetProxyAuthenticationMethod() const
-{
-    return this->m_proxyAuthenticationMethod;
-}
-
-void SettingsManager::SetProxyAuthenticationMethod(int method)
-{
-    this->m_proxyAuthenticationMethod = method;
-    emit settingsChanged("Connection/ProxyAuthenticationMethod");
 }
 
 QString SettingsManager::GetConnectionProxyUsername() const
