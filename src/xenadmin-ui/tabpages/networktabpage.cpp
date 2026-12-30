@@ -100,6 +100,10 @@ NetworkTabPage::NetworkTabPage(QWidget* parent) : BaseTabPage(parent), ui(new Ui
     connect(this->ui->networksTable, &QTableWidget::itemSelectionChanged, this, &NetworkTabPage::onNetworksTableSelectionChanged);
     connect(this->ui->networksTable, &QTableWidget::itemDoubleClicked, this, &NetworkTabPage::onNetworksTableDoubleClicked);
     connect(this->ui->ipConfigTable, &QTableWidget::itemDoubleClicked, this, &NetworkTabPage::onIpConfigTableDoubleClicked);
+
+    // The pool because of HA, which locks the IP configuration
+    this->refreshOnChangesOf({XenObjectType::Network, XenObjectType::PIF, XenObjectType::PIFMetrics, XenObjectType::Bond,
+                              XenObjectType::NetworkSriov, XenObjectType::VIF, XenObjectType::VMGuestMetrics, XenObjectType::Pool});
 }
 
 NetworkTabPage::~NetworkTabPage()
@@ -163,27 +167,42 @@ void NetworkTabPage::refreshContent()
 
 void NetworkTabPage::removeObject()
 {
-    if (!this->m_connection)
-        return;
-
-    XenCache* cache = this->m_connection->GetCache();
-    disconnect(cache, &XenCache::itemChanged, this, &NetworkTabPage::onCacheObjectChanged);
-    disconnect(cache, &XenCache::itemRemoved, this, &NetworkTabPage::onCacheObjectRemoved);
-    disconnect(cache, &XenCache::bulkUpdateComplete, this, &NetworkTabPage::onCacheBulkUpdateComplete);
+    // Another server may have the same networks, which shouldn't be selected then
+    this->ui->networksTable->setRowCount(0);
+    this->ui->ipConfigTable->setRowCount(0);
 }
 
-void NetworkTabPage::updateObject()
+bool NetworkTabPage::isRelated(XenObjectType type, const QString& ref) const
 {
-    XenCache* cache = this->m_connection ? this->m_connection->GetCache() : nullptr;
-    connect(cache, &XenCache::itemChanged, this, &NetworkTabPage::onCacheObjectChanged, Qt::UniqueConnection);
-    connect(cache, &XenCache::itemRemoved, this, &NetworkTabPage::onCacheObjectRemoved, Qt::UniqueConnection);
-    connect(cache, &XenCache::bulkUpdateComplete, this, &NetworkTabPage::onCacheBulkUpdateComplete, Qt::UniqueConnection);
+    const QSharedPointer<VM> vm = qSharedPointerDynamicCast<VM>(this->m_object);
+    if (!vm)
+        return type != XenObjectType::VIF && type != XenObjectType::VMGuestMetrics;
+
+    switch (type)
+    {
+        case XenObjectType::VIF:
+            return vm->GetVIFRefs().contains(ref);
+        case XenObjectType::VMGuestMetrics: // The addresses of a VM
+            return vm->GetGuestMetricsRef() == ref;
+        case XenObjectType::Network:
+            for (const QSharedPointer<VIF>& vif : vm->GetVIFs())
+            {
+                if (vif && vif->GetNetworkRef() == ref)
+                    return true;
+            }
+            return false;
+        default:
+            return false;
+    }
 }
 
 void NetworkTabPage::setupVifColumns()
 {
     // Set up columns for VM VIFs (Virtual Interfaces)
     // Matches C# NetworkList.AddVifColumns()
+    if (this->ui->networksTable->columnCount() == 7)
+        return; // Keep the selection and the column widths
+
     this->ui->networksTable->clear();
     this->ui->networksTable->setColumnCount(7);
 
@@ -209,6 +228,9 @@ void NetworkTabPage::setupNetworkColumns()
 {
     // Set up columns for Host/Pool networks
     // Matches C# NetworkList.AddNetworkColumns()
+    if (this->ui->networksTable->columnCount() == 10)
+        return; // Keep the selection and the column widths
+
     this->ui->networksTable->clear();
     this->ui->networksTable->setColumnCount(10);
 
@@ -1446,54 +1468,6 @@ void NetworkTabPage::onNetworksDataUpdated(const QVariantList& networks)
     // Networks data has been updated - refresh the UI
     //qDebug() << "NetworkTabPage::onNetworksDataUpdated - Refreshing UI with" << networks.size() << "networks";
     this->refreshContent();
-}
-
-void NetworkTabPage::onCacheObjectChanged(XenConnection* connection, XenObjectType type, const QString& ref)
-{
-    Q_ASSERT(this->m_connection == connection);
-
-    if (this->m_connection != connection)
-        return;
-
-    // The addresses of a VM are in its guest metrics
-    const QSharedPointer<VM> vm = qSharedPointerDynamicCast<VM>(this->m_object);
-    const bool isGuestMetrics = type == XenObjectType::VMGuestMetrics && vm && vm->GetGuestMetricsRef() == ref;
-
-    if (type == XenObjectType::Network || type == XenObjectType::PIF || type == XenObjectType::VIF ||
-        type == XenObjectType::Bond || type == XenObjectType::NetworkSriov || type == XenObjectType::PIFMetrics || isGuestMetrics)
-    {
-        this->refreshContent();
-    } else if (type == XenObjectType::Pool)
-    {
-        this->updateConfigureButton(); // HA may have been turned on or off
-    }
-}
-
-void NetworkTabPage::onCacheObjectRemoved(XenConnection* connection, XenObjectType type, const QString& ref)
-{
-    Q_ASSERT(this->m_connection == connection);
-
-    if (this->m_connection != connection)
-        return;
-
-    Q_UNUSED(ref);
-
-    if (type == XenObjectType::Network || type == XenObjectType::PIF || type == XenObjectType::VIF ||
-        type == XenObjectType::Bond || type == XenObjectType::NetworkSriov || type == XenObjectType::PIFMetrics)
-    {
-        this->refreshContent();
-    }
-}
-
-void NetworkTabPage::onCacheBulkUpdateComplete(XenObjectType type, int count)
-{
-    Q_UNUSED(count);
-
-    if (type == XenObjectType::Network || type == XenObjectType::PIF || type == XenObjectType::VIF ||
-        type == XenObjectType::Bond || type == XenObjectType::NetworkSriov || type == XenObjectType::PIFMetrics)
-    {
-        this->refreshContent();
-    }
 }
 
 // ===== Button Handlers (matches C# NetworkList button handlers) =====

@@ -78,6 +78,7 @@ class PhysicalStorageTabPage : public BaseTabPage
 
     protected:
         void refreshContent() override;
+        void removeObject() override;
 
     private slots:
         void onNewSRButtonClicked();

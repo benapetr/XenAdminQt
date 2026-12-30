@@ -82,7 +82,7 @@ class NetworkTabPage : public BaseTabPage
 
     private:
         void removeObject() override;
-        void updateObject() override;
+        bool isRelated(XenObjectType type, const QString& ref) const override;
 
         Ui::NetworkTabPage* ui;
 
@@ -134,9 +134,6 @@ class NetworkTabPage : public BaseTabPage
         void onEditNetwork();    // EditNetworkButton_Click
         void onRemoveNetwork();  // RemoveNetworkButton_Click
         void onActivateToggle(); // buttonActivateToggle_Click
-        void onCacheObjectChanged(XenConnection *connection, XenObjectType type, const QString& ref);
-        void onCacheObjectRemoved(XenConnection *connection, XenObjectType type, const QString& ref);
-        void onCacheBulkUpdateComplete(XenObjectType type, int count);
 
     private slots:
         void onConfigureClicked();

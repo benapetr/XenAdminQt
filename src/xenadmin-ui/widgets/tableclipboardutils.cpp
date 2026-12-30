@@ -29,6 +29,8 @@
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QHeaderView>
+#include <QItemSelectionModel>
+#include <QScrollBar>
 #include <QTableWidget>
 #include <QTableWidgetItem>
 #include <utility>
@@ -126,6 +128,34 @@ QString TableClipboardUtils::BuildCsvDocument(const QStringList& headers, const 
     return lines.join('\n');
 }
 
+namespace
+{
+    QString rowKey(const QTableWidget* table, int row)
+    {
+        const QTableWidgetItem* item = table->item(row, 0);
+        return item ? item->data(Qt::UserRole).toString() : QString();
+    }
+
+    void restoreSelectionAndScroll(QTableWidget* table, const TableClipboardUtils::SortState& state)
+    {
+        for (int row = 0; row < table->rowCount(); ++row)
+        {
+            const QString key = rowKey(table, row);
+            if (key.isEmpty())
+                continue;
+
+            if (state.selectedRows.contains(key))
+                table->selectionModel()->select(table->model()->index(row, 0), QItemSelectionModel::Select | QItemSelectionModel::Rows);
+            if (key == state.topRow)
+            {
+                const int horizontal = table->horizontalScrollBar()->value();
+                table->scrollTo(table->model()->index(row, 0), QAbstractItemView::PositionAtTop);
+                table->horizontalScrollBar()->setValue(horizontal);
+            }
+        }
+    }
+}
+
 TableClipboardUtils::SortState TableClipboardUtils::CaptureSortState(const QTableWidget* table)
 {
     SortState state;
@@ -133,6 +163,18 @@ TableClipboardUtils::SortState TableClipboardUtils::CaptureSortState(const QTabl
 
     if (!table)
         return state;
+
+    if (table->selectionBehavior() == QAbstractItemView::SelectRows)
+    {
+        for (const QModelIndex& index : table->selectionModel()->selectedRows())
+        {
+            const QString key = rowKey(table, index.row());
+            if (!key.isEmpty())
+                state.selectedRows.append(key);
+        }
+        if (table->verticalScrollBar()->value() > 0)
+            state.topRow = rowKey(table, table->rowAt(0));
+    }
 
     state.wasSortingEnabled = table->isSortingEnabled();
     const QHeaderView* header = table->horizontalHeader();
@@ -154,6 +196,7 @@ void TableClipboardUtils::RestoreSortState(QTableWidget* table, const SortState&
     if (!state.wasSortingEnabled && defaultColumn < 0)
     {
         table->setSortingEnabled(false);
+        restoreSelectionAndScroll(table, state);
         return;
     }
 
@@ -163,4 +206,5 @@ void TableClipboardUtils::RestoreSortState(QTableWidget* table, const SortState&
     Qt::SortOrder sortOrder = state.hasValidSort ? state.order : defaultOrder;
     if (sortColumn >= 0 && sortColumn < table->columnCount())
         table->sortItems(sortColumn, sortOrder);
+    restoreSelectionAndScroll(table, state);
 }

@@ -30,6 +30,8 @@
 
 #include <QWidget>
 #include <QVariantMap>
+#include <QList>
+#include <QTimer>
 #include <QSharedPointer>
 #include <QPointer>
 #include "xenlib/xen/xenobjecttype.h"
@@ -136,6 +138,23 @@ class BaseTabPage : public QWidget
 
         //! Refresh all signals when object changes
         virtual void updateObject();
+
+        //! Refresh the page also when other objects of these types change, for the constructor. Several
+        //! changes lead to one refresh, and a page that isn't shown is refreshed when it is.
+        void refreshOnChangesOf(const QList<XenObjectType>& types);
+
+        //! Whether the page shows this object, which is of one of those types
+        virtual bool isRelated(XenObjectType type, const QString& ref) const;
+
+        void showEvent(QShowEvent* event) override;
+
+    private:
+        void onItemChanged(XenObjectType type, const QString& ref, bool removed);
+
+        QList<XenObjectType> m_relatedTypes;
+        QMetaObject::Connection m_itemChangedConnection;
+        QMetaObject::Connection m_itemRemovedConnection;
+        QTimer m_relatedTimer;
 };
 
 #endif // BASETABPAGE_H

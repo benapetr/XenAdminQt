@@ -610,6 +610,8 @@ are omitted.
   "[fe80::1]:8443").
 - The graphical console of a PV VM is connected again after the VM was shut down and
   started.
+- The Networking, storage, NICs, Snapshots and Users tabs keep the selected rows and the
+  scroll position when they are refreshed.
 
 ## [v0.2.0-beta] - 2026-11-26
 

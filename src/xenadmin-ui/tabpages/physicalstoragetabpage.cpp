@@ -91,6 +91,12 @@ bool PhysicalStorageTabPage::IsApplicableForObjectType(XenObjectType objectType)
     return objectType == XenObjectType::Host || objectType == XenObjectType::Pool;
 }
 
+void PhysicalStorageTabPage::removeObject()
+{
+    // Another server may have the same storage, which shouldn't be selected then
+    this->ui->storageTable->setRowCount(0);
+}
+
 void PhysicalStorageTabPage::refreshContent()
 {
     const TableClipboardUtils::SortState sortState = TableClipboardUtils::CaptureSortState(this->ui->storageTable);

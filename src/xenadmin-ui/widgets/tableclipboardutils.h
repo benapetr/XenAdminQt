@@ -44,6 +44,9 @@ class TableClipboardUtils
             Qt::SortOrder order;
             bool wasSortingEnabled = false;
             bool hasValidSort = false;
+            // Rows are known by the Qt::UserRole text of their first column
+            QStringList selectedRows;
+            QString topRow; // Empty if not scrolled
         };
 
         /**
@@ -76,12 +79,14 @@ class TableClipboardUtils
         static QString BuildCsvDocument(const QStringList& headers, const QList<QStringList>& rows);
 
         /**
-         * @brief Captures current sort settings so they can be restored after a table rebuild.
+         * @brief Captures current sort settings, selected rows and scroll position so they can be restored after a table rebuild.
          */
         static SortState CaptureSortState(const QTableWidget* table);
 
         /**
          * @brief Restores sorting after table rebuild and reapplies either previous or default sort.
+         *
+         * Then selects the same rows and scrolls to the same one, if they are still there.
          */
         static void RestoreSortState(QTableWidget* table, const SortState& state,
                                      int defaultColumn = -1, Qt::SortOrder defaultOrder = Qt::AscendingOrder);

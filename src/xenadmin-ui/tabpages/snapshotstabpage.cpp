@@ -28,6 +28,7 @@
 #include <QDateTime>
 #include <QDebug>
 #include <QMessageBox>
+#include <QScrollBar>
 #include <QMenu>
 #include <QActionGroup>
 #include <QHeaderView>
@@ -211,6 +212,10 @@ void SnapshotsTabPage::populateSnapshotTree()
     this->ui->snapshotTable->setSortingEnabled(false);
 
     SnapshotTreeView* tree = this->ui->snapshotTree;
+    QString selectedRef;
+    if (const QListWidgetItem* selectedItem = tree->selectedItems().value(0))
+        selectedRef = selectedItem->data(Qt::UserRole).toString();
+    const QPoint scrolled(tree->horizontalScrollBar()->value(), tree->verticalScrollBar()->value());
     tree->setUpdatesEnabled(false);
     tree->Clear();
     this->ui->snapshotTable->setRowCount(0);
@@ -346,8 +351,18 @@ void SnapshotsTabPage::populateSnapshotTree()
 
     TableClipboardUtils::RestoreSortState(this->ui->snapshotTable, sortState);
     tree->setUpdatesEnabled(true);
+    if (!selectedRef.isEmpty())
+    {
+        for (int i = 0; i < tree->count(); ++i)
+        {
+            if (tree->item(i)->data(Qt::UserRole).toString() == selectedRef)
+                tree->setCurrentItem(tree->item(i));
+        }
+    }
     if (tree->selectedItems().isEmpty())
         tree->setCurrentItem(rootIcon);
+    tree->horizontalScrollBar()->setValue(scrolled.x());
+    tree->verticalScrollBar()->setValue(scrolled.y());
     tree->update();
 }
 

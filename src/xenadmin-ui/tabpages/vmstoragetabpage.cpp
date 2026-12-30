@@ -61,7 +61,6 @@
 #include <QMenu>
 #include <QAction>
 #include <QKeyEvent>
-#include <QItemSelectionModel>
 #include <memory>
 
 namespace
@@ -202,10 +201,9 @@ void VMStorageTabPage::onCacheObjectChanged(QSharedPointer<XenObject> object)
 
 void VMStorageTabPage::refreshContent()
 {
-    this->ui->storageTable->setRowCount(0);
-
     if (!this->m_object || this->m_object->GetObjectType() != XenObjectType::VM)
     {
+        this->ui->storageTable->setRowCount(0);
         this->ui->cdDvdGroupBox->setVisible(false);
         this->updateStorageButtons();
         return;
@@ -261,13 +259,6 @@ void VMStorageTabPage::populateVMStorage()
     const int kColumnPriority = 7;
     const int kColumnActive = 8;
     const int kColumnDevicePath = 9;
-
-    QStringList selectedVbdRefs = this->getSelectedVBDRefs();
-    QSet<QString> selectedVbdSet;
-    for (const QString& ref : selectedVbdRefs)
-    {
-        selectedVbdSet.insert(ref);
-    }
 
     const TableClipboardUtils::SortState sortState = TableClipboardUtils::CaptureSortState(this->ui->storageTable);
     this->ui->storageTable->setSortingEnabled(false);
@@ -387,20 +378,6 @@ void VMStorageTabPage::populateVMStorage()
     }
 
     TableClipboardUtils::RestoreSortState(this->ui->storageTable, sortState, kColumnPosition, Qt::AscendingOrder);
-
-    QItemSelectionModel* selectionModel = this->ui->storageTable->selectionModel();
-    if (selectionModel)
-    {
-        selectionModel->clearSelection();
-        for (int row = 0; row < this->ui->storageTable->rowCount(); ++row)
-        {
-            QTableWidgetItem* item = this->ui->storageTable->item(row, kColumnPosition);
-            if (item && selectedVbdSet.contains(item->data(Qt::UserRole).toString()))
-            {
-                selectionModel->select(this->ui->storageTable->model()->index(row, kColumnPosition), QItemSelectionModel::Select | QItemSelectionModel::Rows);
-            }
-        }
-    }
 }
 
 void VMStorageTabPage::refreshCDDVDDrives()

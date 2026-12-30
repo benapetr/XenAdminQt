@@ -27,10 +27,23 @@
 
 #include "basetabpage.h"
 #include "xenlib/xen/xenobject.h"
+#include "xenlib/xencache.h"
 
 
 BaseTabPage::BaseTabPage(QWidget* parent) : QWidget(parent)
 {
+    // One change on the server arrives as several objects
+    this->m_relatedTimer.setSingleShot(true);
+    this->m_relatedTimer.setInterval(100);
+    connect(&this->m_relatedTimer, &QTimer::timeout, this, [this]()
+    {
+        if (!this->m_object)
+            return;
+        if (this->isVisible())
+            this->refreshContent();
+        else
+            this->MarkDirty();
+    });
 }
 
 BaseTabPage::~BaseTabPage()
@@ -46,6 +59,13 @@ void BaseTabPage::SetObject(QSharedPointer<XenObject> object)
                             && this->m_connection == object->GetConnection()
                             && this->m_object->GetObjectType() == object->GetObjectType()
                             && this->m_object->OpaqueRef() == object->OpaqueRef();
+
+    if (!sameObject)
+    {
+        disconnect(this->m_itemChangedConnection);
+        disconnect(this->m_itemRemovedConnection);
+        this->m_relatedTimer.stop();
+    }
 
     if (!hasNewObject)
     {
@@ -78,6 +98,14 @@ void BaseTabPage::SetObject(QSharedPointer<XenObject> object)
     this->m_object = object;
     this->m_objectData = object->GetData();
     this->m_connection = object->GetConnection();
+    XenCache* cache = this->m_connection ? this->m_connection->GetCache() : nullptr;
+    if (cache && !this->m_relatedTypes.isEmpty())
+    {
+        this->m_itemChangedConnection = connect(cache, &XenCache::itemChanged, this,
+            [this](XenConnection*, XenObjectType type, const QString& ref) { this->onItemChanged(type, ref, false); });
+        this->m_itemRemovedConnection = connect(cache, &XenCache::itemRemoved, this,
+            [this](XenConnection*, XenObjectType type, const QString& ref) { this->onItemChanged(type, ref, true); });
+    }
     this->updateObject();
     this->refreshContent();
     this->m_isDirty = false;
@@ -130,4 +158,32 @@ void BaseTabPage::removeObject()
 void BaseTabPage::updateObject()
 {
 
+}
+
+void BaseTabPage::refreshOnChangesOf(const QList<XenObjectType>& types)
+{
+    this->m_relatedTypes = types;
+}
+
+bool BaseTabPage::isRelated(XenObjectType type, const QString& ref) const
+{
+    Q_UNUSED(type);
+    Q_UNUSED(ref);
+    return true;
+}
+
+void BaseTabPage::onItemChanged(XenObjectType type, const QString& ref, bool removed)
+{
+    // What a removed object belonged to can't be told any more
+    if (this->m_relatedTypes.contains(type) && (removed || this->isRelated(type, ref)) && !this->m_relatedTimer.isActive())
+        this->m_relatedTimer.start();
+}
+
+void BaseTabPage::showEvent(QShowEvent* event)
+{
+    QWidget::showEvent(event);
+
+    // Not every way to show the page again goes through SetObject()
+    if (this->m_isDirty && this->m_object && !this->m_relatedTypes.isEmpty())
+        this->SetObject(this->m_object);
 }

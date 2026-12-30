@@ -370,7 +370,7 @@ void AdTabPage::repopulateList()
     for (int row = 0; row < table->rowCount(); ++row)
     {
         if (selected.contains(this->refAt(row)) && !this->refAt(row).isEmpty())
-            table->selectRow(row);
+            table->selectionModel()->select(table->model()->index(row, 0), QItemSelectionModel::Select | QItemSelectionModel::Rows);
     }
     if (table->selectionModel()->selectedRows().isEmpty() && table->rowCount() > 0)
         table->selectRow(0);

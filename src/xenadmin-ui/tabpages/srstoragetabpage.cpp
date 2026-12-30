@@ -112,10 +112,9 @@ QSharedPointer<SR> SrStorageTabPage::GetSR()
 
 void SrStorageTabPage::refreshContent()
 {
-    this->ui->storageTable->setRowCount(0);
-
     if (!this->GetSR())
     {
+        this->ui->storageTable->setRowCount(0);
         this->updateButtonStates();
         return;
     }
@@ -135,6 +134,7 @@ void SrStorageTabPage::populateSRStorage()
     const QList<QSharedPointer<VDI>> vdis = sr->GetVDIs();
     const TableClipboardUtils::SortState sortState = TableClipboardUtils::CaptureSortState(this->ui->storageTable);
 
+    this->ui->storageTable->setRowCount(0);
     this->ui->storageTable->setColumnCount(5);
     this->ui->storageTable->setHorizontalHeaderLabels(QStringList() << "Name" << "Description" << "Size" << "VM" << "CBT");
     this->ui->storageTable->setSortingEnabled(false);
