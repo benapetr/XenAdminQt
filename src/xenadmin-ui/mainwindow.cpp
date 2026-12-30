@@ -1522,6 +1522,16 @@ QList<BaseTabPage*> MainWindow::getNewTabPages(QSharedPointer<XenObject> xen_obj
     return newTabs;
 }
 
+// The VM that runs the driver of a storage repository
+static QSharedPointer<XenObject> driverDomain(const QSharedPointer<XenObject>& xen_obj)
+{
+    const QSharedPointer<SR> sr = qSharedPointerDynamicCast<SR>(xen_obj);
+    QString vmRef;
+    if (!sr || !sr->HasDriverDomain(&vmRef))
+        return QSharedPointer<XenObject>();
+    return sr->GetCache()->ResolveObject<VM>(vmRef);
+}
+
 void MainWindow::updateTabPages(QSharedPointer<XenObject> xen_obj)
 {
     QString objectType = xen_obj->GetObjectTypeName();
@@ -1643,7 +1653,7 @@ void MainWindow::updateTabPages(QSharedPointer<XenObject> xen_obj)
                     // Set current source for SR
                     if (xen_obj && xen_obj->GetObjectType() == XenObjectType::SR)
                     {
-                        cvmConsoleTab->consolePanel()->SetCurrentSource(xen_obj);
+                        cvmConsoleTab->consolePanel()->SetCurrentSource(driverDomain(xen_obj));
                         cvmConsoleTab->consolePanel()->UnpauseActiveView(false);
                     }
                 }
@@ -1777,12 +1787,9 @@ void MainWindow::onTabChanged(int index, bool focusConsole)
                     this->m_consolePanel->PauseAllDockedViews();
                 }
 
-                // Set current source - CvmConsolePanel expects SR with driver domain
-                // The CvmConsolePanel will look up the driver domain VM internally
                 if (currentType == XenObjectType::SR)
                 {
-                    // CvmConsolePanel.setCurrentSource() will look up driver domain VM
-                    cvmConsoleTab->consolePanel()->SetCurrentSource(this->m_currentObject);
+                    cvmConsoleTab->consolePanel()->SetCurrentSource(driverDomain(this->m_currentObject));
                     cvmConsoleTab->consolePanel()->UnpauseActiveView(focusConsole);
                 }
             } else
