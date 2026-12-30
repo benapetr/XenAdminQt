@@ -33,6 +33,8 @@
 #include "xenlib/xen/vm.h"
 #include "xenlib/xen/host.h"
 #include "xenlib/xen/hostmetrics.h"
+#include "xenlib/xen/vmmetrics.h"
+#include "xenlib/xensearch/common.h"
 #include "xenlib/xen/pool.h"
 #include "xenlib/xen/vdi.h"
 #include "xenlib/xen/sr.h"
@@ -854,12 +856,12 @@ void GeneralTabPage::populatePoolProperties()
     if (masterHost && masterHost->IsValid())
         this->addPropertyByKey(this->ui->pdSectionGeneral, "pool.master", masterHost->GetName());
 
-    const QString defaultSrRef = pool->GetDefaultSRRef();
-    if (!defaultSrRef.isEmpty())
-        this->addPropertyByKey(this->ui->pdSectionGeneral, "pool.default_SR", defaultSrRef);
+    if (const QSharedPointer<SR> defaultSr = pool->GetDefaultSR())
+        this->addPropertyByKey(this->ui->pdSectionGeneral, "pool.default_SR", defaultSr->GetName());
 
-    const QVariantMap cpuInfo = pool->CPUInfo();
-    qint64 cpuSockets = cpuInfo.value("cpu_count").toLongLong();
+    int cpuSockets = 0;
+    for (const QSharedPointer<Host>& host : pool->GetCache()->GetAll<Host>())
+        cpuSockets += host->GetCPUSockets();
     if (cpuSockets > 0)
         this->addPropertyByKey(this->ui->pdSectionGeneral, "pool.cpu_sockets", QString::number(cpuSockets));
 
@@ -898,9 +900,9 @@ void GeneralTabPage::populateSRProperties()
     if (!sr)
         return;
 
-    QString type = sr->GetType();
+    const QString type = sr->GetType();
     if (!type.isEmpty())
-        this->addPropertyByKey(this->ui->pdSectionGeneral, "SR.type", type);
+        this->addPropertyByKey(this->ui->pdSectionGeneral, "SR.type", XenSearch::PropertyAccessors::EnumDisplayName(XenSearch::PropertyNames::sr_type, type));
 
     if (sr->ContentType() != "iso" && sr->GetType() != "udev")
         this->addPropertyByKey(this->ui->pdSectionGeneral, "SR.size", sr->SizeString());
@@ -1559,69 +1561,31 @@ void GeneralTabPage::populateManagementInterfacesSection()
     this->showSectionIfNotEmpty(this->ui->pdSectionManagementInterfaces);
 }
 
+// C# GenerateMemoryBox
 void GeneralTabPage::populateMemorySection()
 {
-    // Memory Section: Server, VMs, XCP-ng/Xen
-    // C# Reference: GenerateMemoryBox lines 1380-1392
-    // Labels use FriendlyName("host.ServerMemory"), FriendlyName("host.VMMemory"), FriendlyName("host.XenMemory")
-    // which resolve to "Server", "VMs", and "XCP-ng" (or "Xen")
-
-    // Server Memory: Shows "X GB free of Y GB total"
-    // C# Reference: Host.HostMemoryString() lines 1269-1281
-    QSharedPointer<Host> host = qSharedPointerDynamicCast<Host>(this->m_object);
-    if (host && this->m_connection)
+    const QSharedPointer<Host> host = qSharedPointerDynamicCast<Host>(this->m_object);
+    const QSharedPointer<HostMetrics> metrics = host ? host->GetMetrics() : QSharedPointer<HostMetrics>();
+    if (metrics && metrics->GetMemoryTotal() > 0)
     {
-        QSharedPointer<HostMetrics> metrics = host->GetMetrics();
-        if (metrics && metrics->IsValid())
-        {
-            qint64 memTotal = metrics->GetMemoryTotal();
-            qint64 memFree = metrics->GetMemoryFree();
-            if (memTotal > 0)
-            {
-                double memFreeGB = memFree / (1024.0 * 1024.0 * 1024.0);
-                double memTotalGB = memTotal / (1024.0 * 1024.0 * 1024.0);
+        this->addPropertyByKey(this->ui->pdSectionMemory, "host.ServerMemory",
+                               tr("%1 available of %2 total").arg(Misc::FormatSize(host->MemoryAvailableCalc()), Misc::FormatSize(metrics->GetMemoryTotal())));
 
-                QString serverMemStr = QString("%1 GB free of %2 GB total")
-                                           .arg(memFreeGB, 0, 'f', 2)
-                                           .arg(memTotalGB, 0, 'f', 2);
-                this->addPropertyByKey(this->ui->pdSectionMemory, "host.ServerMemory", serverMemStr);
-            }
+        QStringList vms;
+        for (const QSharedPointer<VM>& vm : host->GetResidentVMs())
+        {
+            const QSharedPointer<VMMetrics> vmMetrics = vm && !vm->IsControlDomain() ? vm->GetMetrics() : QSharedPointer<VMMetrics>();
+            if (vmMetrics)
+                vms.append(tr("%1: using %2").arg(vm->GetName(), Misc::FormatSize(vmMetrics->GetMemoryActual())));
         }
+        std::sort(vms.begin(), vms.end(), [](const QString& a, const QString& b) { return Misc::NaturalCompare(a, b) < 0; });
+        if (!vms.isEmpty())
+            this->addPropertyByKey(this->ui->pdSectionMemory, "host.VMMemory", vms.join("\n"));
+
+        // With the control domain
+        this->addPropertyByKey(this->ui->pdSectionMemory, "host.XenMemory", Misc::FormatSize(host->XenMemoryCalc()));
     }
 
-    // VMs: Shows memory used by VMs
-    // C# Reference: Host.ResidentVMMemoryUsageString() shows each VM's memory on separate line
-    // Simplified version: Just show total VM memory used
-    if (host)
-    {
-        QSharedPointer<HostMetrics> metrics = host->GetMetrics();
-        if (metrics && metrics->IsValid())
-        {
-            qint64 memTotal = metrics->GetMemoryTotal();
-            qint64 memFree = metrics->GetMemoryFree();
-            if (memTotal > 0)
-            {
-                qint64 memUsed = memTotal - memFree;
-                double memUsedGB = memUsed / (1024.0 * 1024.0 * 1024.0);
-                this->addPropertyByKey(this->ui->pdSectionMemory, "host.VMMemory", QString("%1 GB").arg(memUsedGB, 0, 'f', 2));
-            }
-        }
-    }
-
-    // XCP-ng/Xen Memory overhead
-    // C# Reference: Host.XenMemoryString() lines 1286-1294
-    if (host)
-    {
-        qint64 memOverhead = host->MemoryOverhead();
-        if (memOverhead > 0)
-        {
-            double memOverheadMB = memOverhead / (1024.0 * 1024.0);
-            // Use "XCP-ng" as label (C# uses product brand name)
-            this->addPropertyByKey(this->ui->pdSectionMemory, "host.XenMemory", QString("%1 MB").arg(memOverheadMB, 0, 'f', 0));
-        }
-    }
-
-    // Show section if it has content
     this->showSectionIfNotEmpty(this->ui->pdSectionMemory);
 }
 
