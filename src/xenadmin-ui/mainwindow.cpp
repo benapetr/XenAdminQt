@@ -3091,6 +3091,9 @@ void MainWindow::initializeToolbar()
     connect(ui->unpauseAction, &QAction::triggered, this, &MainWindow::onUnpauseButton);
     connect(ui->forceShutdownAction, &QAction::triggered, this, &MainWindow::onForceShutdownButton);
     connect(ui->forceRebootAction, &QAction::triggered, this, &MainWindow::onForceRebootButton);
+    // Those of the VM menu are always there, while the toolbar only shows them if a clean shutdown isn't possible
+    connect(ui->forceShutdownMenuAction, &QAction::triggered, this, &MainWindow::onForceShutdownButton);
+    connect(ui->forceRebootMenuAction, &QAction::triggered, this, &MainWindow::onForceRebootButton);
 
     // TODO: Add Docker container buttons when needed
 
@@ -4253,8 +4256,8 @@ void MainWindow::refreshVmMenu()
     this->ui->suspendAction->setEnabled(suspendCmd.CanRun());
     this->ui->rebootAction->setEnabled(this->m_commands["Reboot"]->CanRun());
     this->ui->vmRecoveryModeAction->setEnabled(recoveryCmd.CanRun());
-    this->ui->forceShutdownAction->setEnabled(forceShutdownCmd.CanRun());
-    this->ui->forceRebootAction->setEnabled(forceRebootCmd.CanRun());
+    this->ui->forceShutdownMenuAction->setEnabled(forceShutdownCmd.CanRun());
+    this->ui->forceRebootMenuAction->setEnabled(forceRebootCmd.CanRun());
     this->ui->vappStartAction->setEnabled(vappStartCmd.CanRun());
     this->ui->vappShutdownAction->setEnabled(vappShutdownCmd.CanRun());
 

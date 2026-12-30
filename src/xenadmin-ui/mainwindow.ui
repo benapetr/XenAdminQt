@@ -198,8 +198,8 @@
      <addaction name="rebootAction"/>
      <addaction name="vmRecoveryModeAction"/>
      <addaction name="separator"/>
-     <addaction name="forceShutdownAction"/>
-     <addaction name="forceRebootAction"/>
+     <addaction name="forceShutdownMenuAction"/>
+     <addaction name="forceRebootMenuAction"/>
      <addaction name="separator"/>
      <addaction name="vappStartAction"/>
      <addaction name="vappShutdownAction"/>
@@ -503,6 +503,30 @@
    </property>
   </action>
   <action name="forceRebootAction">
+   <property name="icon">
+    <iconset resource="resources.qrc">
+     <normaloff>:/icons/force_reboot.png</normaloff>:/icons/force_reboot.png</iconset>
+   </property>
+   <property name="text">
+    <string>Force Reboot</string>
+   </property>
+   <property name="toolTip">
+    <string>Force Reboot</string>
+   </property>
+  </action>
+  <action name="forceShutdownMenuAction">
+   <property name="icon">
+    <iconset resource="resources.qrc">
+     <normaloff>:/icons/force_shutdown.png</normaloff>:/icons/force_shutdown.png</iconset>
+   </property>
+   <property name="text">
+    <string>Force Shut Down</string>
+   </property>
+   <property name="toolTip">
+    <string>Force Shut Down</string>
+   </property>
+  </action>
+  <action name="forceRebootMenuAction">
    <property name="icon">
     <iconset resource="resources.qrc">
      <normaloff>:/icons/force_reboot.png</normaloff>:/icons/force_reboot.png</iconset>

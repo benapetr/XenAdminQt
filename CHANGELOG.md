@@ -656,6 +656,7 @@ are omitted.
 - Saving performance graphs no longer blocks the window, and an error is shown if it
   fails.
 - The console can connect to VMs that only have an IPv6 address.
+- Force Shut Down and Force Reboot are always listed in the VM menu.
 
 ## [v0.2.0-beta] - 2026-11-26
 
