@@ -856,6 +856,66 @@ private slots:
         QCOMPARE(made, QStringList({"0", "0", "1"}));
     }
 
+    void searchForATypeCanBeSaved_data()
+    {
+        QTest::addColumn<QString>("group");
+        QTest::addColumn<QStringList>("found");
+        QTest::newRow("vms") << "vm" << QStringList{"vm"};
+        QTest::newRow("snapshots") << "snapshot" << QStringList{"snapshot"};
+        QTest::newRow("templates") << "template" << QStringList{"builtin", "custom"};
+        QTest::newRow("servers") << "disconnected_host" << QStringList{"server"};
+        QTest::newRow("storage") << "sr" << QStringList{"local", "nfs"};
+        QTest::newRow("disks") << "vdi" << QStringList{"disk"};
+        QTest::newRow("networks") << "network" << QStringList{"network"};
+        QTest::newRow("pools") << "pool" << QStringList{"pool"};
+        QTest::newRow("vapps") << "vm_appliance" << QStringList{"vapp"};
+    }
+
+    void searchForATypeCanBeSaved()
+    {
+        QFETCH(QString, group);
+        QFETCH(QStringList, found);
+        XenConnection connection;
+        XenCache* cache = connection.GetCache();
+        const auto add = [cache](XenObjectType type, const QString& name, QVariantMap record = QVariantMap())
+        {
+            record["name_label"] = name;
+            record["uuid"] = name;
+            cache->Update(type, "OpaqueRef:" + name, record);
+        };
+        add(XenObjectType::VM, "vm");
+        add(XenObjectType::VM, "snapshot", {{"is_a_snapshot", true}, {"is_a_template", true}});
+        add(XenObjectType::VM, "builtin", {{"is_a_template", true}, {"is_default_template", true}, {"other_config", QVariantMap{{"default_template", "true"}}}});
+        add(XenObjectType::VM, "custom", {{"is_a_template", true}});
+        add(XenObjectType::Host, "server");
+        add(XenObjectType::SR, "local", {{"type", "lvm"}});
+        add(XenObjectType::SR, "nfs", {{"type", "nfs"}, {"shared", true}});
+        add(XenObjectType::VDI, "disk");
+        add(XenObjectType::Network, "network");
+        add(XenObjectType::Pool, "pool");
+        add(XenObjectType::VMAppliance, "vapp");
+
+        TypeGrouping grouping;
+        std::unique_ptr<Search> search(Search::SearchForNonVappGroup(&grouping, QVariant(), group));
+        std::unique_ptr<Search> loaded(SearchMarshalling::LoadSearch(SearchMarshalling::SearchToXml(search.get())));
+        QVERIFY(loaded);
+        for (Search* each : {search.get(), loaded.get()})
+        {
+            QStringList names;
+            for (XenObjectType type : {XenObjectType::VM, XenObjectType::Host, XenObjectType::SR, XenObjectType::VDI, XenObjectType::Network,
+                                       XenObjectType::Pool, XenObjectType::VMAppliance})
+            {
+                for (const QVariantMap& record : cache->GetAllData(type))
+                {
+                    if (each->GetQuery()->getQueryFilter()->Match(record, XenObject::TypeToString(type).toLower(), &connection).toBool())
+                        names << record.value("name_label").toString();
+                }
+            }
+            names.sort();
+            QCOMPARE(names, found);
+        }
+    }
+
     void alertsGoWithTheirConnection()
     {
         XenLib::AlertManager* manager = XenLib::AlertManager::instance();

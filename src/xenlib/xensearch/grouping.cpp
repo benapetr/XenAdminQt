@@ -219,18 +219,20 @@ QueryFilter* TypeGrouping::getSubquery(const QVariant& parent, const QVariant& g
     Q_UNUSED(parent);
 
     // C# equivalent: PropertyGrouping<ObjectTypes>.GetSubquery()
-    // Returns: new EnumPropertyQuery<ObjectTypes>(property, (ObjectTypes)val, true)
-    //
-    // This creates a filter that matches only objects of the specified type
-    // For example, clicking "Servers" creates TypePropertyQuery("host", true)
-
     if (!group.isValid() || group.isNull())
         return nullptr;
 
-    QString objectType = group.toString();
+    // Some of our groups have two types of C#
+    static const QHash<QString, QStringList> types{
+        {"vm", {"VM"}}, {"snapshot", {"Snapshot"}}, {"template", {"DefaultTemplate", "UserTemplate"}},
+        {"host", {"Server"}}, {"disconnected_host", {"DisconnectedServer"}}, {"sr", {"LocalSR", "RemoteSR"}},
+        {"vdi", {"VDI"}}, {"network", {"Network"}}, {"pool", {"Pool"}}, {"folder", {"Folder"}}, {"vm_appliance", {"Appliance"}}};
+    const QString name = group.toString().toLower();
+    QList<QueryFilter*> queries;
+    for (const QString& type : types.value(name, {name}))
+        queries.append(new EnumQuery(XenSearch::PropertyNames::type, type, false));
 
-    // Create a TypePropertyQuery that matches this object type
-    return new TypePropertyQuery(objectType, true);
+    return queries.size() == 1 ? queries.first() : new GroupQuery(GroupQuery::GroupQueryType::Or, queries);
 }
 
 //==============================================================================

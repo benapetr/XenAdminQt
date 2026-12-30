@@ -651,6 +651,8 @@ are omitted.
 - If the server refuses to give a GPU to a VM, an error is shown.
 - Servers are added to a pool by the coordinator's own address, not by the one that was
   entered to connect to the pool.
+- A search that was opened from a group of object types can be edited and saved with its
+  filter.
 
 ## [v0.2.0-beta] - 2026-11-26
 

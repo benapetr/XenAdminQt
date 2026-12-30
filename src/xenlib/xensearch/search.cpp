@@ -155,7 +155,7 @@ Search* Search::SearchForNonVappGroup(Grouping* grouping, const QVariant& parent
     QueryScope* scope = new QueryScope(ObjectTypes::AllExcFolders);
 
     // Get subquery filter from grouping
-    // For TypeGrouping, this returns TypePropertyQuery("host") when clicking "Servers"
+    // For TypeGrouping, this returns a query for the type when clicking "Servers"
     // For other groupings, this may return null (no filtering)
     // C#: grouping.GetSubquery(parent, v)
     QueryFilter* filter = grouping->getSubquery(parent, group);
