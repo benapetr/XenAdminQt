@@ -968,16 +968,20 @@ void NetworkTabPage::showNetworksContextMenu(const QPoint& pos)
     if (this->m_object->GetObjectType() == XenObjectType::VM)
     {
         // VM-specific actions (VIF management)
+        // As the buttons (C# contextMenuStrip1_Opening)
         QAction* addAction = contextMenu.addAction(tr("Add Interface..."));
+        addAction->setEnabled(this->ui->addButton->isEnabled());
         connect(addAction, &QAction::triggered, this, &NetworkTabPage::onAddNetwork);
 
         // Only enable edit/remove if an interface is selected
         if (item)
         {
             QAction* propertiesAction = contextMenu.addAction(tr("Properties..."));
+            propertiesAction->setEnabled(this->ui->propertiesButton->isEnabled());
             connect(propertiesAction, &QAction::triggered, this, &NetworkTabPage::onEditNetwork);
 
             QAction* removeAction = contextMenu.addAction(tr("Remove Interface"));
+            removeAction->setEnabled(this->ui->removeButton->isEnabled());
             connect(removeAction, &QAction::triggered, this, &NetworkTabPage::onRemoveNetwork);
         }
     } else if (this->m_object->GetObjectType() == XenObjectType::Host || this->m_object->GetObjectType() == XenObjectType::Pool)

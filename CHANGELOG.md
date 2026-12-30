@@ -640,6 +640,7 @@ are omitted.
 - Changing to "Not in a folder" and back in the Change Folder dialog no longer removes the
   object from its folder.
 - The list of snapshots shows their sizes and can be sorted by them.
+- The context menu of a VM's network interface only offers what is possible.
 
 ## [v0.2.0-beta] - 2026-11-26
 
