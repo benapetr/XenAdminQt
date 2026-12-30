@@ -699,6 +699,7 @@ HEADERS += \
     widgets/notificationssubmodeitem.h \
     navigation/navigationbuttons.h \
     widgets/wizardnavigationpane.h \
+    widgets/sizetableitem.h \
     widgets/tableclipboardutils.h \
     network/httpconnect.h \
     navigation/navigationhistory.h \

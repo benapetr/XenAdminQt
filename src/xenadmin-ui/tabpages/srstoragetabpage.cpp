@@ -49,25 +49,9 @@
 #include "commands/storage/deletevirtualdiskcommand.h"
 #include "mainwindow.h"
 #include "settingsmanager.h"
+#include "../widgets/sizetableitem.h"
 #include "../widgets/tableclipboardutils.h"
 #include <memory>
-
-namespace
-{
-class SizeTableWidgetItem : public QTableWidgetItem
-{
-    public:
-        explicit SizeTableWidgetItem(const QString& text, qint64 sizeBytes) : QTableWidgetItem(text)
-        {
-            this->setData(Qt::UserRole, sizeBytes);
-        }
-
-        bool operator<(const QTableWidgetItem& other) const override
-        {
-            return this->data(Qt::UserRole).toLongLong() < other.data(Qt::UserRole).toLongLong();
-        }
-    };
-}
 
 SrStorageTabPage::SrStorageTabPage(QWidget* parent) : BaseTabPage(parent), ui(new Ui::SrStorageTabPage)
 {
@@ -200,7 +184,7 @@ void SrStorageTabPage::populateSRStorage()
         nameItem->setData(Qt::UserRole, vdi->OpaqueRef());
         this->ui->storageTable->setItem(row, 0, nameItem);
         this->ui->storageTable->setItem(row, 1, new QTableWidgetItem(vdiDescription));
-        this->ui->storageTable->setItem(row, 2, new SizeTableWidgetItem(sizeText, virtualSize));
+        this->ui->storageTable->setItem(row, 2, new SizeTableItem(sizeText, virtualSize));
         this->ui->storageTable->setItem(row, 3, new QTableWidgetItem(vmString));
         this->ui->storageTable->setItem(row, 4, new QTableWidgetItem(cbtStatus));
     }

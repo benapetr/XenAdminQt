@@ -38,6 +38,7 @@
 #include "snapshotstabpage.h"
 #include "ui_snapshotstabpage.h"
 #include "../mainwindow.h"
+#include "../widgets/sizetableitem.h"
 #include "../widgets/tableclipboardutils.h"
 #include "../commands/vm/takesnapshotcommand.h"
 #include "../commands/vm/deletesnapshotcommand.h"
@@ -293,7 +294,8 @@ void SnapshotsTabPage::populateSnapshotTree()
         QTableWidgetItem* typeItem = new QTableWidgetItem(typeText);
         QTableWidgetItem* nameItem = new QTableWidgetItem(nameText);
         QTableWidgetItem* createdItem = new QTableWidgetItem(createdText);
-        QTableWidgetItem* sizeItem = new QTableWidgetItem(QString());
+        const qint64 sizeBytes = snapshot ? this->snapshotSizeBytes(snapshot) : 0;
+        QTableWidgetItem* sizeItem = new SizeTableItem(this->formatSize(sizeBytes), sizeBytes);
 
         const QStringList tags = snapshot ? snapshot->GetTags() : QStringList();
         QTableWidgetItem* tagsItem = new QTableWidgetItem(tags.join(", "));
