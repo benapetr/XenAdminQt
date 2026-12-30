@@ -26,6 +26,7 @@
  */
 
 #include "destroydiskaction.h"
+#include "xencache.h"
 #include "../../session.h"
 #include "../../xenapi/xenapi_VDI.h"
 #include "../../xenapi/xenapi_VBD.h"
@@ -57,6 +58,7 @@ void DestroyDiskAction::run()
     {
         throw std::runtime_error("Not connected to XenServer");
     }
+    const XenObjectLock lock({this->GetConnection()->GetCache()->ResolveObject(XenObjectType::VDI, this->m_vdiRef)});
 
     // Get VDI record
     this->SetPercentComplete(0);

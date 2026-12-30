@@ -75,6 +75,8 @@ void MoveVirtualDiskAction::run()
         {
             throw std::runtime_error("No valid session");
         }
+        XenCache* cache = this->GetConnection()->GetCache();
+        const XenObjectLock lock({cache->ResolveObject(XenObjectType::VDI, this->m_vdiRef), cache->ResolveObject(XenObjectType::SR, this->m_srRef)});
 
         // Get VDI information
         QVariantMap vdiRecord = XenAPI::VDI::get_record(session, this->m_vdiRef);

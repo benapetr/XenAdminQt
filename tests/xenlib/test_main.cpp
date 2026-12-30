@@ -2789,6 +2789,33 @@ private slots:
         QVERIFY(transport->SendRequest("{}", 1000).isEmpty()); // Whoever still has it gets an answer at once
     }
 
+    void objectsAreLockedWhileAnActionUsesThem()
+    {
+        XenConnection connection;
+        XenCache* cache = connection.GetCache();
+        QSignalSpy changes(cache, &XenCache::objectChanged);
+        for (XenObjectType type : {XenObjectType::VM, XenObjectType::SR, XenObjectType::VDI})
+        {
+            cache->Update(type, "OpaqueRef:x", QVariantMap{{"uuid", "x"}});
+            const QSharedPointer<XenObject> object = cache->ResolveObject(type, "OpaqueRef:x");
+            QVERIFY(!object->IsLocked());
+            changes.clear();
+            {
+                const XenObjectLock first({object, QSharedPointer<XenObject>()});
+                QVERIFY(object->IsLocked());
+                {
+                    const XenObjectLock second({object});
+                }
+                QVERIFY(object->IsLocked()); // The first one still uses it
+                QCoreApplication::processEvents();
+                QCOMPARE(changes.count(), 1); // Buttons follow
+            }
+            QVERIFY(!object->IsLocked());
+            QCoreApplication::processEvents();
+            QCOMPARE(changes.count(), 2);
+        }
+    }
+
     void onlyVmsOfVappsAreInTheVappsView()
     {
         class GroupCollector : public IAcceptGroups

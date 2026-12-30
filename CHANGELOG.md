@@ -715,6 +715,7 @@ are omitted.
 - vApps in the vApps view have their commands, such as Start and Shut Down.
 - The window doesn't freeze while servers are checked for starting, resuming or migrating
   VMs.
+- Commands for VMs, disks and storage are disabled while another action is using them.
 
 ## [v0.2.0-beta] - 2026-11-26
 

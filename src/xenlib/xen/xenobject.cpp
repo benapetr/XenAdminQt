@@ -232,17 +232,49 @@ QStringList XenObject::GetTags() const
 
 bool XenObject::IsLocked() const
 {
-    return this->m_locked;;
+    return this->m_locks.loadAcquire() > 0;
 }
 
 void XenObject::Lock()
 {
-    this->m_locked = true;
+    if (this->m_locks.fetchAndAddOrdered(1) == 0)
+        this->notifyLockChanged();
 }
 
 void XenObject::Unlock()
 {
-    this->m_locked = false;
+    if (this->m_locks.fetchAndSubOrdered(1) == 1)
+        this->notifyLockChanged();
+}
+
+// Like C#, where Locked is a property that notifies. This can be any thread.
+void XenObject::notifyLockChanged()
+{
+    XenCache* cache = this->m_connection ? this->m_connection->GetCache() : nullptr;
+    if (!cache)
+        return;
+    QMetaObject::invokeMethod(cache, [cache, type = this->GetObjectType(), ref = this->OpaqueRef()]()
+    {
+        if (cache->Contains(type, ref))
+            emit cache->objectChanged(cache->ResolveObject(type, ref));
+    }, Qt::QueuedConnection);
+}
+
+XenObjectLock::XenObjectLock(const QList<QSharedPointer<XenObject>>& objects)
+{
+    for (const QSharedPointer<XenObject>& object : objects)
+    {
+        if (!object)
+            continue;
+        object->Lock();
+        this->m_objects.append(object);
+    }
+}
+
+XenObjectLock::~XenObjectLock()
+{
+    for (const QSharedPointer<XenObject>& object : std::as_const(this->m_objects))
+        object->Unlock();
 }
 
 XenConnection *XenObject::GetConnection() const

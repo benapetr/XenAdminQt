@@ -83,11 +83,6 @@ bool SR::IsShared() const
     return this->boolProperty("shared", false);
 }
 
-bool SR::IsLocked() const
-{
-    return this->boolProperty("locked", false);
-}
-
 qint64 SR::PhysicalSize() const
 {
     return this->longProperty("physical_size", 0);

@@ -33,6 +33,8 @@
 #include <QSharedPointer>
 #include <QVariantMap>
 #include <QPointer>
+#include <QAtomicInt>
+#include <QList>
 #include <QMetaType>
 #include "../xenlib_global.h"
 #include "network/connection.h"
@@ -139,9 +141,10 @@ class XENLIB_EXPORT XenObject : public QObject
 
         /**
          * @brief Check if object is locked (operation in progress)
-         * @return true if locked flag is set in cache
+         * @return true if an action of ours has locked it
          */
-        virtual bool IsLocked() const;
+        bool IsLocked() const;
+        //! Counted, because several actions can work with the same storage. Prefer XenObjectLock.
         void Lock();
         void Unlock();
 
@@ -239,12 +242,25 @@ class XENLIB_EXPORT XenObject : public QObject
         bool m_evicted = false;
         // So that we don't need to call GetConnection() so much. Belongs to the connection: use GetCache().
         XenCache *m_cache;
-        bool m_locked = false;
+        void notifyLockChanged();
+        QAtomicInt m_locks;
         QVariantMap m_localData;
 
         static int totalObjects;
 };
 
 Q_DECLARE_METATYPE(QSharedPointer<XenObject>)
+
+//! Locks objects while an action works with them, so that commands don't offer anything else for them
+class XENLIB_EXPORT XenObjectLock
+{
+    public:
+        explicit XenObjectLock(const QList<QSharedPointer<XenObject>>& objects);
+        ~XenObjectLock();
+        Q_DISABLE_COPY(XenObjectLock)
+
+    private:
+        QList<QSharedPointer<XenObject>> m_objects;
+};
 
 #endif // XENOBJECT_H

@@ -103,11 +103,6 @@ bool VM::IsTemplate() const
     return this->boolProperty("is_a_template", false);
 }
 
-bool VM::IsLocked() const
-{
-    return this->boolProperty("locked", false);
-}
-
 bool VM::IsDefaultTemplate() const
 {
     const QVariantMap otherConfig = this->GetOtherConfig();

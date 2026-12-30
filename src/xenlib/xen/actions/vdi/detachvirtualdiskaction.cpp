@@ -26,6 +26,7 @@
  */
 
 #include "detachvirtualdiskaction.h"
+#include "xencache.h"
 #include "../../vm.h"
 #include "../../vdi.h"
 #include "../../vbd.h"
@@ -68,6 +69,7 @@ void DetachVirtualDiskAction::run()
     {
         throw std::runtime_error("VM object is null");
     }
+    const XenObjectLock lock({this->m_vm, this->m_vm->GetCache()->ResolveObject(XenObjectType::VDI, this->m_vdiRef)});
 
     // Find the VBD that connects this VDI to the VM
     this->SetPercentComplete(0);
@@ -93,6 +95,8 @@ void DetachVirtualDiskAction::run()
     {
         throw std::runtime_error("VBD not found for this VDI and VM combination");
     }
+
+    const XenObjectLock vbdLock({this->m_vm->GetCache()->ResolveObject(XenObjectType::VBD, vbdRef)});
 
     // Get VBD details
     QVariantMap vbdRecord = XenAPI::VBD::get_record(session, vbdRef);

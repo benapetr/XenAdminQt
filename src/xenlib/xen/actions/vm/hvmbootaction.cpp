@@ -59,6 +59,7 @@ void HVMBootAction::run()
     {
         throw std::runtime_error("Not connected to XenServer");
     }
+    const XenObjectLock lock({this->m_vm});
 
     try
     {
