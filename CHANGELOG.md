@@ -685,6 +685,7 @@ are omitted.
 - Cancelling "Custom..." in "Search for" keeps the types that were searched for before.
 - Back and Forward also go through the tabs that were opened, and return to the tab an
   object was left on.
+- Hidden storage no longer makes visible storage of the same kind look disabled.
 
 ## [v0.2.0-beta] - 2026-11-26
 

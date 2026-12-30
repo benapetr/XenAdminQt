@@ -740,6 +740,24 @@ private slots:
         QVERIFY(!icons.GetIconForObject(nullptr, XenObjectType::Folder, QString()).isNull());
     }
 
+    void hiddenStorageHasItsOwnIcon()
+    {
+        XenConnection connection;
+        XenCache* cache = connection.GetCache();
+        cache->Update(XenObjectType::PBD, "OpaqueRef:pbd", QVariantMap{{"currently_attached", true}});
+        const auto sr = [cache](const QString& ref, bool hidden)
+        {
+            cache->Update(XenObjectType::SR, ref, QVariantMap{{"uuid", ref}, {"type", "hiddentest"}, {"PBDs", QVariantList{"OpaqueRef:pbd"}},
+                {"other_config", hidden ? QVariantMap{{"HideFromXenCenter", "true"}} : QVariantMap()}});
+            return cache->ResolveObject(XenObjectType::SR, ref);
+        };
+        IconManager& icons = IconManager::instance();
+        const QIcon hidden = icons.GetIconForObject(sr("OpaqueRef:hidden", true));
+        const QIcon visible = icons.GetIconForObject(sr("OpaqueRef:visible", false));
+        QVERIFY(hidden.cacheKey() != visible.cacheKey());
+        QCOMPARE(icons.GetIconForObject(cache->ResolveObject(XenObjectType::SR, "OpaqueRef:hidden")).cacheKey(), hidden.cacheKey());
+    }
+
     void cachedObjectWithoutIconDoesNotRecurse()
     {
         XenConnection connection;

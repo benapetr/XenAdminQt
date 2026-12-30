@@ -291,12 +291,13 @@ QIcon IconManager::GetIconForSR(const SR* sr) const
             isDefault = true;
     }
 
-    QString cacheKey = QString("sr_%1_%2_%3_%4_%5")
+    QString cacheKey = QString("sr_%1_%2_%3_%4_%5_%6")
                            .arg(type)
                            .arg(shared ? "shared" : "local")
                            .arg(isDefault ? "default" : "regular")
                            .arg(hasPbds ? "attached" : "detached")
-                           .arg(isBroken ? "broken" : "ok");
+                           .arg(isBroken ? "broken" : "ok")
+                           .arg(isHidden ? "hidden" : "visible");
 
     if (this->m_iconCache.contains(cacheKey))
         return this->m_iconCache.value(cacheKey);
@@ -342,9 +343,7 @@ QIcon IconManager::GetIconForSR(const QVariantMap& srData, XenConnection* connec
 
     if (srObj)
     {
-        const QVariantMap otherConfig = srObj->GetOtherConfig();
-        const QString hiddenFlag = otherConfig.value("hide_from_xencenter").toString().toLower();
-        isHidden = hiddenFlag == "true";
+        isHidden = srObj->IsHidden();
     } else
     {
         const QVariantMap otherConfig = srData.value("other_config").toMap();
@@ -359,12 +358,13 @@ QIcon IconManager::GetIconForSR(const QVariantMap& srData, XenConnection* connec
             isDefault = true;
     }
 
-    QString cacheKey = QString("sr_%1_%2_%3_%4_%5")
+    QString cacheKey = QString("sr_%1_%2_%3_%4_%5_%6")
                            .arg(type)
                            .arg(shared ? "shared" : "local")
                            .arg(isDefault ? "default" : "regular")
                            .arg(hasPbds ? "attached" : "detached")
-                           .arg(isBroken ? "broken" : "ok");
+                           .arg(isBroken ? "broken" : "ok")
+                           .arg(isHidden ? "hidden" : "visible");
 
     if (this->m_iconCache.contains(cacheKey))
     {
