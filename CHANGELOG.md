@@ -661,6 +661,8 @@ are omitted.
   storage types, and shows hidden storage if hidden objects are shown.
 - The General tab remembers when all sections were collapsed.
 - Buttons with a menu, like the saved searches, can be opened with the keyboard.
+- Connecting to a server again right after cancelling works, even if the server hasn't
+  answered the first attempt yet.
 
 ## [v0.2.0-beta] - 2026-11-26
 

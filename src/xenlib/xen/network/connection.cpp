@@ -42,6 +42,8 @@
 #include "../../operations/operationmanager.h"
 #include <QtCore/QMutex>
 #include <QtCore/QMutexLocker>
+#include <QtCore/QScopeGuard>
+#include <QtCore/QSemaphore>
 
  
 #include <QtCore/QQueue>
@@ -156,6 +158,7 @@ class XenConnection::Private
         QStringList lastFailureDescription;
 
         QThread* connectThread = nullptr;
+        QSharedPointer<QSemaphore> connectThreadEnded; // Of the newest thread
         QThread* eventPollerThread = nullptr;
         EventPoller* eventPoller = nullptr;
         QString eventToken;
@@ -499,7 +502,7 @@ Session* XenConnection::GetNewSession(const QString& hostname,
 
 void XenConnection::BeginConnect(bool initiateCoordinatorSearch, const PasswordPrompt& promptForNewPassword)
 {
-    if (this->d->connectTask || (this->d->connectThread && this->d->connectThread->isRunning()))
+    if (this->d->connectTask)
         return;
 
     if (initiateCoordinatorSearch)
@@ -517,7 +520,16 @@ void XenConnection::BeginConnect(bool initiateCoordinatorSearch, const PasswordP
     this->d->cacheIsPopulated = false;
     emit this->ConnectionMessageChanged(QString("Attempting to connect to %1...").arg(this->d->host));
 
-    QThread* thread = QThread::create([this, task]() {
+    // The thread of an attempt that was cancelled may still wait for the server
+    const QSharedPointer<QSemaphore> previousEnded = this->d->connectThreadEnded;
+    const QSharedPointer<QSemaphore> ended(new QSemaphore);
+    this->d->connectThreadEnded = ended;
+
+    QThread* thread = QThread::create([this, task, previousEnded, ended]() {
+        const auto end = qScopeGuard([ended]() { ended->release(); });
+        if (previousEnded)
+            previousEnded->acquire();
+
         QString reason;
         QStringList description;
         try
@@ -1065,7 +1077,7 @@ void XenConnection::handleConnectFailure(const QSharedPointer<ConnectTask>& task
     if (this->d->connectTask != task)
         return;
 
-    // The thread has nothing left to do. BeginConnect doesn't start another one next to it.
+    // The thread has nothing left to do. BeginConnect doesn't start another one during this attempt.
     if (this->d->connectThread)
         this->d->connectThread->wait();
 
