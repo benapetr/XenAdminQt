@@ -75,6 +75,9 @@ PhysicalStorageTabPage::PhysicalStorageTabPage(QWidget* parent) : BaseTabPage(pa
 
     // Update button states
     this->updateButtonStates();
+
+    // The pool because of its default storage
+    this->refreshOnChangesOf({XenObjectType::PBD, XenObjectType::SR, XenObjectType::Pool});
 }
 
 PhysicalStorageTabPage::~PhysicalStorageTabPage()

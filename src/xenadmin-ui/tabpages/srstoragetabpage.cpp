@@ -88,6 +88,8 @@ SrStorageTabPage::SrStorageTabPage(QWidget* parent) : BaseTabPage(parent), ui(ne
     connect(this->ui->editButton, &QPushButton::clicked, this, &SrStorageTabPage::onEditButtonClicked);
 
     this->updateButtonStates();
+
+    this->refreshOnChangesOf({XenObjectType::VDI, XenObjectType::VBD});
 }
 
 SrStorageTabPage::~SrStorageTabPage()
@@ -108,6 +110,14 @@ void SrStorageTabPage::SetObject(QSharedPointer<XenObject> object)
 QSharedPointer<SR> SrStorageTabPage::GetSR()
 {
     return qSharedPointerDynamicCast<SR>(this->m_object);
+}
+
+bool SrStorageTabPage::isRelated(XenObjectType type, const QString& ref) const
+{
+    XenCache* cache = this->m_object->GetCache();
+    const QSharedPointer<VBD> vbd = type == XenObjectType::VBD ? cache->ResolveObject<VBD>(ref) : QSharedPointer<VBD>();
+    const QSharedPointer<VDI> vdi = vbd ? vbd->GetVDI() : cache->ResolveObject<VDI>(ref);
+    return vdi && vdi->SRRef() == this->m_object->OpaqueRef();
 }
 
 void SrStorageTabPage::refreshContent()

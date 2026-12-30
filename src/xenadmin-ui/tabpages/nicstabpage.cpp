@@ -67,6 +67,8 @@ NICsTabPage::NICsTabPage(QWidget* parent) : BaseTabPage(parent), ui(new Ui::NICs
     // Disable editing
     this->ui->nicsTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
     this->ui->nicsTable->setContextMenuPolicy(Qt::CustomContextMenu);
+
+    this->refreshOnChangesOf({XenObjectType::PIF, XenObjectType::PIFMetrics, XenObjectType::Bond});
 }
 
 NICsTabPage::~NICsTabPage()
@@ -78,6 +80,20 @@ bool NICsTabPage::IsApplicableForObjectType(XenObjectType objectType) const
 {
     // NICs tab is only applicable to Hosts
     return objectType == XenObjectType::Host;
+}
+
+bool NICsTabPage::isRelated(XenObjectType type, const QString& ref) const
+{
+    if (type == XenObjectType::Bond)
+        return true;
+
+    const QSharedPointer<Host> host = qSharedPointerDynamicCast<Host>(this->m_object);
+    for (const QSharedPointer<PIF>& pif : host ? host->GetPIFs() : QList<QSharedPointer<PIF>>())
+    {
+        if (pif && (type == XenObjectType::PIF ? pif->OpaqueRef() : pif->MetricsRef()) == ref)
+            return true;
+    }
+    return false;
 }
 
 void NICsTabPage::refreshContent()

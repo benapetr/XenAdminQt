@@ -73,6 +73,7 @@ class NICsTabPage : public BaseTabPage
 
     protected:
         void refreshContent() override;
+        bool isRelated(XenObjectType type, const QString& ref) const override;
 
     private:
         Ui::NICsTabPage* ui;

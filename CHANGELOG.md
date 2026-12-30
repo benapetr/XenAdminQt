@@ -612,6 +612,8 @@ are omitted.
   started.
 - The Networking, storage, NICs, Snapshots and Users tabs keep the selected rows and the
   scroll position when they are refreshed.
+- The NICs, Physical Storage and SR Storage tabs follow changes of the interfaces, storage
+  connections and disks that they show.
 
 ## [v0.2.0-beta] - 2026-11-26
 

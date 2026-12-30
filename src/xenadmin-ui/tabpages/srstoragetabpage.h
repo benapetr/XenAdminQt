@@ -69,6 +69,7 @@ class SrStorageTabPage : public BaseTabPage
 
     protected:
         void refreshContent() override;
+        bool isRelated(XenObjectType type, const QString& ref) const override;
 
     private slots:
         void onRescanButtonClicked();
