@@ -34,6 +34,7 @@
 #include "../../xenapi/xenapi_Host.h"
 #include "xen/pif.h"
 #include "xen/pool.h"
+#include "xen/network.h"
 #include <memory>
 #include <stdexcept>
 
@@ -190,9 +191,9 @@ QString VMCrossPoolMigrateAction::resolveTransferNetworkRef(XenCache* destCache)
     QSharedPointer<Pool> pool = destCache->GetPool();
     if (pool && pool->IsValid())
     {
-        const QString xoNetworkRef = pool->GetOtherConfig().value("xo:migrationNetwork").toString();
-        if (hasUsablePifOnHost(xoNetworkRef))
-            return xoNetworkRef;
+        const QSharedPointer<Network> network = pool->GetMigrationNetwork();
+        if (network && hasUsablePifOnHost(network->OpaqueRef()))
+            return network->OpaqueRef();
     }
 
     QList<QSharedPointer<PIF>> pifs = destCache->GetAll<PIF>(XenObjectType::PIF);

@@ -33,6 +33,7 @@
 #include "vm.h"
 #include "vdi.h"
 #include "pif.h"
+#include "network.h"
 #include "pgpu.h"
 #include "../utils/misc.h"
 #include <algorithm>
@@ -415,6 +416,20 @@ QSharedPointer<SR> Pool::GetDefaultSR() const
         return QSharedPointer<SR>();
 
     return this->GetCache()->ResolveObject<SR>(srRef);
+}
+
+QSharedPointer<Network> Pool::GetMigrationNetwork() const
+{
+    const QString id = this->GetOtherConfig().value("xo:migrationNetwork").toString();
+    if (id.isEmpty())
+        return QSharedPointer<Network>();
+
+    for (const QSharedPointer<Network>& network : this->GetCache()->GetAll<Network>(XenObjectType::Network))
+    {
+        if (network->GetUUID() == id || network->OpaqueRef() == id)
+            return network;
+    }
+    return QSharedPointer<Network>();
 }
 
 QSharedPointer<SR> Pool::GetSuspendImageSR() const

@@ -34,6 +34,7 @@ class Host;
 class SR;
 class VM;
 class VDI;
+class Network;
 
 /**
  * @brief Pool - Pool-wide information
@@ -138,6 +139,10 @@ class XENLIB_EXPORT Pool : public XenObject
 
         //! Get default SR object (Shared pointer to default storage repository)
         QSharedPointer<SR> GetDefaultSR() const;
+
+        //! The network chosen for migrations, here or in Xen Orchestra, which stores its uuid. Older versions of ours
+        //! stored the reference.
+        QSharedPointer<Network> GetMigrationNetwork() const;
 
         //! Get suspend image SR object (Shared pointer to SR where suspend images are stored)
         QSharedPointer<SR> GetSuspendImageSR() const;

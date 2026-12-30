@@ -34,6 +34,7 @@
 #include "xen/host.h"
 #include "xen/pif.h"
 #include "xen/pool.h"
+#include "xen/network.h"
 #include "xen/vm.h"
 #include "xen/vbd.h"
 #include "xen/vdi.h"
@@ -177,7 +178,8 @@ QString VMMigrateAction::resolveMigrationNetworkRef() const
     if (!pool || !pool->IsValid())
         return QString();
 
-    return pool->GetOtherConfig().value("xo:migrationNetwork").toString();
+    const QSharedPointer<Network> network = pool->GetMigrationNetwork();
+    return network ? network->OpaqueRef() : QString();
 }
 
 bool VMMigrateAction::hostHasUsableMigrationPif(const QString& networkRef) const

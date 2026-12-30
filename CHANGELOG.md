@@ -700,6 +700,8 @@ are omitted.
   other tabs were about one of them only.
 - The General tab shows the name of the default storage, the number of CPU sockets of a
   pool, readable storage types and how the memory of a server is really used.
+- The migration network of a pool is shared with Xen Orchestra: each uses what was chosen
+  in the other.
 
 ## [v0.2.0-beta] - 2026-11-26
 

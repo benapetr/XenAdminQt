@@ -73,8 +73,8 @@ class PoolAdvancedEditPage : public IEditPage
 
     private:
         void populateMigrationNetworkCombo(const QSharedPointer<Pool>& pool);
-        QString currentMigrationNetworkRef() const;
-        QString originalMigrationNetworkRef() const;
+        QString currentMigrationNetwork() const;
+        QString originalMigrationNetwork() const;
 
         Ui::PoolAdvancedEditPage* ui;
 

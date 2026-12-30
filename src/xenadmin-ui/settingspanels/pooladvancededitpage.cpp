@@ -105,7 +105,7 @@ void PoolAdvancedEditPage::SetXenObject(QSharedPointer<XenObject> object,
 AsyncOperation* PoolAdvancedEditPage::SaveSettings()
 {
     bool newCompressionValue = this->ui->checkBoxCompression->isChecked();
-    const QString newMigrationNetworkRef = this->currentMigrationNetworkRef();
+    const QString newMigrationNetwork = this->currentMigrationNetwork();
 
     XenCache* cache = this->connection() ? this->connection()->GetCache() : nullptr;
     QSharedPointer<Pool> pool = cache ? cache->ResolveObject<Pool>(this->m_poolRef_) : QSharedPointer<Pool>();
@@ -127,12 +127,12 @@ AsyncOperation* PoolAdvancedEditPage::SaveSettings()
             this));
     }
 
-    if (this->originalMigrationNetworkRef() != newMigrationNetworkRef)
+    if (this->originalMigrationNetwork() != newMigrationNetwork)
     {
         operations.append(new SetPoolPropertyAction(
             pool,
             "xo_migration_network",
-            newMigrationNetworkRef,
+            newMigrationNetwork,
             tr("Updating migration network override"),
             this));
     }
@@ -159,7 +159,7 @@ bool PoolAdvancedEditPage::HasChanged() const
 {
     bool original = this->m_objectDataBefore_.value("migration_compression", false).toBool();
     bool current = this->ui->checkBoxCompression->isChecked();
-    return original != current || this->originalMigrationNetworkRef() != this->currentMigrationNetworkRef();
+    return original != current || this->originalMigrationNetwork() != this->currentMigrationNetwork();
 }
 
 bool PoolAdvancedEditPage::IsValidToSave() const
@@ -190,8 +190,8 @@ void PoolAdvancedEditPage::populateMigrationNetworkCombo(const QSharedPointer<Po
     if (!pool || !pool->GetCache())
         return;
 
-    const QString selectedRef = this->originalMigrationNetworkRef();
-    bool selectedFound = selectedRef.isEmpty();
+    const QString selected = this->originalMigrationNetwork();
+    bool selectedFound = selected.isEmpty();
 
     QList<QSharedPointer<Network>> networks = pool->GetCache()->GetAll<Network>(XenObjectType::Network);
     for (const QSharedPointer<Network>& network : networks)
@@ -199,27 +199,32 @@ void PoolAdvancedEditPage::populateMigrationNetworkCombo(const QSharedPointer<Po
         if (!network || !network->IsValid())
             continue;
 
-        this->ui->comboMigrationNetwork->addItem(network->GetName(), network->OpaqueRef());
-        if (network->OpaqueRef() == selectedRef)
+        this->ui->comboMigrationNetwork->addItem(network->GetName(), network->GetUUID());
+        if (network->GetUUID() == selected)
             selectedFound = true;
     }
 
-    if (!selectedRef.isEmpty() && !selectedFound)
-        this->ui->comboMigrationNetwork->addItem(selectedRef, selectedRef);
+    if (!selected.isEmpty() && !selectedFound)
+        this->ui->comboMigrationNetwork->addItem(selected, selected);
 
-    int selectedIndex = this->ui->comboMigrationNetwork->findData(selectedRef);
+    int selectedIndex = this->ui->comboMigrationNetwork->findData(selected);
     if (selectedIndex < 0)
         selectedIndex = 0;
     this->ui->comboMigrationNetwork->setCurrentIndex(selectedIndex);
 }
 
-QString PoolAdvancedEditPage::currentMigrationNetworkRef() const
+QString PoolAdvancedEditPage::currentMigrationNetwork() const
 {
     return this->ui->comboMigrationNetwork->currentData().toString();
 }
 
-QString PoolAdvancedEditPage::originalMigrationNetworkRef() const
+QString PoolAdvancedEditPage::originalMigrationNetwork() const
 {
     const QVariantMap otherConfig = this->m_objectDataBefore_.value("other_config").toMap();
-    return otherConfig.value("xo:migrationNetwork").toString();
+    const QString id = otherConfig.value("xo:migrationNetwork").toString();
+
+    // Older versions stored the reference instead of the uuid
+    XenCache* cache = this->connection() ? this->connection()->GetCache() : nullptr;
+    const QSharedPointer<Network> network = cache ? cache->ResolveObject<Network>(XenObjectType::Network, id) : QSharedPointer<Network>();
+    return network ? network->GetUUID() : id;
 }
