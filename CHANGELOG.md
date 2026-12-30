@@ -608,6 +608,8 @@ are omitted.
   the time of day.
 - Servers can be added by their IPv6 address, with or without a port ("fe80::1",
   "[fe80::1]:8443").
+- The graphical console of a PV VM is connected again after the VM was shut down and
+  started.
 
 ## [v0.2.0-beta] - 2026-11-26
 

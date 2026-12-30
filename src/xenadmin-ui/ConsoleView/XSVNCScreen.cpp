@@ -1125,6 +1125,10 @@ void XSVNCScreen::onGuestPortPolled(int port, bool vnc, const QString& address, 
 
     if (onDetectVNC)
         onDetectVNC();
+
+    // The VM was started again while its own server was shown
+    if (!this->_useSource && this->_vncClient && !this->_vncClient->IsConnected())
+        this->connectToRemoteConsole();
 }
 
 /**
