@@ -602,6 +602,8 @@ are omitted.
 - Failed paths are reported for all storage whose driver supports multipathing.
 - A console no longer treats a refused connection to the guest's own server as made, which
   macOS can report.
+- Storage throughput alarms show the right values instead of ones a million times too
+  small.
 
 ## [v0.2.0-beta] - 2026-11-26
 

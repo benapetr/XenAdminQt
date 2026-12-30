@@ -499,6 +499,16 @@ private slots:
         QCOMPARE(cache->ResolveObject<Message>("OpaqueRef:msg")->Timestamp(), expected);
     }
 
+    void storageThroughputAlarmsAreInMebibytes()
+    {
+        XenConnection connection;
+        const QScopedPointer<XenLib::Alert> alert(XenLib::MessageAlert::ParseMessage(&connection, QVariantMap{
+            {"ref", "OpaqueRef:msg"}, {"name", "ALARM"}, {"cls", "Host"}, {"obj_uuid", "host"}, {"priority", 3}, {"timestamp", "20260204T08:31:23Z"},
+            {"body", "value: 50\nconfig:\n<variable><name value=\"sr_io_throughput_total_abc\"/><alarm_trigger_level value=\"0.5\"/><alarm_trigger_period value=\"60\"/></variable>"}}));
+        QVERIFY2(alert->GetDescription().contains("50.0 MB/s"), qPrintable(alert->GetDescription()));
+        QVERIFY2(alert->GetDescription().contains("512.0 KB/s"), qPrintable(alert->GetDescription()));
+    }
+
     void alertsGoWithTheirConnection()
     {
         XenLib::AlertManager* manager = XenLib::AlertManager::instance();

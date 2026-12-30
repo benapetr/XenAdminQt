@@ -324,9 +324,9 @@ QString AlarmMessageAlert::formatStorageDescription() const
     }
     return tr("I/O throughput on storage %1 was %2 for %3 (trigger level %4)")
         .arg(srName)
-        .arg(this->dataRateString(this->m_currentValue))
+        .arg(this->dataRateString(this->m_currentValue * 1024.0 * 1024.0)) // The server's unit is MiB/s
         .arg(this->timeString(this->m_triggerPeriod))
-        .arg(this->dataRateString(this->m_triggerLevel));
+        .arg(this->dataRateString(this->m_triggerLevel * 1024.0 * 1024.0));
 }
 
 QString AlarmMessageAlert::formatSrPhysicalDescription() const
