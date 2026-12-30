@@ -1375,12 +1375,10 @@ QStringList XSVNCScreen::guestAddresses() const
                         ipv4Addresses.append(value);
                 } else if (isIPv6)
                 {
-                    // IPv6 addresses need square brackets for connection
-                    QString ipv6WithBrackets = QString("[%1]").arg(value);
                     if (!hasPif)
-                        ipv6AddressesNoPif.append(ipv6WithBrackets);
+                        ipv6AddressesNoPif.append(value);
                     else if (pifConnected)
-                        ipv6Addresses.append(ipv6WithBrackets);
+                        ipv6Addresses.append(value);
                 }
             }
         }
@@ -1399,7 +1397,7 @@ QStringList XSVNCScreen::guestAddresses() const
         QStringList result;
         for (const QString& ipAddress : allAddresses)
         {
-            if (!ipAddress.startsWith("[fe80", Qt::CaseInsensitive))
+            if (!ipAddress.startsWith("fe80", Qt::CaseInsensitive))
                 result.append(ipAddress);
         }
         return result;
