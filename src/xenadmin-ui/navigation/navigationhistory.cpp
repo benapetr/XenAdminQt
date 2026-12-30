@@ -264,7 +264,9 @@ void NavigationHistory::doHistoryItem(const HistoryItemPtr& item)
             QTimer::singleShot(100, this, [this, xenItem]() {
                 if (this->m_mainWindow)
                 {
+                    this->m_inHistoryNavigation = true;
                     this->m_mainWindow->SetCurrentTab(xenItem->m_tabName);
+                    this->m_inHistoryNavigation = false;
                 }
             });
         } else

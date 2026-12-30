@@ -683,6 +683,8 @@ are omitted.
 - A search for the objects on one network, grouped by network, no longer lists the other
   networks of these objects. The same goes for servers, storage and other related objects.
 - Cancelling "Custom..." in "Search for" keeps the types that were searched for before.
+- Back and Forward also go through the tabs that were opened, and return to the tab an
+  object was left on.
 
 ## [v0.2.0-beta] - 2026-11-26
 

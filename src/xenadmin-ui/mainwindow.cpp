@@ -1029,19 +1029,7 @@ void MainWindow::onTreeItemSelected()
         // Keep keyboard navigation in the tree when the tabs change (C# UpdateToolbars)
         this->m_navigationPane->SaveAndRestoreTreeViewFocus([this]() { this->showObjectTabs(this->m_currentObject); });
 
-        // Add to navigation history (matches C# MainWindow.TreeView_SelectionsChanged)
-        // Get current tab name (first tab is shown by default)
-        QString currentTabName = "General"; // Default tab
-        if (this->ui->mainTabWidget->count() > 0 && this->ui->mainTabWidget->currentIndex() >= 0)
-        {
-            currentTabName = this->ui->mainTabWidget->tabText(this->ui->mainTabWidget->currentIndex());
-        }
-
-        if (this->m_navigationHistory && !this->m_navigationHistory->isInHistoryNavigation())
-        {
-            HistoryItemPtr historyItem(new XenModelObjectHistoryItem(objectRef, objectType, itemText, itemIcon, currentTabName));
-            this->m_navigationHistory->newHistoryItem(historyItem);
-        }
+        this->addToHistory();
     } else
     {
         this->ui->statusbar->showMessage("Selected: " + itemText, 3000);
@@ -1052,6 +1040,18 @@ void MainWindow::onTreeItemSelected()
         // Update both toolbar and menu from Commands (matches C# UpdateToolbars)
         this->updateToolbarsAndMenus();
     }
+}
+
+void MainWindow::addToHistory()
+{
+    const BaseTabPage* page = qobject_cast<BaseTabPage*>(this->ui->mainTabWidget->currentWidget());
+    const QList<QTreeWidgetItem*> items = this->GetServerTreeWidget()->selectedItems();
+    if (!this->m_navigationHistory || this->m_searchMode || !this->m_currentObject || !page || items.isEmpty())
+        return;
+
+    const QString tab = this->ui->mainTabWidget->tabText(this->ui->mainTabWidget->currentIndex());
+    this->m_navigationHistory->newHistoryItem(HistoryItemPtr(new XenModelObjectHistoryItem(
+        this->m_currentObject->OpaqueRef(), this->m_currentObject->GetObjectTypeName(), items.first()->text(0), items.first()->icon(0), tab)));
 }
 
 void MainWindow::showObjectTabs(QSharedPointer<XenObject> xen_obj, BaseTabPage::Type selectedTab)
@@ -1827,6 +1827,9 @@ void MainWindow::onTabChanged(int index, bool focusConsole)
             currentPage->OnPageShown();
         }
     }
+
+    // C# TheTabControl_SelectedIndexChanged
+    this->addToHistory();
 
     // Save the selected tab for the current object (tab memory)
     // Reference: C# SetLastSelectedPage() - stores tab per object
