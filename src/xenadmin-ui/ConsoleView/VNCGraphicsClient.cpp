@@ -762,6 +762,9 @@ bool VNCGraphicsClient::handleServerInit()
     // Start update timer
     this->m_updateTimer->start();
 
+    // C# OnConnectionSuccess: the guest gets what is in the clipboard now
+    this->onClipboardChanged();
+
     emit connectionSuccess();
     emit desktopResized();
     update();

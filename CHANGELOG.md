@@ -686,6 +686,8 @@ are omitted.
 - Back and Forward also go through the tabs that were opened, and return to the tab an
   object was left on.
 - Hidden storage no longer makes visible storage of the same kind look disabled.
+- What is in the clipboard when a console connects can be pasted in the VM right away,
+  without copying it again.
 
 ## [v0.2.0-beta] - 2026-11-26
 
