@@ -889,6 +889,47 @@ QList<QPair<XenObjectType, QString>> Search::getMatchedObjects(XenConnection* co
     return matchedObjects;
 }
 
+// C# QueryFilter.GetSubQueryFor and its Match: whether an object passes the conditions for related objects of this kind.
+// Invalid if there are none.
+static QVariant matchRelated(const QueryFilter* filter, PropertyNames property, const QSharedPointer<XenObject>& object)
+{
+    if (const auto* related = dynamic_cast<const RecursivePropertyQuery*>(filter))
+    {
+        if (related->getProperty() != property || !related->getSubQuery())
+            return QVariant();
+        return related->getSubQuery()->Match(object->GetData(), object->GetObjectTypeName(), object->GetConnection());
+    }
+
+    // "Contained in" the object itself
+    const auto* contains = dynamic_cast<const XenModelObjectListContainsQuery*>(filter);
+    const auto* containsName = dynamic_cast<const XenModelObjectListContainsNameQuery*>(filter);
+    if ((contains && contains->getProperty() == property) || (containsName && containsName->getProperty() == property))
+        return filter->Match(object->GetData(), object->GetObjectTypeName(), object->GetConnection());
+
+    const auto* group = dynamic_cast<const GroupQuery*>(filter);
+    if (!group)
+        return QVariant();
+
+    bool any = false, all = true, found = false;
+    for (const QueryFilter* query : group->getSubQueries())
+    {
+        const QVariant match = matchRelated(query, property, object);
+        if (!match.isValid())
+            continue;
+        found = true;
+        any |= match.toBool();
+        all &= match.toBool();
+    }
+    if (!found)
+        return QVariant();
+    switch (group->getType())
+    {
+        case GroupQuery::GroupQueryType::And: return all;
+        case GroupQuery::GroupQueryType::Or: return any;
+        default: return !any;
+    }
+}
+
 bool Search::populateGroupedObjects(IAcceptGroups* adapter, Grouping* grouping, 
                                     const QList<FoundObject>& objects, int indent, int level)
 {
@@ -1034,6 +1075,19 @@ bool Search::populateGroupedObjects(IAcceptGroups* adapter, Grouping* grouping,
 
     // Add each group
     QList<QString> groupKeys = groupedObjects.keys();
+
+    // An object can have other networks, for example, than those that were searched for
+    const auto* relatedGrouping = dynamic_cast<XenModelObjectPropertyGrouping*>(grouping);
+    if (relatedGrouping && this->m_query)
+    {
+        groupKeys.erase(std::remove_if(groupKeys.begin(), groupKeys.end(), [&](const QString& key)
+        {
+            const QSharedPointer<XenObject> object = groupObject(key);
+            const QVariant match = object ? matchRelated(this->m_query->getQueryFilter(), relatedGrouping->property(), object) : QVariant();
+            return match.isValid() && !match.toBool();
+        }), groupKeys.end());
+    }
+
     std::sort(groupKeys.begin(), groupKeys.end(), [&](const QString& a, const QString& b) {
         if (dynamic_cast<TypeGrouping*>(grouping))
         {

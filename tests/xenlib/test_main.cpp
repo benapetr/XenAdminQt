@@ -2601,6 +2601,69 @@ private slots:
         QVERIFY(!hasDisk("OpaqueRef:h2"));
     }
 
+    void onlyTheSearchedNetworksAreGroups()
+    {
+        class GroupCollector : public IAcceptGroups
+        {
+            public:
+                QStringList Names; //!< Groups, then their members
+
+                IAcceptGroups* Add(Grouping*, const QVariant&, const QString&, const QVariantMap& data, int, XenConnection*) override
+                {
+                    this->Names.append(data.value("name_label").toString());
+                    return this;
+                }
+
+                void FinishedInThisGroup(bool) override {}
+        };
+
+        FakePool pool(QFINDTESTDATA("transport-testdata/server-cert.pem"), QFINDTESTDATA("transport-testdata/server-key.pem"));
+        const int port = pool.api.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        connection.SetHostname("127.0.0.1");
+        connection.SetPort(port);
+        connection.SetUsername("root");
+        connection.SetPassword("test");
+        QSignalSpy results(&connection, &XenConnection::ConnectionResult);
+        connection.BeginConnect(false);
+        QTRY_COMPARE_WITH_TIMEOUT(results.count(), 1, 20000);
+        const auto end = qScopeGuard([&connection]() { connection.EndConnect(); });
+
+        XenCache* cache = connection.GetCache();
+        for (const QString& n : {QString("1"), QString("2")})
+        {
+            cache->Update(XenObjectType::Network, "OpaqueRef:n" + n, QVariantMap{{"uuid", "n" + n}, {"name_label", "net" + n}, {"VIFs", QVariantList{"OpaqueRef:f" + n}}});
+            cache->Update(XenObjectType::VIF, "OpaqueRef:f" + n, QVariantMap{{"VM", "OpaqueRef:vm"}, {"network", "OpaqueRef:n" + n}});
+        }
+        cache->Update(XenObjectType::VM, "OpaqueRef:vm", QVariantMap{{"uuid", "vm"}, {"name_label", "vm"}, {"power_state", "Running"},
+                                                                       {"VIFs", QVariantList{"OpaqueRef:f1", "OpaqueRef:f2"}}});
+
+        const auto shown = [&](GroupQuery::GroupQueryType type, const QStringList& networks)
+        {
+            QList<QueryFilter*> conditions{new StringPropertyQuery(XenSearch::PropertyNames::label, "vm", StringPropertyQuery::MatchType::ExactMatch)};
+            for (const QString& network : networks)
+                conditions.append(new RecursiveXMOListPropertyQuery(XenSearch::PropertyNames::networks,
+                    new StringPropertyQuery(XenSearch::PropertyNames::uuid, network, StringPropertyQuery::MatchType::ExactMatch)));
+            Search search(new Query(new QueryScope(XenSearch::ObjectTypes::VM), new GroupQuery(type, conditions)),
+                          new XenModelObjectPropertyGrouping(XenSearch::PropertyNames::networks), "", "", false);
+            GroupCollector found;
+            search.PopulateAdapters(&connection, {&found});
+            return found.Names;
+        };
+        using Type = GroupQuery::GroupQueryType;
+        QCOMPARE(shown(Type::And, {}), QStringList({"net1", "vm", "net2", "vm"}));
+        QCOMPARE(shown(Type::And, {"n1"}), QStringList({"net1", "vm"}));
+        QCOMPARE(shown(Type::Or, {"n1", "n2"}), QStringList({"net1", "vm", "net2", "vm"}));
+
+        // The older kind of the condition
+        Search search(new Query(new QueryScope(XenSearch::ObjectTypes::VM), new XenModelObjectListContainsQuery(XenSearch::PropertyNames::networks, "n2", true)),
+                      new XenModelObjectPropertyGrouping(XenSearch::PropertyNames::networks), "", "", false);
+        GroupCollector found;
+        search.PopulateAdapters(&connection, {&found});
+        QCOMPARE(found.Names, QStringList({"net2", "vm"}));
+    }
+
     void onlyVmsOfVappsAreInTheVappsView()
     {
         class GroupCollector : public IAcceptGroups
