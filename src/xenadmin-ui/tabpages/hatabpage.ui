@@ -31,6 +31,9 @@
    </property>
    <item>
     <widget class="QLabel" name="statusLabel">
+     <property name="textFormat">
+      <enum>Qt::TextFormat::PlainText</enum>
+     </property>
      <property name="text">
       <string/>
      </property>

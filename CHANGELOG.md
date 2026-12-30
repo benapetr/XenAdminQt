@@ -641,6 +641,8 @@ are omitted.
   object from its folder.
 - The list of snapshots shows their sizes and can be sorted by them.
 - The context menu of a VM's network interface only offers what is possible.
+- Names from the server are no longer shown as formatted text on the Snapshots, HA and
+  Active Directory tabs.
 
 ## [v0.2.0-beta] - 2026-11-26
 

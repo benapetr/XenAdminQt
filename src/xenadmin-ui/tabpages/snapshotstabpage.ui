@@ -170,6 +170,9 @@
             </item>
             <item>
              <widget class="QLabel" name="snapshotNameLabel">
+              <property name="textFormat">
+               <enum>Qt::TextFormat::PlainText</enum>
+              </property>
               <property name="text">
                <string/>
               </property>
@@ -189,6 +192,9 @@
               </item>
               <item row="0" column="1">
                <widget class="QLabel" name="descriptionValueLabel">
+                <property name="textFormat">
+                 <enum>Qt::TextFormat::PlainText</enum>
+                </property>
                 <property name="text">
                  <string/>
                 </property>
@@ -234,6 +240,9 @@
               </item>
               <item row="3" column="1">
                <widget class="QLabel" name="tagsValueLabel">
+                <property name="textFormat">
+                 <enum>Qt::TextFormat::PlainText</enum>
+                </property>
                 <property name="text">
                  <string/>
                 </property>
@@ -251,6 +260,9 @@
               </item>
               <item row="4" column="1">
                <widget class="QLabel" name="folderValueLabel">
+                <property name="textFormat">
+                 <enum>Qt::TextFormat::PlainText</enum>
+                </property>
                 <property name="text">
                  <string/>
                 </property>
@@ -261,6 +273,9 @@
               </item>
               <item row="5" column="0">
                <widget class="QLabel" name="customFieldTitleLabel1">
+                <property name="textFormat">
+                 <enum>Qt::TextFormat::PlainText</enum>
+                </property>
                 <property name="text">
                  <string/>
                 </property>
@@ -268,6 +283,9 @@
               </item>
               <item row="5" column="1">
                <widget class="QLabel" name="customFieldValueLabel1">
+                <property name="textFormat">
+                 <enum>Qt::TextFormat::PlainText</enum>
+                </property>
                 <property name="text">
                  <string/>
                 </property>
@@ -278,6 +296,9 @@
               </item>
               <item row="6" column="0">
                <widget class="QLabel" name="customFieldTitleLabel2">
+                <property name="textFormat">
+                 <enum>Qt::TextFormat::PlainText</enum>
+                </property>
                 <property name="text">
                  <string/>
                 </property>
@@ -285,6 +306,9 @@
               </item>
               <item row="6" column="1">
                <widget class="QLabel" name="customFieldValueLabel2">
+                <property name="textFormat">
+                 <enum>Qt::TextFormat::PlainText</enum>
+                </property>
                 <property name="text">
                  <string/>
                 </property>
@@ -347,6 +371,9 @@
            <layout class="QVBoxLayout" name="vmssTextLayout">
             <item>
              <widget class="QLabel" name="vmssInfoLabel">
+              <property name="textFormat">
+               <enum>Qt::TextFormat::PlainText</enum>
+              </property>
               <property name="text">
                <string>This VM is not currently part of a snapshot schedule</string>
               </property>
