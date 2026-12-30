@@ -425,24 +425,21 @@ void MultipleDvdIsoList::onLinkLabelEjectClicked()
         vbdRef
     );
     
-    connect(action, &AsyncOperation::completed, action, [this, action]()
+    connect(action, &AsyncOperation::completed, this, [this]()
     {
         qDebug() << "MultipleDvdIsoList: CD/DVD eject operation completed";
         // Refresh drives list to show updated state
         QTimer::singleShot(500, this, [this]() {
             this->refreshDrives();
         });
-        action->deleteLater();
     });
     
-    connect(action, &AsyncOperation::failed, action, [action](const QString& error)
+    connect(action, &AsyncOperation::failed, action, [](const QString& error)
     {
         qWarning() << "MultipleDvdIsoList: Failed to eject CD/DVD:" << error;
-        action->deleteLater();
     });
-    connect(action, &AsyncOperation::cancelled, action, &QObject::deleteLater);
     
-    action->RunAsync();
+    action->RunAsync(true);
 }
 
 void MultipleDvdIsoList::onCreateDriveActionCompleted()
