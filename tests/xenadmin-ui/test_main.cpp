@@ -1673,7 +1673,7 @@ private slots:
             QVERIFY(ended);
             QCOMPARE(operation->IsCancelled(), canCancel);
             QCOMPARE(result, int(canCancel ? QDialog::Rejected : QDialog::Accepted));
-            delete operation;
+            operation->deleteLater(); // Its thread may not be quite done with it
         }
 
         // Without an operation there is nothing to wait for
