@@ -688,6 +688,8 @@ are omitted.
 - Hidden storage no longer makes visible storage of the same kind look disabled.
 - What is in the clipboard when a console connects can be pasted in the VM right away,
   without copying it again.
+- The tooltip of the button that undocks a console says "Dock" while the console is
+  undocked.
 
 ## [v0.2.0-beta] - 2026-11-26
 

@@ -444,18 +444,7 @@ void VNCTabView::UpdateDockButton()
 {
     qDebug() << "VNCTabView: updateDockButton()";
 
-    // Reference: C# checks if console is docked
-    // C#: bool isDocked = parentVNCView != null && parentVNCView.isDocked;
-
-    bool isDocked = true; // Default to docked
-    if (this->m_parentVNCView)
-    {
-        // VNCView tracks dock state - check if we have an undocked window
-        // For now, assume docked (full implementation requires VNCView::isDocked() method)
-        isDocked = true;
-    }
-
-    if (isDocked)
+    if (!this->m_parentVNCView || this->m_parentVNCView->IsDocked())
     {
         this->ui->dockButton->setToolTip(tr("Undock console to separate window"));
         // ui->dockButton->setIcon(QIcon(":/icons/detach-24.png"));
