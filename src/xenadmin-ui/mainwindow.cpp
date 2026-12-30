@@ -939,6 +939,12 @@ void MainWindow::onTreeItemSelected()
         return;
     }
 
+    if (selectedItems.size() > 1)
+    {
+        this->showSelectionOverview(selectedItems);
+        return;
+    }
+
     QTreeWidgetItem* item = selectedItems.first();
     QString itemText = item->text(0);
     QVariant itemData = item->data(0, Qt::UserRole);
@@ -1040,6 +1046,49 @@ void MainWindow::onTreeItemSelected()
         // Update both toolbar and menu from Commands (matches C# UpdateToolbars)
         this->updateToolbarsAndMenus();
     }
+}
+
+// C# GetNewTabPages with several objects: only the search page, with the pool or standalone server that all of them
+// belong to, or with everything
+void MainWindow::showSelectionOverview(const QList<QTreeWidgetItem*>& items)
+{
+    XenConnection* common = nullptr;
+    for (QTreeWidgetItem* item : items)
+    {
+        const QSharedPointer<XenObject> object = item->data(0, Qt::UserRole).value<QSharedPointer<XenObject>>();
+        XenConnection* connection = object ? object->GetConnection() : nullptr;
+        if (item == items.first())
+            common = connection;
+        else if (connection != common)
+            common = nullptr;
+        if (!common)
+            break;
+    }
+
+    this->m_currentObject.clear();
+    this->m_titleBar->SetTitle(tr("%1 objects selected").arg(items.size()));
+    this->updateToolbarsAndMenus();
+
+    // The page only changes with the server, and the tree reports the same selection after each refresh
+    const QString shown = QStringLiteral("several:%1").arg(reinterpret_cast<quintptr>(common));
+    if (shown == this->m_lastSelectedRef)
+        return;
+    this->m_lastSelectedRef = shown;
+
+    QStringList refs, types;
+    QSharedPointer<XenObject> top;
+    if (common)
+    {
+        top = common->GetCache()->GetPool();
+        if (!top && common->GetCache()->GetPoolOfOne())
+            top = common->GetCache()->GetPoolOfOne()->GetMasterHost();
+    }
+    if (top)
+    {
+        refs.append(top->OpaqueRef());
+        types.append(top->GetObjectTypeName());
+    }
+    this->m_navigationPane->SaveAndRestoreTreeViewFocus([&]() { this->showSearch(common, Search::SearchFor(refs, types, common)); });
 }
 
 void MainWindow::addToHistory()

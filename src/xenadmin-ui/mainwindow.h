@@ -317,6 +317,7 @@ class MainWindow : public QMainWindow
         bool itemMatchesSearch(QTreeWidgetItem* item, const QString& searchText);
 
         // Tab management - new system
+        void showSelectionOverview(const QList<QTreeWidgetItem*>& items);
         //! Adds the selected object with its current tab to the navigation history
         void addToHistory();
         //! @param selectedTab The tab to select if the object has it, by default the one that was last used

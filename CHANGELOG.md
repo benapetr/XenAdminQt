@@ -696,6 +696,8 @@ are omitted.
   the wrong storage.
 - The Snapshots tab only shows progress for the VM whose snapshot is being taken or
   reverted.
+- When several objects are selected in the tree, only the Search tab is shown, as the
+  other tabs were about one of them only.
 
 ## [v0.2.0-beta] - 2026-11-26
 
