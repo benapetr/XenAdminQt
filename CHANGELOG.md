@@ -703,6 +703,8 @@ are omitted.
 - The migration network of a pool is shared with Xen Orchestra: each uses what was chosen
   in the other.
 - The Delete key no longer works as Backspace in some consoles on Linux.
+- The Menu, Scroll Lock and Windows keys work in consoles that don't use scan codes, and
+  keys that can't be sent there no longer send an invalid code.
 
 ## [v0.2.0-beta] - 2026-11-26
 

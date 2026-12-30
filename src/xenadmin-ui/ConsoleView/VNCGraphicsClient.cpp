@@ -1877,7 +1877,10 @@ quint32 VNCGraphicsClient::qtKeyToKeysym(Qt::Key key)
     case Qt::Key_Alt:
         return 0xFFE9;
     case Qt::Key_Meta:
+    case Qt::Key_Super_L:
         return 0xFFEB;
+    case Qt::Key_Super_R:
+        return 0xFFEC;
 
     // Special keys
     case Qt::Key_Escape:
@@ -1898,6 +1901,10 @@ quint32 VNCGraphicsClient::qtKeyToKeysym(Qt::Key key)
         return 0xFFFF;
     case Qt::Key_Pause:
         return 0xFF13;
+    case Qt::Key_ScrollLock:
+        return 0xFF14;
+    case Qt::Key_Menu:
+        return 0xFF67;
     case Qt::Key_Print:
         return 0xFF61;
     case Qt::Key_Home:
@@ -1918,12 +1925,9 @@ quint32 VNCGraphicsClient::qtKeyToKeysym(Qt::Key key)
         return 0xFF56;
 
     default:
-        // For ASCII characters, keysym == ASCII code
-        if (key >= 0x20 && key <= 0x7E)
-            return key;
-
-        // For other keys, use the Qt key code (may not be correct)
-        return key;
+        // The code of a character is its keysym. Those of Qt's other keys mean nothing to the server. As in C#, that
+        // includes Caps Lock and Num Lock: the characters that are sent already take them into account.
+        return key < Qt::Key_Escape ? key : 0;
     }
 }
 
