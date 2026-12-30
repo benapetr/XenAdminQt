@@ -635,6 +635,7 @@ are omitted.
 - Network cards that are already unplugged can be deleted and changed.
 - With several servers, search results and the views of the resource tree have each group
   once and are sorted across all servers.
+- Performance graphs continue after a server stopped answering a request.
 
 ## [v0.2.0-beta] - 2026-11-26
 

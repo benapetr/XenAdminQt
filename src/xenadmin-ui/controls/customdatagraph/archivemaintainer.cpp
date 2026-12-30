@@ -184,6 +184,8 @@ namespace
         QNetworkAccessManager manager;
         QNetworkRequest request(url);
         request.setHeader(QNetworkRequest::UserAgentHeader, "XenAdmin-Qt/1.0");
+        // Without this, a server that stops answering would stop the graphs for good
+        request.setTransferTimeout(30000);
 
         QNetworkReply* reply = manager.get(request);
         // Qt verifies the server certificate; errors go through the trust check
