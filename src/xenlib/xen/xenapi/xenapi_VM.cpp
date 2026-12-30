@@ -1315,6 +1315,20 @@ namespace XenAPI
         api.ParseJsonRpcResponse(response);
     }
 
+    void VM::copy_bios_strings(Session* session, const QString& vm, const QString& host)
+    {
+        if (!session || !session->IsLoggedIn())
+            throw std::runtime_error("Not connected to XenServer");
+
+        QVariantList params;
+        params << session->GetSessionID() << vm << host;
+
+        XenRpcAPI api(session);
+        QByteArray request = api.BuildJsonRpcCall("VM.copy_bios_strings", params);
+        QByteArray response = session->SendApiRequest(request);
+        api.ParseJsonRpcResponse(response);
+    }
+
     QString VM::create_new_blob(Session* session,
                                 const QString& vm,
                                 const QString& name,

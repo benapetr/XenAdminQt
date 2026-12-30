@@ -29,6 +29,7 @@
 #include "vmdestroyaction.h"
 #include "../../network/connection.h"
 #include "../../session.h"
+#include "../../xenapi/xenapi_Object.h"
 #include "../../xenapi/xenapi_VM.h"
 #include "../../xenapi/xenapi_VTPM.h"
 #include "../../xenapi/xenapi_VBD.h"
@@ -42,6 +43,7 @@
 #include "../../hiddenobjects.h"
 #include "../../../vmhelpers.h"
 #include "../../../xencache.h"
+#include <QUrl>
 #include <QCoreApplication>
 #include <QDebug>
 #include <QSet>
@@ -71,6 +73,22 @@ namespace
         params["order"] = order;
         return params;
     }
+
+    //! Whether the VM needs another affinity than its template has; an empty @p homeServerRef stands for none
+    bool homeServerChanges(const QVariantMap& templateRecord, const QString& homeServerRef)
+    {
+        const QString current = templateRecord.value("affinity").toString();
+        return (current == XENOBJECT_NULL ? QString() : current) != homeServerRef;
+    }
+
+    //! What eliloader takes as the address of a repository. For these distributions it isn't a URL if it is on NFS.
+    QString installRepository(const QString& url, const QString& distro)
+    {
+        const QUrl parsed(url);
+        if (parsed.scheme().toLower() != "nfs" || !QStringList({"rhel41", "rhel44", "rhlike"}).contains(distro))
+            return url;
+        return QString("nfs:%1:%2").arg(parsed.host(), parsed.path() + (parsed.hasQuery() ? "?" + parsed.query() : QString()));
+    }
 }
 
 CreateVMAction::CreateVMAction(XenConnection* connection,
@@ -97,7 +115,8 @@ CreateVMAction::CreateVMAction(XenConnection* connection,
                                bool modifyVgpuSettings,
                                VMStartAbstractAction::WarningDialogHAInvalidConfig warningDialogHAInvalidConfig,
                                VMStartAbstractAction::StartDiagnosisForm startDiagnosisForm,
-                               QObject* parent)
+                               QObject* parent,
+                               bool copyBiosStrings)
     : AsyncOperation(connection,
                      QString("Creating VM '%1'").arg(nameLabel),
                      QString("Creating VM from template"),
@@ -123,6 +142,7 @@ CreateVMAction::CreateVMAction(XenConnection* connection,
       m_assignVtpm(assignVtpm),
       m_vgpuData(vgpuData),
       m_modifyVgpuSettings(modifyVgpuSettings),
+      m_copyBiosStrings(copyBiosStrings && !homeServerRef.isEmpty()),
       m_warningDialogHAInvalidConfig(std::move(warningDialogHAInvalidConfig)),
       m_startDiagnosisForm(std::move(startDiagnosisForm))
 {
@@ -133,8 +153,8 @@ CreateVMAction::CreateVMAction(XenConnection* connection,
     if (this->m_startAfter)
         this->AddApiMethodToRoleCheck("vm.start");
 
-    if (!this->m_homeServerRef.isEmpty())
-        this->AddApiMethodToRoleCheck("vm.set_affinity");
+    if (this->m_copyBiosStrings)
+        this->AddApiMethodToRoleCheck("VM.copy_bios_strings");
 
     const auto vmTemplate = connection && connection->GetCache()
         ? connection->GetCache()->ResolveObject<::VM>(this->m_templateRef)
@@ -142,6 +162,9 @@ CreateVMAction::CreateVMAction(XenConnection* connection,
     if (vmTemplate)
     {
         const QVariantMap templateRecord = vmTemplate->GetData();
+        if (homeServerChanges(templateRecord, this->m_homeServerRef))
+            this->AddApiMethodToRoleCheck("vm.set_affinity");
+
         qint64 templateDynMin = templateRecord.value("memory_dynamic_min").toLongLong() / (1024 * 1024);
         qint64 templateDynMax = templateRecord.value("memory_dynamic_max").toLongLong() / (1024 * 1024);
         qint64 templateStaticMax = templateRecord.value("memory_static_max").toLongLong() / (1024 * 1024);
@@ -219,6 +242,9 @@ void CreateVMAction::run()
         QVariantMap vmRecord = XenAPI::VM::get_record(session, newVmRef);
         bool isHvm = isHvmVm(vmRecord);
 
+        if (this->m_copyBiosStrings)
+            XenAPI::VM::copy_bios_strings(session, newVmRef, this->m_homeServerRef);
+
         this->SetDescription(QString("Provisioning VM"));
         QVariantMap otherConfig = vmRecord.value("other_config").toMap();
         if (otherConfig.contains("disks"))
@@ -263,18 +289,26 @@ void CreateVMAction::run()
             XenAPI::VM::set_memory_limits(session, newVmRef, staticMin, staticMax, dynMin, dynMax);
         }
 
-        if (!this->m_homeServerRef.isEmpty())
-        {
-            XenAPI::VM::set_affinity(session, newVmRef, this->m_homeServerRef);
-        }
+        // Not if it is what the clone has already: VM operators may not call this
+        if (homeServerChanges(templateRecord, this->m_homeServerRef))
+            XenAPI::VM::set_affinity(session, newVmRef, this->m_homeServerRef.isEmpty() ? QString(XENOBJECT_NULL) : this->m_homeServerRef);
 
         if (isHvm && (this->m_disks.isEmpty() || this->m_installMethod == InstallMethod::Network))
             bootParams = getBootParamsForNetworkFirst(bootParams);
 
-        if (!isHvm && !this->m_pvArgs.isEmpty())
+        if (!isHvm)
         {
+            // Its boot loader gets the kernel of the installer from there
+            if (vmRecord.value("PV_bootloader").toString() == "eliloader" && this->m_installMethod != InstallMethod::None)
+            {
+                const QString repository = this->m_installMethod == InstallMethod::CD
+                    ? QString("cdrom")
+                    : installRepository(this->m_installUrl, otherConfig.value("install-distro").toString());
+                XenAPI::Object::set_in_other_config(session, "VM", newVmRef, "install-repository", repository);
+            }
+
             XenAPI::VM::set_PV_args(session, newVmRef, this->m_pvArgs);
-        } else if (isHvm && this->m_bootMode != BootMode::Auto)
+        } else if (this->m_bootMode != BootMode::Auto)
         {
             bootParams["firmware"] = (this->m_bootMode == BootMode::Bios) ? "bios" : "uefi";
             platform["secureboot"] = (this->m_bootMode == BootMode::SecureUefi) ? "true" : "false";

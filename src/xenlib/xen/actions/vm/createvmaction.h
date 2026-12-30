@@ -105,7 +105,8 @@ class CreateVMAction : public AsyncOperation
                        bool modifyVgpuSettings,
                        VMStartAbstractAction::WarningDialogHAInvalidConfig warningDialogHAInvalidConfig = nullptr,
                        VMStartAbstractAction::StartDiagnosisForm startDiagnosisForm = nullptr,
-                       QObject* parent = nullptr);
+                       QObject* parent = nullptr,
+                       bool copyBiosStrings = false); //!< From the home server
 
         //! The calls it takes to create any VM; more are needed for a home server, other memory limits, or a vGPU
         static QStringList RequiredMethods();
@@ -148,6 +149,7 @@ class CreateVMAction : public AsyncOperation
         QVariantList m_vgpuData;
         bool m_changeMemory = true;
         bool m_modifyVgpuSettings;
+        bool m_copyBiosStrings;
         // Passed to the VMStartAction run when m_startAfter is set (C# _warningDialogHAInvalidConfig,
         // _startDiagnosisForm)
         VMStartAbstractAction::WarningDialogHAInvalidConfig m_warningDialogHAInvalidConfig;

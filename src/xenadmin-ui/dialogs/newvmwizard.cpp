@@ -169,7 +169,7 @@ NewVMWizard::NewVMWizard(XenConnection* connection, const QString& defaultTempla
     connect(this->ui->diskTable, &QTableWidget::customContextMenuRequested, this, &NewVMWizard::onDiskContextMenuRequested);
 
     this->updateIsoControls();
-    this->updateHomeServerControls(false);
+    this->updateHomeServerControls();
     this->updateAdvancedOptions();
     this->onDisklessToggled(this->ui->disklessCheckBox->isChecked());
 
@@ -277,6 +277,7 @@ void NewVMWizard::setupRbacPage()
                    {"vm.set_affinity"}, false, [this]()
                    {
                        this->m_homeServerBlocked = true;
+                       this->updateBiosStringsControl();
                        this->ui->autoHomeServerRadio->setChecked(true);
                        this->rebuildNavigationSteps();
                    }});
@@ -503,20 +504,27 @@ void NewVMWizard::handleTemplateSelectionChanged()
     this->updateVcpuControls();
     this->updateGpuPageState();
 
-    const QVariantMap otherConfig = this->m_selectedTemplateRecord.value("other_config").toMap();
-    const bool isDefaultTemplate = otherConfig.contains("default_template");
-    if (isDefaultTemplate && this->ui->copyBiosStringsCheckBox->isChecked())
-    {
-        this->ui->autoHomeServerRadio->setChecked(true);
-        this->ui->specificHomeServerRadio->setEnabled(false);
-        this->ui->homeServerList->setEnabled(false);
-        this->ui->copyBiosStringsFromAffinityCheckBox->setEnabled(false);
-    }
-    else
-    {
-        this->ui->specificHomeServerRadio->setEnabled(true);
-        this->updateHomeServerControls(this->ui->specificHomeServerRadio->isChecked());
-    }
+    const bool isPv = this->m_selectedTemplateRecord.value("HVM_boot_policy").toString().isEmpty();
+    this->ui->pvBootGroup->setVisible(isPv);
+    this->ui->pvBootArgsEdit->setPlainText(isPv ? this->m_selectedTemplateRecord.value("PV_args").toString() : QString());
+    this->updateBiosStringsControl();
+}
+
+void NewVMWizard::updateBiosStringsControl()
+{
+    // The strings are copied from the home server
+    const bool possible = !this->m_homeServerBlocked
+        && !this->m_selectedTemplateRecord.value("HVM_boot_policy").toString().isEmpty()
+        && this->m_selectedTemplateRecord.value("other_config").toMap().contains("default_template");
+    this->ui->copyBiosStringsCheckBox->setEnabled(possible);
+    if (!possible)
+        this->ui->copyBiosStringsCheckBox->setChecked(false);
+    this->updateHomeServerControls();
+}
+
+bool NewVMWizard::copiesBiosStrings() const
+{
+    return this->ui->copyBiosStringsCheckBox->isChecked();
 }
 
 void NewVMWizard::loadTemplateDevices()
@@ -964,6 +972,8 @@ void NewVMWizard::updateSummaryPage()
     }
     if (this->m_gpuPageEnabled && this->ui->gpuEditPage)
         lines << tr("vGPUs: %1").arg(this->ui->gpuEditPage->GetVGpuData().size());
+    if (this->copiesBiosStrings() && !this->ui->homeServerList->selectedItems().isEmpty())
+        lines << tr("BIOS strings copied from: %1").arg(this->ui->homeServerList->selectedItems().first()->text());
     lines << tr("Disks: %1").arg(this->m_disks.size());
     lines << tr("Networks: %1").arg(this->m_networks.size());
 
@@ -980,10 +990,17 @@ void NewVMWizard::updateSummaryPage()
     this->ui->summaryTextBrowser->setPlainText(lines.join('\n'));
 }
 
-void NewVMWizard::updateHomeServerControls(bool enableSelection)
+void NewVMWizard::updateHomeServerControls()
 {
-    this->ui->homeServerList->setEnabled(enableSelection);
-    this->ui->copyBiosStringsFromAffinityCheckBox->setEnabled(enableSelection);
+    const bool copy = this->copiesBiosStrings();
+    if (copy == this->ui->autoHomeServerRadio->isEnabled())
+    {
+        this->ui->autoHomeServerRadio->setEnabled(!copy);
+        (copy ? this->ui->specificHomeServerRadio : this->ui->autoHomeServerRadio)->setChecked(true);
+        this->ui->homeServerIntroLabel->setText(copy ? tr("Select the server whose BIOS strings are copied to the VM. It also becomes the home server of the VM.")
+                                                     : tr("Select a home server to ensure affinity, or allow XenServer to choose automatically."));
+    }
+    this->ui->homeServerList->setEnabled(this->ui->specificHomeServerRadio->isChecked());
 }
 
 void NewVMWizard::updateIsoControls()
@@ -1255,7 +1272,11 @@ void NewVMWizard::syncSelectedHostFromUi()
 {
     if (this->ui->specificHomeServerRadio->isChecked() && !this->ui->homeServerList->selectedItems().isEmpty())
         this->m_selectedHost = this->ui->homeServerList->selectedItems().first()->data(Qt::UserRole).toString();
+    else if (this->m_homeServerBlocked)
+        this->m_selectedHost = this->m_selectedTemplateRecord.value("affinity").toString(); // It can't be changed
     else
+        this->m_selectedHost.clear();
+    if (this->m_selectedHost == XENOBJECT_NULL)
         this->m_selectedHost.clear();
 }
 
@@ -1265,6 +1286,7 @@ void NewVMWizard::initializePage(int id)
     {
         // The page checks again: the user may have logged in as somebody else
         this->m_homeServerBlocked = false;
+        this->updateBiosStringsControl();
         this->m_vgpuBlocked = false;
         this->setMemoryBlocked(false);
         this->updateGpuPageState();
@@ -1527,7 +1549,8 @@ void NewVMWizard::createVirtualMachine()
         modifyVgpuSettings,
         VMOperationHelpers::HAInvalidConfigCallback(MainWindow::instance()),
         VMOperationHelpers::StartDiagnosisCallback(MainWindow::instance()),
-        this);
+        this,
+        this->copiesBiosStrings());
 
     ActionProgressDialog* progressDialog = new ActionProgressDialog(action, this);
     progressDialog->setAttribute(Qt::WA_DeleteOnClose);
@@ -1571,30 +1594,19 @@ void NewVMWizard::onVmNameChanged(const QString& text)
 void NewVMWizard::onAutoHomeServerToggled(bool checked)
 {
     Q_UNUSED(checked)
-    this->updateHomeServerControls(this->ui->specificHomeServerRadio->isChecked());
+    this->updateHomeServerControls();
 }
 
 void NewVMWizard::onSpecificHomeServerToggled(bool checked)
 {
-    this->updateHomeServerControls(checked);
+    Q_UNUSED(checked)
+    this->updateHomeServerControls();
 }
 
 void NewVMWizard::onCopyBiosStringsToggled(bool checked)
 {
     Q_UNUSED(checked)
-    const QVariantMap otherConfig = this->m_selectedTemplateRecord.value("other_config").toMap();
-    const bool isDefaultTemplate = otherConfig.contains("default_template");
-    if (isDefaultTemplate && this->ui->copyBiosStringsCheckBox->isChecked())
-    {
-        this->ui->autoHomeServerRadio->setChecked(true);
-        this->ui->specificHomeServerRadio->setEnabled(false);
-        this->ui->homeServerList->setEnabled(false);
-        this->ui->copyBiosStringsFromAffinityCheckBox->setEnabled(false);
-    } else
-    {
-        this->ui->specificHomeServerRadio->setEnabled(true);
-        this->updateHomeServerControls(this->ui->specificHomeServerRadio->isChecked());
-    }
+    this->updateHomeServerControls();
 }
 
 void NewVMWizard::onVcpusMaxChanged(int value)

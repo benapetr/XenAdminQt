@@ -4202,6 +4202,91 @@ private slots:
         QCOMPARE(made, calls);
     }
 
+    void newVmGetsTheChoicesOfTheWizard_data()
+    {
+        QTest::addColumn<QVariantMap>("source"); // The template
+        QTest::addColumn<int>("method");
+        QTest::addColumn<QString>("url");
+        QTest::addColumn<QString>("homeServer");
+        QTest::addColumn<bool>("copyBiosStrings");
+        QTest::addColumn<QStringList>("made");
+        const int none = int(CreateVMAction::InstallMethod::None), cd = int(CreateVMAction::InstallMethod::CD), network = int(CreateVMAction::InstallMethod::Network);
+        const auto pv = [](const QString& loader, const QString& distro) { return QVariantMap{{"PV_bootloader", loader}, {"PV_args", "old"}, {"affinity", "OpaqueRef:NULL"}, {"other_config", QVariantMap{{"install-distro", distro}}}}; };
+        const QVariantMap hvm{{"HVM_boot_policy", "BIOS order"}, {"affinity", "OpaqueRef:h1"}};
+        const QString args = "VM.set_PV_args OpaqueRef:new ", repository = "VM.add_to_other_config OpaqueRef:new install-repository ";
+        QTest::newRow("PV, address") << pv("eliloader", "debianlike") << network << "nfs://server/debian" << "" << false << QStringList{repository + "nfs://server/debian", args};
+        QTest::newRow("PV, address on NFS") << pv("eliloader", "rhlike") << network << "nfs://server/centos/5" << "" << false << QStringList{repository + "nfs:server:/centos/5", args};
+        QTest::newRow("PV, web address") << pv("eliloader", "rhlike") << network << "http://server/centos/5" << "" << false << QStringList{repository + "http://server/centos/5", args};
+        QTest::newRow("PV, CD") << pv("eliloader", "rhlike") << cd << "" << "OpaqueRef:h2" << false << QStringList{"VM.set_affinity OpaqueRef:new OpaqueRef:h2", repository + "cdrom", args};
+        QTest::newRow("PV, nothing to install") << pv("eliloader", "rhlike") << none << "" << "" << false << QStringList{args};
+        QTest::newRow("PV, installed") << pv("pygrub", "rhlike") << cd << "" << "" << false << QStringList{args};
+        QTest::newRow("HVM, same home server") << hvm << network << "http://server" << "OpaqueRef:h1" << false << QStringList();
+        QTest::newRow("HVM, no home server") << hvm << cd << "" << "" << true << QStringList{"VM.set_affinity OpaqueRef:new OpaqueRef:NULL"};
+        QTest::newRow("HVM, BIOS strings") << hvm << cd << "" << "OpaqueRef:h2" << true << QStringList{"VM.copy_bios_strings OpaqueRef:new OpaqueRef:h2", "VM.set_affinity OpaqueRef:new OpaqueRef:h2"};
+    }
+
+    void newVmGetsTheChoicesOfTheWizard()
+    {
+        if (!QSslSocket::supportsSsl())
+            QSKIP("TLS backend unavailable");
+        QFETCH(QVariantMap, source);
+        QFETCH(int, method);
+        QFETCH(QString, url);
+        QFETCH(QString, homeServer);
+        QFETCH(bool, copyBiosStrings);
+        QFETCH(QStringList, made);
+        TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"), QFINDTESTDATA("transport-testdata/server-key.pem"), {TransportTestServer::Login});
+        server.setKeepAlive();
+        server.setHandler([&source](const QString& method, const QJsonArray& params, QJsonValue& answer)
+        {
+            answer = "";
+            if (method == "session.login_with_password")
+                return false;
+            if (method == "Async.VM.clone")
+                answer = "task:OpaqueRef:new";
+            else if (method.startsWith("Async."))
+                answer = "task:";
+            else if (method == "task.get_record")
+                answer = QJsonObject{{"status", "success"}, {"progress", 1.0}, {"result", params.at(1).toString().mid(5)}, {"error_info", QJsonArray()}};
+            else if (method == "VM.get_record")
+                answer = QJsonObject::fromVariantMap(source);
+            return true;
+        });
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected() && connection.IsConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+        const auto noSession = qScopeGuard([&connection]() { connection.SetSession(nullptr); });
+        connection.GetCache()->Update(XenObjectType::VM, "OpaqueRef:template", source);
+        connection.GetCache()->Update(XenObjectType::VM, "OpaqueRef:new", source);
+
+        CreateVMAction action(&connection, "OpaqueRef:template", "new", "", CreateVMAction::InstallMethod(method), "", "", url, CreateVMAction::BootMode::Auto,
+                              homeServer, 0, 0, 0, 0, 0, 0, {}, {}, false, false, {}, false, nullptr, nullptr, nullptr, copyBiosStrings);
+        action.RunAsync();
+        QTRY_VERIFY_WITH_TIMEOUT(action.GetState() > AsyncOperation::Running, 10000);
+        QVERIFY(QThreadPool::globalInstance()->waitForDone(5000));
+        QVERIFY2(!action.HasError(), qPrintable(action.GetErrorMessage()));
+
+        QStringList calls;
+        for (const QJsonObject& request : server.recordedRequests())
+        {
+            const QString name = request.value("method").toString();
+            if (!QStringList({"VM.set_affinity", "VM.copy_bios_strings", "VM.set_PV_args", "VM.add_to_other_config"}).contains(name))
+                continue;
+            QStringList call{name};
+            const QJsonArray params = request.value("params").toArray();
+            for (int i = 1; i < params.size(); ++i)
+                call << params.at(i).toString();
+            calls << call.join(' ');
+        }
+        QCOMPARE(calls, made);
+    }
+
     void cancellingStopsAtTheNextStep_data()
     {
         QTest::addColumn<QString>("what");

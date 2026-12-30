@@ -766,6 +766,9 @@ namespace XenAPI
              */
             static void set_affinity(Session* session, const QString& vm, const QString& host);
 
+            //! Copy the BIOS strings of a host to a VM that was never started
+            static void copy_bios_strings(Session* session, const QString& vm, const QString& host);
+
             /**
              * @brief Create a new blob associated with this VM.
              * @param session The session

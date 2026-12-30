@@ -79,7 +79,7 @@
     <item>
      <widget class="QCheckBox" name="copyBiosStringsCheckBox">
       <property name="text">
-       <string>Copy BIOS strings from an existing VM</string>
+       <string>&amp;Copy host BIOS strings to VM</string>
       </property>
      </widget>
     </item>
@@ -303,16 +303,6 @@
      <widget class="QListWidget" name="homeServerList">
       <property name="enabled">
        <bool>false</bool>
-      </property>
-     </widget>
-    </item>
-    <item>
-     <widget class="QCheckBox" name="copyBiosStringsFromAffinityCheckBox">
-      <property name="enabled">
-       <bool>false</bool>
-      </property>
-      <property name="text">
-       <string>Copy BIOS strings from the selected VM</string>
       </property>
      </widget>
     </item>

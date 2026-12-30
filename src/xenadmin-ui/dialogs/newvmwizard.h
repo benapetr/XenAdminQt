@@ -123,7 +123,9 @@ class NewVMWizard : public QWizard
         bool templateAllowsSriov() const;
         void updateHomeServerPage();
         void updateSummaryPage();
-        void updateHomeServerControls(bool enableSelection);
+        void updateHomeServerControls();
+        void updateBiosStringsControl();
+        bool copiesBiosStrings() const;
         void updateIsoControls();
         void updateVcpuControls();
         void updateAdvancedOptions();
