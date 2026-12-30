@@ -663,6 +663,7 @@ are omitted.
 - Buttons with a menu, like the saved searches, can be opened with the keyboard.
 - Connecting to a server again right after cancelling works, even if the server hasn't
   answered the first attempt yet.
+- A server certificate that was installed successfully is no longer reported as failed.
 
 ## [v0.2.0-beta] - 2026-11-26
 

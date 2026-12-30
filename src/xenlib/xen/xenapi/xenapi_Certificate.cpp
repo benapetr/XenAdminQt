@@ -41,7 +41,7 @@ namespace XenAPI
         params << session->GetSessionID() << certificate;
 
         XenRpcAPI api(session);
-        QByteArray request = api.BuildJsonRpcCall("certificate.get_record", params);
+        QByteArray request = api.BuildJsonRpcCall("Certificate.get_record", params);
         QByteArray response = session->SendApiRequest(request);
         return api.ParseJsonRpcResponse(response).toMap();
     }

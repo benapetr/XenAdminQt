@@ -7637,8 +7637,10 @@ private slots:
                     special(firstQuery);
                 else
                     answer = QJsonObject{{"certificates", QJsonArray{isFirst ? firstQuery : QString("new")}}};
-            } else if (method.toLower() == "certificate.get_record")
+            } else if (method == "Certificate.get_record")
                 answer = QJsonObject{{"uuid", params.at(1)}};
+            else if (method.toLower() == "certificate.get_record")
+                answer = QJsonObject{{"api_error", QJsonArray{"MESSAGE_METHOD_UNKNOWN", method}}}; // The server is particular about it
             return true;
         });
         const int port = server.startListening();
