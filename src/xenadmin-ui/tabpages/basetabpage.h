@@ -39,6 +39,7 @@
 
 class XenRpcAPI;
 class XenObject;
+class VM;
 
 /**
  * Base class for all tab pages in XenAdmin Qt.
@@ -143,6 +144,9 @@ class BaseTabPage : public QWidget
         //! changes lead to one refresh, and a page that isn't shown is refreshed when it is.
         void refreshOnChangesOf(const QList<XenObjectType>& types);
 
+        //! Refresh the page again when it is decided whether a VM that was just started has the guest tools
+        void refreshWhenToolsAreKnown(const VM& vm);
+
         //! Whether the page shows this object, which is of one of those types
         virtual bool isRelated(XenObjectType type, const QString& ref) const;
 
@@ -155,6 +159,7 @@ class BaseTabPage : public QWidget
         QMetaObject::Connection m_itemChangedConnection;
         QMetaObject::Connection m_itemRemovedConnection;
         QTimer m_relatedTimer;
+        QTimer m_toolsTimer;
 };
 
 #endif // BASETABPAGE_H

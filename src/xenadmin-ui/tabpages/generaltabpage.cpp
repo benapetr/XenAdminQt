@@ -755,32 +755,30 @@ void GeneralTabPage::populateVMProperties()
     {
         // Virtualization Status - C# lines 1066 GenerateVirtualisationStatusForGeneralBox
         QString powerState = vm->GetPowerState();
+        const int status = vm->GetVirtualizationStatus(); // 1 unknown, 2 out of date, 4 I/O drivers, 8 management agent
+        QStringList statusLines;
         if (powerState == "Running")
+            this->refreshWhenToolsAreKnown(*vm);
+        if (powerState == "Running" && (status & 1))
         {
-            int status = vm->GetVirtualizationStatus();
-            bool hasIODrivers = (status & 4) != 0;
-            bool hasManagementAgent = (status & 8) != 0;
-            bool hasVendorDevice = vm->HasVendorDeviceState();
-
-            QStringList statusLines;
-
-            if (hasIODrivers)
-                statusLines << "I/O drivers: optimized";
-            else
-                statusLines << "I/O drivers: not optimized";
-
-            if (hasManagementAgent)
-                statusLines << "Management agent: installed";
-            else
-                statusLines << "Management agent: not installed";
-
-            if (hasVendorDevice)
-                statusLines << "Receiving Windows Update";
-            else
-                statusLines << "Not receiving Windows Update";
-
-            this->addPropertyByKey(this->ui->pdSectionGeneral, "VM.VirtualizationState", statusLines.join("\n"));
+            statusLines << tr("Unknown (please wait)");
+        } else if (powerState == "Running" && vm->IsWindows())
+        {
+            statusLines << ((status & 4) ? tr("I/O optimized") : tr("I/O not optimized"))
+                        << ((status & 8) ? tr("Management Agent installed") : tr("Management Agent not installed"));
+        } else if (powerState == "Running" && status == 0)
+        {
+            statusLines << tr("%1 not installed").arg(tr("XCP-ng VM Tools"));
+        } else if (powerState == "Running")
+        {
+            const QVariantMap version = vm->GetCache()->ResolveObjectData(XenObjectType::VMGuestMetrics, vm->GetGuestMetricsRef()).value("PV_drivers_version").toMap();
+            const QString number = version.value("major").toString() + "." + version.value("minor").toString();
+            statusLines << ((status & 2) ? tr("Tools out of date (version %1 installed)") : tr("Optimized (version %1 installed)")).arg(number);
         }
+        if (vm->IsWindows())
+            statusLines << (vm->HasVendorDevice() ? tr("Able to receive updates from Windows Update") : tr("Not able to receive updates from Windows Update"));
+        if (!statusLines.isEmpty())
+            this->addPropertyByKey(this->ui->pdSectionGeneral, "VM.VirtualizationState", statusLines.join("\n"));
 
         // VM Uptime - C# line 1069 vm.RunningTime()
         if (powerState == "Running")

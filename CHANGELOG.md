@@ -629,6 +629,8 @@ are omitted.
   and all VMs are started if there is no vApp.
 - Linux VMs that were created from a Windows template are no longer taken for Windows
   because of their distribution.
+- The status of the guest tools is shown correctly: drivers and management agent of
+  Windows VMs, outdated tools, and VMs that aren't running or were just started.
 
 ## [v0.2.0-beta] - 2026-11-26
 

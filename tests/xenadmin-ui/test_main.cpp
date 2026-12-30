@@ -1800,7 +1800,8 @@ private slots:
                       QVariantMap{{"host", "OpaqueRef:host"}, {"network", "OpaqueRef:net"}, {"device", "eth1"},
                                   {"physical", true}, {"VLAN", -1}, {"currently_attached", true}, {"management", false}});
         cache->Update(XenObjectType::VM, "OpaqueRef:vm", QVariantMap{{"name_label", "vm"}, {"power_state", "Running"},
-                                                                    {"guest_metrics", "OpaqueRef:metrics"}});
+                                                                    {"guest_metrics", "OpaqueRef:metrics"}, {"metrics", "OpaqueRef:vm-metrics"}});
+        cache->Update(XenObjectType::VMMetrics, "OpaqueRef:vm-metrics", QVariantMap{{"uuid", "vm-metrics"}});
         cache->Update(XenObjectType::VMGuestMetrics, "OpaqueRef:metrics",
                       QVariantMap{{"PV_drivers_version", QVariantMap{{"major", "8"}, {"minor", "2"}}}});
         cache->Update(XenObjectType::VM, "OpaqueRef:halted", QVariantMap{{"name_label", "off"}, {"power_state", "Halted"}});

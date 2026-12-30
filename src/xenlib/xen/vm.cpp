@@ -1779,84 +1779,48 @@ bool VM::CanEditMemory() const
 {
     if (!this->IsValid())
         return false;
-    if (this->IsHalted())
-        return true;
-    if (!this->IsRunning() || !this->GetMetrics())
-        return false;
-    const int status = this->GetVirtualizationStatus();
-    if (status & 1) // VirtualizationStatus.Unknown
-        return false;
-    // Allow tools time to report after a reboot, matching C#'s two-minute grace.
+    return this->IsHalted() || (this->IsRunning() && !(this->GetVirtualizationStatus() & 1)); // 1 = Unknown
+}
+
+int VM::GetToolsGracePeriod() const
+{
     const qint64 started = this->GetStartTime();
-    bool driversKnown = (status & 4) != 0;
-    if (this->IsWindows())
-    {
-        const QVariantMap guest = this->GetCache()->ResolveObjectData(XenObjectType::VMGuestMetrics, this->GetGuestMetricsRef());
-        driversKnown = guest.value("PV_drivers_detected").toBool();
-    }
-    return driversKnown || (started > 0 && QDateTime::currentSecsSinceEpoch() - started >= 120);
+    XenConnection* connection = this->GetConnection();
+    if (started <= 0 || !connection)
+        return 0;
+    const qint64 age = QDateTime::currentSecsSinceEpoch() - connection->GetServerTimeOffsetSeconds() - started;
+    return static_cast<int>(qBound(Q_INT64_C(0), 120 - age, Q_INT64_C(120)));
 }
 
 int VM::GetVirtualizationStatus() const
 {
-    // C# equivalent: VM.GetVirtualizationStatus(out _)
-    // Returns VirtualizationStatus flags:
-    // 0 = NotInstalled
-    // 1 = Unknown
-    // 2 = PvDriversOutOfDate
-    // 4 = IoDriversInstalled
-    // 8 = ManagementInstalled
-    
-    if (!this->IsRealVM())
-        return 0; // NotInstalled
-    
-    QString guestMetricsRef = this->GetGuestMetricsRef();
-    if (guestMetricsRef.isEmpty() || guestMetricsRef == XENOBJECT_NULL)
-        return 0; // NotInstalled
-    
-    XenConnection* conn = this->GetConnection();
-    if (!conn)
-        return 0;
-    
-    XenCache* cache = conn->GetCache();
-    if (!cache)
-        return 0;
-    
-    QVariantMap guestMetrics = cache->ResolveObjectData(XenObjectType::VMGuestMetrics, guestMetricsRef);
-    if (guestMetrics.isEmpty())
-        return 0; // NotInstalled
-    
-    // Get PV drivers version from guest_metrics
-    QVariantMap pvDriversVersion = guestMetrics.value("PV_drivers_version").toMap();
-    if (pvDriversVersion.isEmpty())
-        return 0; // NotInstalled
-    
-    // Check for management agent (xe-daemon)
-    bool hasManagement = pvDriversVersion.contains("major") && pvDriversVersion.contains("minor");
-    
-    // Check if drivers are up to date
-    // C# logic: Compare pvDriversVersion with host's recommended version
-    // For now, simplified: if we have PV drivers, assume IoDriversInstalled
-    int status = 0;
-    
-    if (hasManagement)
+    enum Status { NotInstalled = 0, Unknown = 1, PvDriversOutOfDate = 2, IoDriversInstalled = 4, ManagementInstalled = 8 };
+
+    XenCache* cache = this->GetCache();
+    if (!cache || !this->IsRunning() || !this->GetMetrics())
+        return Unknown;
+
+    // The tools need a while to report after a start
+    const bool justStarted = this->GetToolsGracePeriod() > 0;
+    const QVariantMap guest = cache->ResolveObjectData(XenObjectType::VMGuestMetrics, this->GetGuestMetricsRef());
+
+    // Windows guests report the drivers and the management agent separately
+    if (this->IsWindows())
     {
-        status |= 4; // IoDriversInstalled
-        status |= 8; // ManagementInstalled
-    } else if (!pvDriversVersion.isEmpty())
-    {
-        status |= 4; // IoDriversInstalled
+        int status = NotInstalled;
+        if (guest.value("PV_drivers_detected").toBool())
+            status |= IoDriversInstalled;
+        if (guest.value("other").toMap().value("feature-static-ip-setting").toInt() != 0)
+            status |= ManagementInstalled;
+        return justStarted && !(status & IoDriversInstalled) ? Unknown : status;
     }
-    
-    // Check if drivers are out of date
-    // C# checks PV_drivers_up_to_date field
-    bool upToDate = guestMetrics.value("PV_drivers_up_to_date", true).toBool();
-    if (!upToDate && status != 0)
-    {
-        status |= 2; // PvDriversOutOfDate
-    }
-    
-    return status;
+
+    const QVariantMap version = guest.value("PV_drivers_version").toMap();
+    if (!version.contains("major") || !version.contains("minor"))
+        return justStarted ? Unknown : NotInstalled;
+    if (!guest.value("PV_drivers_up_to_date", true).toBool())
+        return PvDriversOutOfDate;
+    return IoDriversInstalled | ManagementInstalled;
 }
 
 QList<ComparableAddress> VM::GetIPAddresses() const

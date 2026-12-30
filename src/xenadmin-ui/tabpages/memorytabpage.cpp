@@ -249,6 +249,7 @@ void MemoryTabPage::populateVMMemory()
     {
         int status = vm->GetVirtualizationStatus();
         hasUnknownVirtualizationStatus = (status & 1) != 0;
+        this->refreshWhenToolsAreKnown(*vm);
     }
 
     bool showEditButton = (powerState == "Halted") || (powerState == "Running" && !hasUnknownVirtualizationStatus);

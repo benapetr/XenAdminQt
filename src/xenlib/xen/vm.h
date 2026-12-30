@@ -658,7 +658,7 @@ class XENLIB_EXPORT VM : public XenObject
          * 
          * Flags:
          * - 0 = NotInstalled
-         * - 1 = Unknown
+         * - 1 = Unknown: not running, or just started
          * - 2 = PvDriversOutOfDate
          * - 4 = IoDriversInstalled
          * - 8 = ManagementInstalled
@@ -667,6 +667,9 @@ class XENLIB_EXPORT VM : public XenObject
          * Returns VM.VirtualizationStatus enum
          */
         int GetVirtualizationStatus() const;
+
+        //! Seconds left until a VM that was started lately and doesn't report its guest tools counts as one without them
+        int GetToolsGracePeriod() const;
 
         //! Host Memory tab editing: halted, or running with known tools status.
         bool CanEditMemory() const;

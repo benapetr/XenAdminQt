@@ -26,6 +26,7 @@
  */
 
 #include "basetabpage.h"
+#include "xenlib/xen/vm.h"
 #include "xenlib/xen/xenobject.h"
 #include "xenlib/xencache.h"
 
@@ -35,7 +36,8 @@ BaseTabPage::BaseTabPage(QWidget* parent) : QWidget(parent)
     // One change on the server arrives as several objects
     this->m_relatedTimer.setSingleShot(true);
     this->m_relatedTimer.setInterval(100);
-    connect(&this->m_relatedTimer, &QTimer::timeout, this, [this]()
+    this->m_toolsTimer.setSingleShot(true);
+    const auto refresh = [this]()
     {
         if (!this->m_object)
             return;
@@ -43,7 +45,9 @@ BaseTabPage::BaseTabPage(QWidget* parent) : QWidget(parent)
             this->refreshContent();
         else
             this->MarkDirty();
-    });
+    };
+    connect(&this->m_relatedTimer, &QTimer::timeout, this, refresh);
+    connect(&this->m_toolsTimer, &QTimer::timeout, this, refresh);
 }
 
 BaseTabPage::~BaseTabPage()
@@ -65,6 +69,7 @@ void BaseTabPage::SetObject(QSharedPointer<XenObject> object)
         disconnect(this->m_itemChangedConnection);
         disconnect(this->m_itemRemovedConnection);
         this->m_relatedTimer.stop();
+        this->m_toolsTimer.stop();
     }
 
     if (!hasNewObject)
@@ -163,6 +168,13 @@ void BaseTabPage::updateObject()
 void BaseTabPage::refreshOnChangesOf(const QList<XenObjectType>& types)
 {
     this->m_relatedTypes = types;
+}
+
+void BaseTabPage::refreshWhenToolsAreKnown(const VM& vm)
+{
+    const int seconds = vm.GetToolsGracePeriod();
+    if (seconds > 0 && vm.IsRunning() && (vm.GetVirtualizationStatus() & 1)) // 1 = Unknown
+        this->m_toolsTimer.start((seconds + 1) * 1000);
 }
 
 bool BaseTabPage::isRelated(XenObjectType type, const QString& ref) const

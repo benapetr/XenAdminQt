@@ -621,6 +621,52 @@ private slots:
         QCOMPARE(cache->ResolveObject<VM>("OpaqueRef:halted")->IsWindows(), windows);
     }
 
+    void toolsStatus_data()
+    {
+        // As in C#: 0 not installed, 1 unknown, 2 out of date, 4 I/O drivers, 8 management agent
+        QTest::addColumn<bool>("windows");
+        QTest::addColumn<QString>("state");
+        QTest::addColumn<int>("age");
+        QTest::addColumn<QVariantMap>("guest");
+        QTest::addColumn<int>("status");
+        const QVariantMap version{{"PV_drivers_version", QVariantMap{{"major", "8"}, {"minor", "2"}}}};
+        const QVariantMap drivers{{"PV_drivers_detected", true}};
+        const QVariantMap agent{{"other", QVariantMap{{"feature-static-ip-setting", "1"}}}};
+        QVariantMap old = version;
+        old["PV_drivers_up_to_date"] = false;
+        QVariantMap both = drivers;
+        both["other"] = agent.value("other");
+        QTest::newRow("linux") << false << "Running" << 10 << version << 12;
+        QTest::newRow("linux, out of date") << false << "Running" << 300 << old << 2;
+        QTest::newRow("linux, none") << false << "Running" << 300 << QVariantMap() << 0;
+        QTest::newRow("linux, just started") << false << "Running" << 10 << QVariantMap() << 1;
+        QTest::newRow("linux, halted") << false << "Halted" << 300 << version << 1;
+        QTest::newRow("windows") << true << "Running" << 10 << both << 12;
+        QTest::newRow("windows, no agent") << true << "Running" << 10 << drivers << 4;
+        QTest::newRow("windows, agent only") << true << "Running" << 300 << agent << 8;
+        QTest::newRow("windows, agent only yet") << true << "Running" << 10 << agent << 1;
+        QTest::newRow("windows, only a version") << true << "Running" << 300 << version << 0;
+        QTest::newRow("windows, suspended") << true << "Suspended" << 300 << both << 1;
+    }
+
+    void toolsStatus()
+    {
+        QFETCH(bool, windows);
+        QFETCH(QString, state);
+        QFETCH(int, age);
+        QFETCH(QVariantMap, guest);
+        XenConnection connection;
+        connection.SetServerTimeOffsetSeconds(1000); // The clock of the server is behind
+        XenCache* cache = connection.GetCache();
+        cache->Update(XenObjectType::VMMetrics, "OpaqueRef:metrics",
+                      QVariantMap{{"start_time", QDateTime::currentDateTimeUtc().addSecs(-1000 - age).toString(Qt::ISODate)}});
+        cache->Update(XenObjectType::VMGuestMetrics, "OpaqueRef:guest", guest);
+        cache->Update(XenObjectType::VM, "OpaqueRef:vm",
+                      QVariantMap{{"power_state", state}, {"metrics", "OpaqueRef:metrics"}, {"guest_metrics", "OpaqueRef:guest"},
+                                  {"HVM_boot_policy", "BIOS order"}, {"platform", QVariantMap{{"viridian", windows ? "true" : "false"}}}});
+        QTEST(cache->ResolveObject<VM>("OpaqueRef:vm")->GetVirtualizationStatus(), "status");
+    }
+
     void alertsGoWithTheirConnection()
     {
         XenLib::AlertManager* manager = XenLib::AlertManager::instance();
