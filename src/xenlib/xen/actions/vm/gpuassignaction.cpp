@@ -125,22 +125,23 @@ void GpuAssignAction::run()
             QString vgpuTypeRef = vgpuMap.value("type").toString();
             QString device = vgpuMap.value("device", "0").toString();
 
-            addGpu(gpuGroupRef, vgpuTypeRef, device);
-
+            addGpu(gpuGroupRef, vgpuTypeRef, device, 50 + 50.0 * i / totalToAdd, 50 + 50.0 * (i + 1) / totalToAdd);
             i++;
-            SetPercentComplete(50 + (50 * i / qMax(1, totalToAdd)));
         }
 
         SetPercentComplete(100);
         SetDescription("GPU configuration completed successfully");
 
+    } catch (const CancelledException&)
+    {
+        throw;
     } catch (const std::exception& e)
     {
         setError(QString("Failed to configure GPU: %1").arg(e.what()));
     }
 }
 
-void GpuAssignAction::addGpu(const QString& gpuGroupRef, const QString& vgpuTypeRef, const QString& device)
+void GpuAssignAction::addGpu(const QString& gpuGroupRef, const QString& vgpuTypeRef, const QString& device, double start, double finish)
 {
     if (gpuGroupRef.isEmpty() || gpuGroupRef == XENOBJECT_NULL)
     {
@@ -148,15 +149,18 @@ void GpuAssignAction::addGpu(const QString& gpuGroupRef, const QString& vgpuType
     }
 
     QVariantMap otherConfig; // Empty for now
+    QString taskRef;
 
     const bool restrictedVgpu = GpuHelpers::FeatureForbidden(this->m_vm.data(), &Host::RestrictVgpu);
     if (restrictedVgpu || vgpuTypeRef.isEmpty() || vgpuTypeRef == XENOBJECT_NULL)
     {
         // Create without type (basic VGPU)
-        XenAPI::VGPU::async_create(GetSession(), this->m_vm->OpaqueRef(), gpuGroupRef, device, otherConfig);
+        taskRef = XenAPI::VGPU::async_create(GetSession(), this->m_vm->OpaqueRef(), gpuGroupRef, device, otherConfig);
     } else
     {
         // Create with specific VGPU type
-        XenAPI::VGPU::async_create(GetSession(), this->m_vm->OpaqueRef(), gpuGroupRef, device, otherConfig, vgpuTypeRef);
+        taskRef = XenAPI::VGPU::async_create(GetSession(), this->m_vm->OpaqueRef(), gpuGroupRef, device, otherConfig, vgpuTypeRef);
     }
+
+    this->pollToCompletion(taskRef, start, finish);
 }

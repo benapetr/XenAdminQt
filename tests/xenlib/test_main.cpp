@@ -52,6 +52,7 @@
 #include "xenlib/xen/session.h"
 #include "xenlib/xen/eventpoller.h"
 #include "xenlib/xen/actions/vm/createvmaction.h"
+#include "xenlib/xen/actions/vm/gpuassignaction.h"
 #include "xenlib/xen/actions/vm/vmstartabstractaction.h"
 #include "xenlib/xen/network/connection.h"
 #include "xenlib/xen/pooljoinrules.h"
@@ -797,6 +798,62 @@ private slots:
         QCOMPARE(shown(new FolderGrouping(nullptr)), QStringList({"x:", ".y:", "..c", "..e", ".a", ".b", "z:", ".d"}));
         QCOMPARE(shown(nullptr), QStringList({"a", "b", "c", "d", "e"}));
         QCOMPARE(shown(nullptr, {Sort("name", false)}), QStringList({"e", "d", "c", "b", "a"}));
+    }
+
+    void refusedGpuIsReported_data()
+    {
+        QTest::addColumn<QString>("type");
+        QTest::newRow("whole") << QString();
+        QTest::newRow("virtual") << "OpaqueRef:type";
+    }
+
+    void refusedGpuIsReported()
+    {
+        QFETCH(QString, type);
+        TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"),
+                                   QFINDTESTDATA("transport-testdata/server-key.pem"), {TransportTestServer::Login});
+        server.setKeepAlive();
+        server.setHandler([](const QString& method, const QJsonArray& params, QJsonValue& answer)
+        {
+            if (method == "session.login_with_password")
+                return false;
+            answer = "";
+            if (method == "Async.VGPU.create")
+                answer = "OpaqueRef:task" + params.at(3).toString();
+            else if (method == "task.get_record" && params.at(1).toString() == "OpaqueRef:task1")
+                answer = QJsonObject{{"status", "failure"}, {"error_info", QJsonArray{"VM_PCI_BUS_FULL", "OpaqueRef:vm"}}};
+            else if (method == "task.get_record")
+                answer = QJsonObject{{"status", "success"}, {"progress", 1.0}};
+            return true;
+        });
+        const int port = server.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected() && connection.IsConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+        const auto noSession = qScopeGuard([&connection]() { connection.SetSession(nullptr); });
+        connection.GetCache()->Update(XenObjectType::VM, "OpaqueRef:vm", QVariantMap{{"name_label", "vm"}});
+
+        const auto gpu = [&type](const char* device) { return QVariantMap{{"GPU_group", "OpaqueRef:group"}, {"type", type}, {"device", device}}; };
+        const auto assign = [&](const QVariantList& gpus)
+        {
+            GpuAssignAction action(connection.GetCache()->ResolveObject<VM>("OpaqueRef:vm"), gpus);
+            action.RunSync(&session);
+            return action.GetState() == AsyncOperation::Completed && !action.HasError();
+        };
+        QVERIFY(assign({gpu("0")}));
+        QVERIFY(!assign({gpu("0"), gpu("1"), gpu("2")}));
+        QStringList made;
+        for (const QJsonObject& request : server.recordedRequests())
+        {
+            if (request.value("method").toString() == "Async.VGPU.create")
+                made << request.value("params").toArray().at(3).toString();
+        }
+        QCOMPARE(made, QStringList({"0", "0", "1"}));
     }
 
     void alertsGoWithTheirConnection()

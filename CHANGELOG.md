@@ -648,6 +648,7 @@ are omitted.
 - After removing a server from a pool, the application waits on macOS too until it can be
   reached again.
 - GPUs are shown with their names in the resource report and on the GPU tab.
+- If the server refuses to give a GPU to a VM, an error is shown.
 
 ## [v0.2.0-beta] - 2026-11-26
 

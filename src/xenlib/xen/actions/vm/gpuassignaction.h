@@ -66,7 +66,7 @@ class GpuAssignAction : public AsyncOperation
         QSharedPointer<VM> m_vm;
         QVariantList m_vgpuData; // List of VGPU specs
 
-        void addGpu(const QString& gpuGroupRef, const QString& vgpuTypeRef, const QString& device);
+        void addGpu(const QString& gpuGroupRef, const QString& vgpuTypeRef, const QString& device, double start, double finish);
 };
 
 #endif // GPUASSIGNACTION_H
