@@ -728,6 +728,77 @@ private slots:
         QCOMPARE(calls(), works ? 2 : 0);
     }
 
+    void objectsOfAllPoolsAreGroupedTogether()
+    {
+        class Collector : public IAcceptGroups
+        {
+            public:
+                QStringList Names; //!< Indented; those of groups have a colon
+
+                IAcceptGroups* Add(Grouping* grouping, const QVariant& group, const QString& type, const QVariantMap& data, int indent, XenConnection*) override
+                {
+                    const QString name = type.isEmpty() ? grouping->getGroupName(group) : data.value("name_label").toString();
+                    this->Names.append(QString(indent, '.') + name + (grouping ? ":" : ""));
+                    return this;
+                }
+
+                void FinishedInThisGroup(bool) override {}
+        };
+
+        const QString cert = QFINDTESTDATA("transport-testdata/server-cert.pem"), key = QFINDTESTDATA("transport-testdata/server-key.pem");
+        FakePool pools[2] = {{cert, key}, {cert, key}};
+        XenConnection connections[2];
+        auto* manager = Xen::ConnectionsManager::instance();
+        const auto end = qScopeGuard([&]()
+        {
+            for (XenConnection& connection : connections)
+            {
+                manager->RemoveConnection(&connection);
+                connection.EndConnect();
+            }
+        });
+        for (int i = 0; i < 2; ++i)
+        {
+            const int port = pools[i].api.startListening();
+            QVERIFY(port > 0);
+            connections[i].SetHostname("127.0.0.1");
+            connections[i].SetPort(port);
+            connections[i].SetUsername("root");
+            connections[i].SetPassword("test");
+            QSignalSpy results(&connections[i], &XenConnection::ConnectionResult);
+            connections[i].BeginConnect(false);
+            QTRY_COMPARE_WITH_TIMEOUT(results.count(), 1, 15000);
+            QVERIFY(connections[i].IsConnected());
+            manager->AddConnection(&connections[i]);
+        }
+        const auto vm = [&](int i, const QString& name, const QString& state, const QString& folder)
+        {
+            const QString ref = QString("OpaqueRef:%1-%2").arg(i).arg(name);
+            connections[i].GetCache()->Update(XenObjectType::VM, ref, QVariantMap{{"name_label", name}, {"uuid", ref}, {"power_state", state},
+                                                                                {"other_config", QVariantMap{{"folder", folder}}}});
+        };
+        vm(0, "a", "Running", "/x");
+        vm(0, "c", "Halted", "/x/y");
+        vm(1, "b", "Running", "/x");
+        vm(1, "d", "Halted", "/z");
+        vm(1, "e", "Running", "/x/y");
+        for (XenConnection& connection : connections)
+            FoldersManager::instance()->SetCachedEmptyFolders(&connection, {});
+
+        const auto shown = [&](Grouping* grouping, const QList<Sort>& sorting = {})
+        {
+            Search search(new Query(new QueryScope(XenSearch::ObjectTypes::VM), nullptr), grouping, "", "", false, {}, sorting);
+            Collector found;
+            search.PopulateAdapters(&connections[0], {&found});
+            Q_ASSERT(search.GetItems() == 5);
+            return found.Names;
+        };
+        QCOMPARE(shown(new PropertyGrouping(XenSearch::PropertyNames::power_state, nullptr)), QStringList({"Halted:", ".c", ".d", "Running:", ".a", ".b", ".e"}));
+        QCOMPARE(shown(new FolderGrouping(nullptr)), QStringList({"x:", ".y:", "..c", "..e", ".a", ".b", "z:", ".d"}));
+        QCOMPARE(shown(nullptr), QStringList({"a", "b", "c", "d", "e"}));
+        QCOMPARE(shown(nullptr, {Sort("name", false)}), QStringList({"e", "d", "c", "b", "a"}));
+    }
+
     void alertsGoWithTheirConnection()
     {
         XenLib::AlertManager* manager = XenLib::AlertManager::instance();

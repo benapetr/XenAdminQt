@@ -380,18 +380,15 @@ static int compareByTypeAndName(const QString& typeA, const QVariantMap& dataA, 
     return Misc::NaturalCompare(refA, refB);
 }
 
-// C# GroupAlg Group.Compare for two objects: the search's sorting first, then type and name
-static int compareObjects(const QList<Sort>& sorting, XenConnection* conn,
-                          const QString& typeA, const QVariantMap& dataA, const QString& refA,
-                          const QString& typeB, const QVariantMap& dataB, const QString& refB)
+int Search::compareObjects(const FoundObject& a, const FoundObject& b) const
 {
-    if (!sorting.isEmpty() && conn && conn->GetCache())
+    if (!this->m_sorting.isEmpty())
     {
-        QSharedPointer<XenObject> objA = conn->GetCache()->ResolveObject(XenObject::TypeFromString(typeA), refA);
-        QSharedPointer<XenObject> objB = conn->GetCache()->ResolveObject(XenObject::TypeFromString(typeB), refB);
+        const QSharedPointer<XenObject> objA = a.connection->GetCache()->ResolveObject(a.type, a.ref);
+        const QSharedPointer<XenObject> objB = b.connection->GetCache()->ResolveObject(b.type, b.ref);
         if (objA && objB)
         {
-            for (const Sort& sort : sorting)
+            for (const Sort& sort : this->m_sorting)
             {
                 const int r = sort.Compare(objA.data(), objB.data());
                 if (r != 0)
@@ -400,7 +397,26 @@ static int compareObjects(const QList<Sort>& sorting, XenConnection* conn,
         }
     }
 
-    return compareByTypeAndName(typeA, dataA, refA, typeB, dataB, refB);
+    return compareByTypeAndName(XenObject::TypeToString(a.type), a.connection->GetCache()->ResolveObjectData(a.type, a.ref), a.ref,
+                                XenObject::TypeToString(b.type), b.connection->GetCache()->ResolveObjectData(b.type, b.ref), b.ref);
+}
+
+bool Search::addObjects(IAcceptGroups* adapter, QList<FoundObject> objects, int indent) const
+{
+    std::sort(objects.begin(), objects.end(), [this](const FoundObject& a, const FoundObject& b) { return this->compareObjects(a, b) < 0; });
+
+    bool addedAny = false;
+    for (const FoundObject& object : objects)
+    {
+        const QVariantMap data = object.connection->GetCache()->ResolveObjectData(object.type, object.ref);
+        IAcceptGroups* child = adapter->Add(nullptr, object.ref, XenObject::TypeToString(object.type), data, indent, object.connection);
+        if (child)
+        {
+            child->FinishedInThisGroup(false);
+            addedAny = true;
+        }
+    }
+    return addedAny;
 }
 
 Search* Search::SearchFor(const QStringList& objectRefs, const QStringList& objectTypes, XenConnection* conn, QueryScope* scope)
@@ -688,14 +704,7 @@ bool Search::PopulateAdapters(XenConnection* conn, const QList<IAcceptGroups*>& 
     if (connections.isEmpty())
         return false;
 
-    auto setGroupingConnection = [](Grouping* grouping, XenConnection* connection) {
-        if (grouping)
-            grouping->SetConnection(connection);
-    };
-
-    int totalItems = 0;
-    bool addedAny = false;
-    Grouping* const grouping = this->GetEffectiveGrouping();
+    QList<FoundObject> found;
 
     for (XenConnection* connection : connections)
     {
@@ -748,54 +757,22 @@ bool Search::PopulateAdapters(XenConnection* conn, const QList<IAcceptGroups*>& 
                 matchedObjects.append(qMakePair(XenObjectType::Host, hostRef));
         }
 
-        if (matchedObjects.isEmpty())
-            continue;
-
-        totalItems += matchedObjects.count();
-        setGroupingConnection(this->m_grouping, connection);
-
-        if (!grouping)
-        {
-            // C# LeafGroup.Populate sorts its items with Group.Compare
-            const QList<Sort> sorting = this->m_sorting;
-            std::sort(matchedObjects.begin(), matchedObjects.end(),
-                [&](const QPair<XenObjectType, QString>& a, const QPair<XenObjectType, QString>& b) {
-                    const QString typeA = XenObject::TypeToString(a.first);
-                    const QString typeB = XenObject::TypeToString(b.first);
-                    const QVariantMap dataA = cache->ResolveObjectData(typeA, a.second);
-                    const QVariantMap dataB = cache->ResolveObjectData(typeB, b.second);
-                    return compareObjects(sorting, connection, typeA, dataA, a.second, typeB, dataB, b.second) < 0;
-                });
-
-            for (IAcceptGroups* adapter : adapters)
-            {
-                for (const auto& objPair : matchedObjects)
-                {
-                    XenObjectType objType = objPair.first;
-                    QString objRef = objPair.second;
-                    const QString objTypeName = XenObject::TypeToString(objType);
-                    QVariantMap objectData = connection->GetCache()->ResolveObjectData(objTypeName, objRef);
-
-                    IAcceptGroups* child = adapter->Add(nullptr, objRef, objTypeName, objectData, 0, connection);
-                    if (child)
-                    {
-                        child->FinishedInThisGroup(false);
-                        addedAny = true;
-                    }
-                }
-                adapter->FinishedInThisGroup(true);
-            }
-            continue;
-        }
-
-        for (IAcceptGroups* adapter : adapters)
-        {
-            addedAny |= this->populateGroupedObjects(adapter, grouping, matchedObjects, 0, connection);
-            adapter->FinishedInThisGroup(true);
-        }
+        for (const auto& matched : matchedObjects)
+            found.append({connection, matched.first, matched.second});
     }
 
-    this->m_items = totalItems;
+    this->m_items = found.count();
+    if (found.isEmpty())
+        return false;
+
+    // The objects of all servers are grouped together, or each server would get its own groups
+    bool addedAny = false;
+    Grouping* const grouping = this->GetEffectiveGrouping();
+    for (IAcceptGroups* adapter : adapters)
+    {
+        addedAny |= grouping ? this->populateGroupedObjects(adapter, grouping, found, 0) : this->addObjects(adapter, found, 0);
+        adapter->FinishedInThisGroup(true);
+    }
     return addedAny;
 }
 
@@ -913,12 +890,8 @@ QList<QPair<XenObjectType, QString>> Search::getMatchedObjects(XenConnection* co
 }
 
 bool Search::populateGroupedObjects(IAcceptGroups* adapter, Grouping* grouping, 
-                                    const QList<QPair<XenObjectType, QString>>& objects,
-                                    int indent, XenConnection* conn, int level)
+                                    const QList<FoundObject>& objects, int indent, int level)
 {
-    if (grouping)
-        grouping->SetConnection(conn);
-
     // Group objects by the grouping algorithm
     // C# equivalent: Group.Populate(IAcceptGroups adapter) in GroupAlg.cs
 
@@ -928,24 +901,23 @@ bool Search::populateGroupedObjects(IAcceptGroups* adapter, Grouping* grouping,
     const QList<Sort> sorting = this->m_sorting;
 
     // Organize objects by group value (use string keys for QHash)
-    QHash<QString, QList<QPair<XenObjectType, QString>>> groupedObjects;
+    QHash<QString, QList<FoundObject>> groupedObjects;
     QHash<QString, QVariant> groupValueLookup; // Map string key back to original group value
-    QList<QPair<XenObjectType, QString>> ungroupedObjects;
+    QList<FoundObject> ungroupedObjects;
     bool hasLevels = false; // A group that is a list, such as nested folders, has a level for each of its elements
 
-    for (const auto& objPair : objects)
+    for (const FoundObject& object : objects)
     {
-        XenObjectType objType = objPair.first;
-        QString objRef = objPair.second;
-        const QString objTypeName = XenObject::TypeToString(objType);
-        QVariantMap objectData = conn->GetCache()->ResolveObjectData(objTypeName, objRef);
+        const QString objTypeName = XenObject::TypeToString(object.type);
+        const QVariantMap objectData = object.connection->GetCache()->ResolveObjectData(object.type, object.ref);
 
         // Get group value for this object
+        grouping->SetConnection(object.connection);
         QVariant groupValue = grouping->getGroup(objectData, objTypeName);
 
         if (!groupValue.isValid())
         {
-            ungroupedObjects.append(objPair);
+            ungroupedObjects.append(object);
             continue; // Object doesn't belong to any group
         }
 
@@ -980,7 +952,7 @@ bool Search::populateGroupedObjects(IAcceptGroups* adapter, Grouping* grouping,
 
         if (groupValues.isEmpty())
         {
-            ungroupedObjects.append(objPair);
+            ungroupedObjects.append(object);
             continue;
         }
 
@@ -997,7 +969,7 @@ bool Search::populateGroupedObjects(IAcceptGroups* adapter, Grouping* grouping,
                 const QVariantList levels = value.toList();
                 if (level >= levels.size())
                 {
-                    ungroupedObjects.append(objPair); // It is directly in the group that is being filled
+                    ungroupedObjects.append(object); // It is directly in the group that is being filled
                     continue;
                 }
                 value = levels.at(level);
@@ -1006,7 +978,7 @@ bool Search::populateGroupedObjects(IAcceptGroups* adapter, Grouping* grouping,
             const QString groupKey = value.toString();
             if (groupKey.isEmpty())
                 continue;
-            groupedObjects[groupKey].append(objPair);
+            groupedObjects[groupKey].append(object);
             groupValueLookup[groupKey] = value; // Store original value
         }
     }
@@ -1051,6 +1023,15 @@ bool Search::populateGroupedObjects(IAcceptGroups* adapter, Grouping* grouping,
         return 0;
     };
 
+    // The pool, server, folder or vApp that a group stands for. Its members are on the same server, but others can
+    // have the same folder.
+    const auto groupObject = [&](const QString& key) -> QSharedPointer<XenObject>
+    {
+        if (groupObjectType == XenObjectType::Null)
+            return QSharedPointer<XenObject>();
+        return groupedObjects.value(key).first().connection->GetCache()->ResolveObject(groupObjectType, key);
+    };
+
     // Add each group
     QList<QString> groupKeys = groupedObjects.keys();
     std::sort(groupKeys.begin(), groupKeys.end(), [&](const QString& a, const QString& b) {
@@ -1071,12 +1052,8 @@ bool Search::populateGroupedObjects(IAcceptGroups* adapter, Grouping* grouping,
         // folders, vApps) or on plain group values, which only the name column orders
         if (!sorting.isEmpty() && !dynamic_cast<TypeGrouping*>(grouping))
         {
-            QSharedPointer<XenObject> objA, objB;
-            if (groupObjectType != XenObjectType::Null)
-            {
-                objA = conn->GetCache()->ResolveObject(groupObjectType, valueA.toString());
-                objB = conn->GetCache()->ResolveObject(groupObjectType, valueB.toString());
-            }
+            const QSharedPointer<XenObject> objA = groupObject(a);
+            const QSharedPointer<XenObject> objB = groupObject(b);
             for (const Sort& sort : sorting)
             {
                 const int r = (objA && objB) ? sort.Compare(objA.data(), objB.data()) : sort.Compare(valueA, valueB);
@@ -1087,8 +1064,8 @@ bool Search::populateGroupedObjects(IAcceptGroups* adapter, Grouping* grouping,
 
         if (groupObjectType != XenObjectType::Null)
         {
-            QSharedPointer<XenObject> objA = conn->GetCache()->ResolveObject(groupObjectType, valueA.toString());
-            QSharedPointer<XenObject> objB = conn->GetCache()->ResolveObject(groupObjectType, valueB.toString());
+            const QSharedPointer<XenObject> objA = groupObject(a);
+            const QSharedPointer<XenObject> objB = groupObject(b);
             QString nameA = objA ? objA->GetName() : QString();
             QString nameB = objB ? objB->GetName() : QString();
 
@@ -1108,8 +1085,13 @@ bool Search::populateGroupedObjects(IAcceptGroups* adapter, Grouping* grouping,
     for (const QString& groupKey : groupKeys)
     {
         QVariant groupValue = groupValueLookup.value(groupKey); // Retrieve original group value
-        QList<QPair<XenObjectType, QString>> groupObjects = groupedObjects.value(groupKey);
-        groupObjects.removeAll(qMakePair(groupObjectType, groupKey)); // The group itself isn't one of its members
+        QList<FoundObject> groupObjects = groupedObjects.value(groupKey);
+        XenConnection* const conn = groupObjects.first().connection;
+        grouping->SetConnection(conn);
+        // The group itself isn't one of its members
+        groupObjects.erase(std::remove_if(groupObjects.begin(), groupObjects.end(),
+                                          [&](const FoundObject& object) { return object.type == groupObjectType && object.ref == groupKey; }),
+                           groupObjects.end());
 
         IAcceptGroups* childAdapter = nullptr;
         if (groupObjectType != XenObjectType::Null)
@@ -1136,38 +1118,17 @@ bool Search::populateGroupedObjects(IAcceptGroups* adapter, Grouping* grouping,
 
         if (hasLevels)
         {
-            this->populateGroupedObjects(childAdapter, grouping, groupObjects, indent + 1, conn, level + 1);
+            this->populateGroupedObjects(childAdapter, grouping, groupObjects, indent + 1, level + 1);
         }
         else if (subgrouping)
         {
             // Recursively populate subgroups
-            this->populateGroupedObjects(childAdapter, subgrouping, groupObjects, indent + 1, conn);
+            this->populateGroupedObjects(childAdapter, subgrouping, groupObjects, indent + 1);
         }
         else
         {
             // Leaf level - add objects directly
-            std::sort(groupObjects.begin(), groupObjects.end(), [&](const QPair<XenObjectType, QString>& a,
-                                                                   const QPair<XenObjectType, QString>& b) {
-                const QString typeA = XenObject::TypeToString(a.first);
-                const QString typeB = XenObject::TypeToString(b.first);
-                QVariantMap dataA = conn->GetCache()->ResolveObjectData(typeA, a.second);
-                QVariantMap dataB = conn->GetCache()->ResolveObjectData(typeB, b.second);
-                dataA["__type"] = typeA;
-                dataB["__type"] = typeB;
-                return compareObjects(sorting, conn, typeA, dataA, a.second, typeB, dataB, b.second) < 0;
-            });
-
-            for (const auto& objPair : groupObjects)
-            {
-                XenObjectType objType = objPair.first;
-                QString objRef = objPair.second;
-                const QString objTypeName = XenObject::TypeToString(objType);
-                QVariantMap objectData = conn->GetCache()->ResolveObjectData(objTypeName, objRef);
-
-                IAcceptGroups* objAdapter = childAdapter->Add(nullptr, objRef, objTypeName, objectData, indent + 1, conn);
-                if (objAdapter)
-                    objAdapter->FinishedInThisGroup(false);
-            }
+            this->addObjects(childAdapter, groupObjects, indent + 1);
         }
 
         // Expand groups at top 2 levels by default
@@ -1180,33 +1141,11 @@ bool Search::populateGroupedObjects(IAcceptGroups* adapter, Grouping* grouping,
         Grouping* subgrouping = grouping ? grouping->getSubgrouping(QVariant()) : nullptr;
         if (subgrouping)
         {
-            addedAny |= this->populateGroupedObjects(adapter, subgrouping, ungroupedObjects, indent, conn);
+            addedAny |= this->populateGroupedObjects(adapter, subgrouping, ungroupedObjects, indent);
         }
         else
         {
-            std::sort(ungroupedObjects.begin(), ungroupedObjects.end(),
-                [&](const QPair<XenObjectType, QString>& a, const QPair<XenObjectType, QString>& b) {
-                    const QString typeA = XenObject::TypeToString(a.first);
-                    const QString typeB = XenObject::TypeToString(b.first);
-                    QVariantMap dataA = conn->GetCache()->ResolveObjectData(typeA, a.second);
-                    QVariantMap dataB = conn->GetCache()->ResolveObjectData(typeB, b.second);
-                    dataA["__type"] = typeA;
-                    dataB["__type"] = typeB;
-                    return compareObjects(sorting, conn, typeA, dataA, a.second, typeB, dataB, b.second) < 0;
-                });
-
-            for (const auto& objPair : ungroupedObjects)
-            {
-                XenObjectType objType = objPair.first;
-                QString objRef = objPair.second;
-                const QString objTypeName = XenObject::TypeToString(objType);
-                QVariantMap objectData = conn->GetCache()->ResolveObjectData(objTypeName, objRef);
-
-                IAcceptGroups* objAdapter = adapter->Add(nullptr, objRef, objTypeName, objectData, indent, conn);
-                addedAny = true;
-                if (objAdapter)
-                    objAdapter->FinishedInThisGroup(false);
-            }
+            addedAny |= this->addObjects(adapter, ungroupedObjects, indent);
         }
     }
 

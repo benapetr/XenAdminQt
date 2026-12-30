@@ -633,6 +633,8 @@ are omitted.
   Windows VMs, outdated tools, and VMs that aren't running or were just started.
 - Copy and Move VM no longer assume that a VM belongs to a home server that isn't running.
 - Network cards that are already unplugged can be deleted and changed.
+- With several servers, search results and the views of the resource tree have each group
+  once and are sorted across all servers.
 
 ## [v0.2.0-beta] - 2026-11-26
 

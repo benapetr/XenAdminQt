@@ -405,16 +405,29 @@ class Search
          */
         QList<QPair<XenObjectType, QString>> getMatchedObjects(XenConnection *connection) const;
 
+        //! An object that the search found, on any of the servers
+        struct FoundObject
+        {
+            XenConnection* connection;
+            XenObjectType type;
+            QString ref;
+        };
+
+        //! C# Group.Compare: the search's sorting first, then type and name
+        int compareObjects(const FoundObject& a, const FoundObject& b) const;
+
+        //! Add the objects to the adapter in their order; false if none was added
+        bool addObjects(IAcceptGroups* adapter, QList<FoundObject> objects, int indent) const;
+
         /**
          * @brief Recursively populate grouped objects into adapter
          * @param adapter UI adapter to populate
          * @param grouping Grouping algorithm to apply
          * @param objects List of objects to group
          * @param indent Current indentation level
-         * @param conn XenConnection instance for resolving data
          * @return true if any objects were added
          */
-        bool populateGroupedObjects(IAcceptGroups* adapter, Grouping* grouping, const QList<QPair<XenObjectType, QString>>& objects, int indent, XenConnection *conn, int level = 0);
+        bool populateGroupedObjects(IAcceptGroups* adapter, Grouping* grouping, const QList<FoundObject>& objects, int indent, int level = 0);
 
         Query* m_query;              // The query (what to match)
         Grouping* m_grouping;        // The grouping (how to organize)

@@ -528,21 +528,7 @@ IAcceptGroups* MainWindowTreeNodeGroupAcceptor::Add(Grouping* grouping,
         if (conn && conn->GetCache() && !ref.isEmpty())
             obj = conn->GetCache()->ResolveObject(objectType, ref);
 
-        if (obj && obj->GetObjectType() == XenObjectType::Folder)
-        {
-            // Several servers can have the same folder
-            for (int i = 0; this->parent_ && !node && i < this->parent_->childCount(); ++i)
-            {
-                const auto shown = this->parent_->child(i)->data(0, Qt::UserRole).value<QSharedPointer<XenObject>>();
-                if (shown && shown->GetObjectType() == XenObjectType::Folder && shown->OpaqueRef() == ref)
-                    node = this->parent_->child(i);
-            }
-        }
-
-        if (node)
-        {
-            // The contents are added to those of the other server
-        } else if (obj)
+        if (obj)
         {
             if (QSharedPointer<Pool> pool = qSharedPointerDynamicCast<Pool>(obj))
                 node = this->addPoolNode(pool);
@@ -578,37 +564,10 @@ IAcceptGroups* MainWindowTreeNodeGroupAcceptor::Add(Grouping* grouping,
     } else
     {
         // This is a group header node
-        if (this->parent_)
-        {
-            for (int i = 0; i < this->parent_->childCount(); ++i)
-            {
-                QTreeWidgetItem* existingNode = this->parent_->child(i);
-                if (!existingNode)
-                    continue;
-
-                const QVariant existingTagVar = existingNode->data(0, Qt::UserRole + 3);
-                if (!GroupingTag::FromVariant(existingTagVar))
-                    continue;
-
-                GroupingTag* existingTag = GroupingTag::FromVariant(existingTagVar);
-                if (!existingTag || !existingTag->getGrouping() || !grouping)
-                    continue;
-
-                if (existingTag->getGrouping()->equals(grouping) && existingTag->getGroup() == group)
-                {
-                    node = existingNode;
-                    break;
-                }
-            }
-        }
-
-        if (!node)
-        {
-            QString name = grouping ? grouping->getGroupName(group) : QString();
-            QIcon icon = grouping ? grouping->getGroupIcon(group) : QIcon();
-            GroupingTag* tag = new GroupingTag(grouping, this->getGroupingTagFromNode(this->parent_), group);
-            node = this->addNode(name, icon, false, GroupingTag::ToVariant(tag));
-        }
+        QString name = grouping ? grouping->getGroupName(group) : QString();
+        QIcon icon = grouping ? grouping->getGroupIcon(group) : QIcon();
+        GroupingTag* tag = new GroupingTag(grouping, this->getGroupingTagFromNode(this->parent_), group);
+        node = this->addNode(name, icon, false, GroupingTag::ToVariant(tag));
     }
     
     if (node)
