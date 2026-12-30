@@ -353,7 +353,7 @@ class LoadReportServer : public QTcpServer
 
         explicit LoadReportServer(XenConnection* connection)
         {
-            this->listen(QHostAddress::LocalHost);
+            this->listen(QHostAddress::Any); // "localhost" may be the IPv6 address
             connect(this, &QTcpServer::newConnection, this, [this]()
             {
                 QTcpSocket* socket = this->nextPendingConnection();
