@@ -2587,6 +2587,18 @@ private slots:
         QVERIFY(!matches("host", "OpaqueRef:h1", "OpaqueRef:vm2"));
         QVERIFY(matches("pool", "OpaqueRef:p", "OpaqueRef:vm1"));
         QVERIFY(matches("pool", "OpaqueRef:p", "OpaqueRef:vm2"));
+
+        // Disks are on the server that has their storage
+        cache->Update(XenObjectType::PBD, "OpaqueRef:pbd", QVariantMap{{"host", "OpaqueRef:h1"}, {"SR", "OpaqueRef:sr"}});
+        cache->Update(XenObjectType::SR, "OpaqueRef:sr", QVariantMap{{"uuid", "sr"}, {"shared", false}, {"PBDs", QVariantList{"OpaqueRef:pbd"}}});
+        cache->Update(XenObjectType::VDI, "OpaqueRef:vdi", QVariantMap{{"uuid", "vdi"}, {"SR", "OpaqueRef:sr"}});
+        const auto hasDisk = [&](const QString& ref)
+        {
+            std::unique_ptr<Search> search(Search::SearchFor({ref}, {"host"}, &connection, new QueryScope(XenSearch::ObjectTypes::AllIncFolders)));
+            return search->GetQuery()->match(cache->ResolveObjectData(XenObjectType::VDI, "OpaqueRef:vdi"), "vdi", &connection);
+        };
+        QVERIFY(hasDisk("OpaqueRef:h1"));
+        QVERIFY(!hasDisk("OpaqueRef:h2"));
     }
 
     void onlyVmsOfVappsAreInTheVappsView()

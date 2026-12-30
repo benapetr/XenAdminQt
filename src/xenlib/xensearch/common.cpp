@@ -930,15 +930,10 @@ QVariant PropertyAccessors::HostProperty(XenObject* o)
     }
     else if (VDI* vdi = qobject_cast<VDI*>(o))
     {
-        QString srRef = vdi->SRRef();
-        if (!srRef.isEmpty())
-        {
-            QVariantMap srData = cache->ResolveObjectData(XenObjectType::SR, srRef);
-            // Get SR.Home() - the host reference for storage repository
-            QString homeRef = srData.value("home").toString();
-            if (!homeRef.isEmpty() && homeRef != XENOBJECT_NULL)
-                hostRefs.append(homeRef);
-        }
+        const QSharedPointer<SR> sr = cache->ResolveObject<SR>(XenObjectType::SR, vdi->SRRef());
+        const QString homeHost = sr ? sr->HomeRef() : QString();
+        if (!homeHost.isEmpty())
+            hostRefs.append(homeHost);
     }
     // Note: DockerContainer case not implemented yet as DockerContainer class not ported
     

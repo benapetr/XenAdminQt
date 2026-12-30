@@ -679,6 +679,7 @@ are omitted.
 - Detaching several disks no longer crashes if the VM disappears meanwhile.
 - Search results sorted by uptime or IP address are in the right order; they were compared
   as text, so 10 days came before 2 days.
+- Searches for the objects of a server find the virtual disks on its local storage.
 
 ## [v0.2.0-beta] - 2026-11-26
 
