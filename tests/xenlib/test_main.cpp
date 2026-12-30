@@ -6391,6 +6391,8 @@ private slots:
 
         QCOMPARE(rows(5).size(), 2);
         const int card = cell(5, 0, "UUID") == "gpu-uuid" ? 0 : 1;
+        QCOMPARE(cell(5, card, "Name"), QString("Card"));
+        QCOMPARE(cell(5, 1 - card, "Name"), QString("gpu2-uuid"));
         QCOMPARE(cell(5, card, "PCI Bus Path"), QString("0000:02:00.0"));
         QCOMPARE(cell(5, card, "Temperature (\u00b0C)"), QString("61"));
         QCOMPARE(cell(5, card, "Used Memory"), QString("-"));

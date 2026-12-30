@@ -55,6 +55,9 @@ class PGPU : public XenObject
 
         XenObjectType GetObjectType() const override { return XenObjectType::PGPU; }
 
+        //! The name of the device
+        QString GetName() const override;
+
         // Basic properties
         QString GetPCIRef() const;
         QString GetGPUGroupRef() const;

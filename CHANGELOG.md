@@ -647,6 +647,7 @@ are omitted.
   provisioning and shortcut in the inventory.
 - After removing a server from a pool, the application waits on macOS too until it can be
   reached again.
+- GPUs are shown with their names in the resource report and on the GPU tab.
 
 ## [v0.2.0-beta] - 2026-11-26
 

@@ -38,6 +38,11 @@ PGPU::PGPU(XenConnection* connection, const QString& opaqueRef, QObject* parent)
 {
 }
 
+QString PGPU::GetName() const
+{
+    const QSharedPointer<PCI> pci = this->GetPCI();
+    return pci ? pci->DeviceName() : this->GetUUID();
+}
 
 QString PGPU::GetPCIRef() const
 {
