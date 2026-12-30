@@ -276,6 +276,7 @@ struct FakePool
     std::atomic<int> polls{0};
     std::atomic<bool> breakSync{false};
     std::atomic<int> quietMs{200}; // How long there are no events
+    QString ref = "OpaqueRef:p";
     TransportTestServer api;
 
     FakePool(const QString& cert, const QString& key) : api(cert, key, QVector<TransportTestServer::Reply>(1000, TransportTestServer::Truncated))
@@ -314,7 +315,7 @@ struct FakePool
                 {
                     events.append(add("host", "OpaqueRef:h1", {{"name_label", "one"}, {"address", "127.0.0.1"}}));
                     events.append(add("host", "OpaqueRef:h2", {{"name_label", "two"}, {"address", "127.1"}}));
-                    events.append(add("pool", "OpaqueRef:p", {{"name_label", "pool"}, {"master", "OpaqueRef:h1"},
+                    events.append(add("pool", this->ref, {{"name_label", "pool"}, {"master", "OpaqueRef:h1"},
                                                              {"ha_enabled", true}}));
                 }
                 answer = QJsonObject{{"events", events}, {"token", "1"}};
@@ -749,6 +750,7 @@ private slots:
 
         const QString cert = QFINDTESTDATA("transport-testdata/server-cert.pem"), key = QFINDTESTDATA("transport-testdata/server-key.pem");
         FakePool pools[2] = {{cert, key}, {cert, key}};
+        pools[1].ref = "OpaqueRef:p2"; // The same pool can't be connected twice
         XenConnection connections[2];
         auto* manager = Xen::ConnectionsManager::instance();
         const auto end = qScopeGuard([&]()
@@ -2599,6 +2601,47 @@ private slots:
         };
         QVERIFY(hasDisk("OpaqueRef:h1"));
         QVERIFY(!hasDisk("OpaqueRef:h2"));
+    }
+
+    void theSamePoolIsConnectedOnce()
+    {
+        FakePool pool(QFINDTESTDATA("transport-testdata/server-cert.pem"), QFINDTESTDATA("transport-testdata/server-key.pem"));
+        const int port = pool.api.startListening();
+        QVERIFY(port > 0);
+        XenConnection first, second;
+        const auto connect = [port](XenConnection& connection, const QString& hostname)
+        {
+            connection.SetHostname(hostname);
+            connection.SetPort(port);
+            connection.SetUsername("root");
+            connection.SetPassword("test");
+            QSignalSpy results(&connection, &XenConnection::ConnectionResult);
+            connection.BeginConnect(false);
+            for (int i = 0; i < 200 && results.isEmpty(); ++i)
+                QTest::qWait(50);
+            return results.isEmpty() ? QString("no result") : results.first().at(0).toBool() ? QString("connected") : results.first().at(1).toString();
+        };
+        Xen::ConnectionsManager::instance()->AddConnection(&first);
+        Xen::ConnectionsManager::instance()->AddConnection(&second);
+        const auto end = qScopeGuard([&]()
+        {
+            for (XenConnection* connection : {&first, &second})
+            {
+                connection->EndConnect();
+                Xen::ConnectionsManager::instance()->RemoveConnection(connection);
+            }
+        });
+
+        QCOMPARE(connect(first, "127.0.0.1"), QString("connected"));
+        QCOMPARE(connect(second, "127.1"), QString("You are already connected to 'pool'."));
+        QVERIFY(!second.IsConnected());
+        QVERIFY(first.IsConnected());
+
+        // Not if the other one was disconnected, and the same connection can connect again
+        first.EndConnect();
+        QCOMPARE(connect(second, "127.1"), QString("connected"));
+        second.EndConnect();
+        QCOMPARE(connect(second, "127.1"), QString("connected"));
     }
 
     void onlyTheSearchedNetworksAreGroups()

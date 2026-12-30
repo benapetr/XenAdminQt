@@ -28,6 +28,7 @@
 #include "xenconnectionui.h"
 #include "../dialogs/addserverdialog.h"
 #include "../dialogs/connectingtoserverdialog.h"
+#include "../commands/host/removehostcommand.h"
 #include "../../xenlib/xen/network/connection.h"
 #include "../../xenlib/xen/failure.h"
 #include <QtCore/QDateTime>
@@ -175,6 +176,15 @@ void XenConnectionUI::ShowConnectingDialogError(QWidget* owner, XenConnection* c
     {
         Failure failure(failureDescription);
         const QString code = failure.errorCode();
+
+        if (code == XenConnection::CONNECTION_EXISTS)
+        {
+            const QPointer<XenConnection> duplicate(connection);
+            QMessageBox::information(owner, QObject::tr("Connect to Server"), error);
+            if (duplicate)
+                RemoveHostCommand::ForgetConnection(duplicate);
+            return;
+        }
 
         if (code == Failure::HOST_IS_SLAVE)
         {

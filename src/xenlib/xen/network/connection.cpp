@@ -92,6 +92,23 @@ namespace
         threadsToWaitFor.append(thread);
     }
 
+    struct ClaimedPool
+    {
+        QString Ref;
+        QString CoordinatorAddress;
+        QString Name;
+    };
+
+    // The pools of all connections. Several may be connecting at the same time.
+    QMutex claimedPoolsMutex;
+    QHash<XenConnection*, ClaimedPool> claimedPools;
+
+    void releasePool(XenConnection* connection)
+    {
+        QMutexLocker locker(&claimedPoolsMutex);
+        claimedPools.remove(connection);
+    }
+
     const int kReconnectHostTimeoutMs = 120 * 1000;
     const int kReconnectShortTimeoutMs = 5 * 1000;
     const int kSearchNewCoordinatorTimeoutMs = 60 * 1000;
@@ -213,6 +230,7 @@ XenConnection::~XenConnection()
     if (this->d->connectThread)
         Xen::ConnectionWorker::WaitForFinished(this->d->connectThread);
 
+    releasePool(this);
     this->DisconnectTransport();
     delete this->d->cache;
     delete this->d;
@@ -609,6 +627,7 @@ void XenConnection::EndConnect(bool clearCache, bool exiting)
         if (session)
             this->logoutSession(session, exiting);
     }
+    releasePool(this);
 
     // This function may be entered simultaneously by signals from event thread, we need to ensure this is done atomically
     EventPoller *event_poller = this->d->eventPoller;
@@ -1095,6 +1114,7 @@ void XenConnection::handleConnectFailure(const QSharedPointer<ConnectTask>& task
 
     // C# HandleConnectionResult: we never connected
     this->d->connectTask.reset();
+    releasePool(this);
     if (task->Session)
     {
         // Lost during the first synchronization
@@ -1191,6 +1211,53 @@ void XenConnection::updatePoolMembersFromCache(QString* poolName,
 
     if (!members.isEmpty())
         this->SetPoolMembers(members);
+}
+
+bool XenConnection::claimPool(const QSharedPointer<ConnectTask>& task, const QVariantList& events, QString* reason)
+{
+    ClaimedPool pool;
+    QString coordinatorRef;
+    QHash<QString, QVariantMap> hosts;
+    for (const QVariant& eventVar : events)
+    {
+        const QVariantMap event = eventVar.toMap();
+        const XenObjectType type = XenObject::TypeFromString(valueForKeys(event, {"class_", "class"}));
+        const QString ref = valueForKeys(event, {"opaqueRef", "ref"});
+        const QVariantMap record = event.value("snapshot").toMap();
+        if (type == XenObjectType::Host)
+        {
+            hosts.insert(ref, record);
+        } else if (type == XenObjectType::Pool)
+        {
+            pool.Ref = ref;
+            pool.Name = record.value("name_label").toString();
+            coordinatorRef = record.value("master").toString();
+        }
+    }
+    pool.CoordinatorAddress = hosts.value(coordinatorRef).value("address").toString();
+    if (pool.Name.isEmpty())
+        pool.Name = hosts.value(coordinatorRef).value("name_label").toString();
+
+    const QList<XenConnection*> connections = Xen::ConnectionsManager::instance()->GetAllConnections();
+    QMutexLocker locker(&claimedPoolsMutex);
+    if (task->Cancelled || pool.Ref.isEmpty())
+        return true;
+    for (auto it = claimedPools.constBegin(); it != claimedPools.constEnd(); ++it)
+    {
+        if (it.key() == this || it->Ref != pool.Ref || !connections.contains(it.key()))
+            continue;
+
+        // CA-15633: a backup of a server has the same references
+        *reason = it->CoordinatorAddress == pool.CoordinatorAddress
+            ? tr("You are already connected to '%1'.").arg(it->Name)
+            : tr("The server you are connecting to has been restored from a backup of '%1', a server you are already connected to.\n\n"
+                 "This is a potentially dangerous operation and is not allowed.").arg(it->Name);
+        this->d->lastFailureDescription = QStringList{CONNECTION_EXISTS};
+        this->d->findingNewCoordinator = false;
+        return false;
+    }
+    claimedPools.insert(this, pool);
+    return true;
 }
 
 bool XenConnection::connectWorkerThread(const QSharedPointer<ConnectTask>& task, QString* reason)
@@ -1312,6 +1379,8 @@ bool XenConnection::connectWorkerThread(const QSharedPointer<ConnectTask>& task,
 
     QVariantList events = eventBatch.value("events").toList();
     qDebug() << "XenConnection: event.from returned events:" << events.size();
+    if (!this->claimPool(task, events, reason))
+        return false;
     for (const QVariant& eventVar : events)
     {
         QVariantMap event = eventVar.toMap();

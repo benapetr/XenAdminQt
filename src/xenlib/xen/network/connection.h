@@ -120,6 +120,9 @@ class XENLIB_EXPORT XenConnection : public QObject
                                   const std::function<bool()>& cancelled = {},
                                   bool* userCancelled = nullptr);
 
+        //! The failure description if another connection is already connected to the same pool. C# ConnectionExists
+        static constexpr const char* CONNECTION_EXISTS = "CONNECTION_EXISTS";
+
         void BeginConnect(bool initiateCoordinatorSearch, const PasswordPrompt& promptForNewPassword = PasswordPrompt());
         void EndConnect(bool clearCache = true, bool exiting = false);
         /**
@@ -276,6 +279,8 @@ class XENLIB_EXPORT XenConnection : public QObject
         //! Returns false if there is no search for the coordinator, or nothing left to try
         bool continueCoordinatorSearch(const QStringList& description);
         void logoutSession(XenAPI::Session* session, bool exiting);
+        //! False if another connection already has the pool that these first events are about
+        bool claimPool(const QSharedPointer<ConnectTask>& task, const QVariantList& events, QString* reason);
         void handleConnectionLostNewFlow(AsyncOperation* initiator = nullptr);
         //! C# ConnectionsManager.CancelAllActions: cancel this connection's unfinished operations
         void cancelOperations(AsyncOperation* except);
