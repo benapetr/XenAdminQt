@@ -195,6 +195,7 @@ class NavigationView : public QWidget
         QStringList m_savedSelectionKeys;
         QVariant m_savedGroup;    // The tag of the current item if it is a group
         bool m_savedRoot = false; // The current item is the root
+        QHash<QString, bool> m_liveHosts; // By the reference of their metrics
         bool m_otherView = false; // The tree is about to show something else
         bool m_suppressSelectionSignals = false; // Block itemSelectionChanged during rebuild
 };

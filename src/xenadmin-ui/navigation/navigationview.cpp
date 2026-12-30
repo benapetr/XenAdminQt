@@ -331,12 +331,16 @@ void NavigationView::SetSearchText(const QString& text)
 
 void NavigationView::onCacheObjectChanged(XenConnection* connection, XenObjectType type, const QString& ref)
 {
-    Q_UNUSED(ref);
-    Q_UNUSED(connection);
-
     if (isTypeRelevantForTree(type))
     {
         this->scheduleRefresh();
+    } else if (type == XenObjectType::HostMetrics && connection)
+    {
+        // They change all the time, but only this makes a difference
+        const bool live = connection->GetCache()->ResolveObjectData(type, ref).value("live").toBool();
+        if (!this->m_liveHosts.contains(ref) || this->m_liveHosts.value(ref) != live)
+            this->scheduleRefresh();
+        this->m_liveHosts.insert(ref, live);
     }
 }
 

@@ -317,11 +317,12 @@ class MainWindow : public QMainWindow
         bool itemMatchesSearch(QTreeWidgetItem* item, const QString& searchText);
 
         // Tab management - new system
-        void showObjectTabs(QSharedPointer<XenObject> xen_obj);
+        //! @param selectedTab The tab to select if the object has it, by default the one that was last used
+        void showObjectTabs(QSharedPointer<XenObject> xen_obj, BaseTabPage::Type selectedTab = BaseTabPage::Type::Unknown);
         void showSearchPage(XenConnection *connection, class GroupingTag* groupingTag);
         void showSearch(XenConnection* connection, class Search* search);
         void clearTabs();
-        void updateTabPages(QSharedPointer<XenObject> xen_obj);
+        void updateTabPages(QSharedPointer<XenObject> xen_obj, BaseTabPage::Type selectedTab);
         void updatePlaceholderVisibility();
 
         // Get correct tab order for object type (C# GetNewTabPages equivalent)

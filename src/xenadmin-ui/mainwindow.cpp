@@ -1003,6 +1003,19 @@ void MainWindow::onTreeItemSelected()
         if (objectRef == this->m_lastSelectedRef && !objectRef.isEmpty())
         {
             //qDebug() << "MainWindow::onTreeItemSelected - Same object already selected, skipping duplicate API call";
+            // It may have other tabs now, for example because the server went down
+            QList<BaseTabPage*> shownTabs;
+            for (int i = 0; i < this->ui->mainTabWidget->count(); ++i)
+            {
+                if (BaseTabPage* page = qobject_cast<BaseTabPage*>(this->ui->mainTabWidget->widget(i)))
+                    shownTabs.append(page);
+            }
+            if (!this->m_searchMode && shownTabs != this->getNewTabPages(this->m_currentObject))
+            {
+                const BaseTabPage* current = qobject_cast<BaseTabPage*>(this->ui->mainTabWidget->currentWidget());
+                const BaseTabPage::Type type = current ? current->GetType() : BaseTabPage::Type::Unknown;
+                this->m_navigationPane->SaveAndRestoreTreeViewFocus([this, type]() { this->showObjectTabs(this->m_currentObject, type); });
+            }
             return;
         }
 
@@ -1041,10 +1054,10 @@ void MainWindow::onTreeItemSelected()
     }
 }
 
-void MainWindow::showObjectTabs(QSharedPointer<XenObject> xen_obj)
+void MainWindow::showObjectTabs(QSharedPointer<XenObject> xen_obj, BaseTabPage::Type selectedTab)
 {
     this->clearTabs();
-    this->updateTabPages(xen_obj);
+    this->updateTabPages(xen_obj, selectedTab);
     this->updatePlaceholderVisibility();
 }
 
@@ -1403,26 +1416,27 @@ QList<BaseTabPage*> MainWindow::getNewTabPages(QSharedPointer<XenObject> xen_obj
     }
 
     // Host tab order: General, Memory, Storage, Networking, NICs, GPU, USB, Console, Performance
+    // Only General if the server is down, because the others need it running
     // C# Reference: xenadmin/XenAdmin/MainWindow.cs lines 1327-1379
     if (isHost)
     {
         if (generalTab)
             newTabs.append(generalTab);
-        if (memoryTab)
+        if (memoryTab && isHostLive)
             newTabs.append(memoryTab);
-        if (physicalStorageTab)
+        if (physicalStorageTab && isHostLive)
             newTabs.append(physicalStorageTab);
-        if (networkTab)
+        if (networkTab && isHostLive)
             newTabs.append(networkTab);
-        if (nicsTab)
+        if (nicsTab && isHostLive)
             newTabs.append(nicsTab);
         if (gpuTab && isHostLive && !GpuHelpers::FeatureForbidden(xen_obj->GetConnection(), &Host::RestrictGpu))
             newTabs.append(gpuTab);
         if (usbTab && isHostLive && !hostObj->PUSBRefs().isEmpty())
             newTabs.append(usbTab);
-        if (consoleTab)
+        if (consoleTab && isHostLive)
             newTabs.append(consoleTab);
-        if (performanceTab)
+        if (performanceTab && isHostLive)
             newTabs.append(performanceTab);
         // C# TabPageAD: pools and live standalone servers (isPoolOrLiveStandaloneHost)
         if (adTab && isHostLive && xen_obj->GetConnection() && xen_obj->GetConnection()->GetCache()
@@ -1532,7 +1546,7 @@ static QSharedPointer<XenObject> driverDomain(const QSharedPointer<XenObject>& x
     return sr->GetCache()->ResolveObject<VM>(vmRef);
 }
 
-void MainWindow::updateTabPages(QSharedPointer<XenObject> xen_obj)
+void MainWindow::updateTabPages(QSharedPointer<XenObject> xen_obj, BaseTabPage::Type selectedTab)
 {
     QString objectType = xen_obj->GetObjectTypeName();
     SettingsManager& settings = SettingsManager::instance();
@@ -1544,8 +1558,8 @@ void MainWindow::updateTabPages(QSharedPointer<XenObject> xen_obj)
 
     // Get the last selected tab for this object (before adding tabs)
     // C# Reference: MainWindow.cs line 1434 - GetLastSelectedPage(SelectionManager.Selection.First)
-    BaseTabPage::Type rememberedTabType = BaseTabPage::Type::Unknown;
-    if (rememberLastSelectedTab)
+    BaseTabPage::Type rememberedTabType = selectedTab;
+    if (rememberLastSelectedTab && selectedTab == BaseTabPage::Type::Unknown)
         rememberedTabType = this->m_selectedTabs.value(xen_obj->OpaqueRef(), BaseTabPage::Type::Unknown);
     int pageToSelectIndex = -1;
 
