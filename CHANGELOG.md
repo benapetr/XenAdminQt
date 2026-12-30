@@ -674,6 +674,8 @@ are omitted.
 - Ctrl+E exports the selected VM again. It was assigned to two menu entries, so it did
   nothing.
 - Alerts about snapshot schedules say which schedule they are about.
+- An error is shown if storage is attached but can't be renamed, and a bond that can't be
+  created no longer leaves a hidden network behind.
 
 ## [v0.2.0-beta] - 2026-11-26
 

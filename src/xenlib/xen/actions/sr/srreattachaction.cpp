@@ -168,8 +168,9 @@ void SrReattachAction::run()
         XenAPI::SR::set_name_description(session, srRef, this->m_description);
     } catch (const std::exception& e)
     {
-        qWarning() << "SrReattachAction: Failed to update SR metadata:" << e.what();
-        // Non-fatal - SR is already reattached
+        this->setError(QString("The storage repository was attached, but its name and description could not be changed: %1")
+                     .arg(e.what()));
+        return;
     }
 
     this->SetDescription("Storage repository attached successfully");

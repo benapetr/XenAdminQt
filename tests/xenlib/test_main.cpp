@@ -68,6 +68,7 @@
 #include "xenlib/xen/actions/sr/srcreateaction.h"
 #include "xenlib/xen/actions/sr/srintroduceaction.h"
 #include "xenlib/xen/actions/sr/srprobeaction.h"
+#include "xenlib/xen/actions/sr/srreattachaction.h"
 #include "xenlib/xen/actions/vdi/movevirtualdiskaction.h"
 #include "xenlib/xen/actions/vm/importapplianceaction.h"
 #include "xenlib/xen/actions/vm/importimageaction.h"
@@ -931,6 +932,53 @@ private slots:
         QVERIFY(title("VMSS_SNAPSHOT_FAILED", "s", 3).contains("nightly"));
         QVERIFY(!title("VMSS_XAPI_LOGON_FAILURE", "s", 3).contains("VMSS"));
         QVERIFY(title("VMSS_SNAPSHOT_SUCCEEDED", "deleted", 5).contains("'Snapshot Schedule'"));
+    }
+
+    void attachedStorageThatKeepsItsNameIsReported()
+    {
+        if (!QSslSocket::supportsSsl())
+            QSKIP("TLS backend unavailable");
+
+        TransportTestServer api(QFINDTESTDATA("transport-testdata/server-cert.pem"), QFINDTESTDATA("transport-testdata/server-key.pem"),
+                                {TransportTestServer::Login});
+        api.setKeepAlive();
+        std::atomic<bool> refuse{false};
+        api.setHandler([&refuse](const QString& method, const QJsonArray&, QJsonValue& answer)
+        {
+            if (method == "session.login_with_password")
+                return false;
+            answer = "";
+            if (method == "host.get_all")
+                answer = QJsonArray{"OpaqueRef:h"};
+            else if (method.startsWith("Async."))
+                answer = "OpaqueRef:task";
+            else if (method == "task.get_record")
+                answer = QJsonObject{{"status", "success"}, {"progress", 1.0}, {"result", "OpaqueRef:pbd"}, {"error_info", QJsonArray()}};
+            else if (method == "SR.set_name_label" && refuse)
+                answer = QJsonObject{{"api_error", QJsonArray{"INTERNAL_ERROR", "no"}}};
+            return true;
+        });
+        const int port = api.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected() && connection.IsConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+        const auto noSession = qScopeGuard([&connection]() { connection.SetSession(nullptr); });
+        connection.GetCache()->Update(XenObjectType::SR, "OpaqueRef:sr", {{"uuid", "sr"}, {"name_label", "old"}});
+
+        for (const bool refused : {false, true})
+        {
+            refuse = refused;
+            SrReattachAction action(connection.GetCache()->ResolveObject<SR>("OpaqueRef:sr"), "new", "", {});
+            action.RunAsync();
+            QTRY_VERIFY_WITH_TIMEOUT(action.GetState() > AsyncOperation::Running, 15000);
+            QThreadPool::globalInstance()->waitForDone(5000);
+            QCOMPARE(action.HasError(), refused);
+        }
     }
 
     void alertsGoWithTheirConnection()
@@ -8266,8 +8314,10 @@ private slots:
     void namedInterfacesCanBeBonded_data()
     {
         QTest::addColumn<QString>("bondName"); // What the server has given the new bond already
-        QTest::newRow("bond without a name") << "";
-        QTest::newRow("bond with a name") << "storage";
+        QTest::addColumn<bool>("networkFails"); // The new network can't be shown
+        QTest::newRow("bond without a name") << "" << false;
+        QTest::newRow("bond with a name") << "storage" << false;
+        QTest::newRow("network fails") << "" << true;
     }
 
     void namedInterfacesCanBeBonded()
@@ -8275,6 +8325,7 @@ private slots:
         if (!QSslSocket::supportsSsl())
             QSKIP("TLS backend unavailable");
         QFETCH(QString, bondName);
+        QFETCH(bool, networkFails);
 
         QMutex mutex;
         QMap<QString, QString> names{{"p1", "storage"}, {"p2", "backup"}, {"v1", "vlan"}}; // v1 is a VLAN on p1
@@ -8290,7 +8341,9 @@ private slots:
             QMutexLocker locker(&mutex);
             const QString ref = params.at(1).toString();
             answer = "";
-            if (method == "PIF.remove_from_other_config")
+            if (networkFails && method == "network.remove_from_other_config")
+                answer = QJsonObject{{"api_error", QJsonArray{"INTERNAL_ERROR", "no"}}};
+            else if (method == "PIF.remove_from_other_config")
                 names.remove(ref);
             else if (method == "PIF.add_to_other_config" && names.contains(ref))
                 answer = QJsonObject{{"api_error", QJsonArray{"MAP_DUPLICATE_KEY", "PIF", "other_config", ref, params.at(2)}}};
@@ -8339,8 +8392,10 @@ private slots:
         action.RunAsync();
         QTRY_VERIFY_WITH_TIMEOUT(action.GetState() > AsyncOperation::Running, 15000);
         QThreadPool::globalInstance()->waitForDone(5000);
-        QCOMPARE(action.GetErrorMessage(), QString());
-        QCOMPARE(destroyed, QStringList());
+        QCOMPARE(action.HasError(), networkFails);
+        QCOMPARE(destroyed, networkFails ? QStringList{"network.destroy"} : QStringList());
+        if (networkFails)
+            return;
         QCOMPARE(names, (QMap<QString, QString>{{"b1", "backup"}, {"v1", "vlan"}})); // An interface has one name, the last one is kept like in XenCenter
     }
 

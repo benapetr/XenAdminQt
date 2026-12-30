@@ -130,18 +130,19 @@ void CreateBondAction::run()
         this->pollToCompletion(taskRef, 0, 10);
         this->m_networkRef = this->GetResult();
 
-        QSharedPointer<Network> network = this->GetConnection()->WaitForCacheObject<Network>(
-            "network", this->m_networkRef);
-        if (!network)
-            throw std::runtime_error("Network not found in cache after creation");
-        network->Lock();
-        this->m_lockedNetworkRef = this->m_networkRef;
-
-        // Remove the flag set above
-        XenAPI::Network::remove_from_other_config(this->GetSession(), this->m_networkRef, Network::CREATE_IN_PROGRESS);
-
+        // From here on the network is destroyed if something fails. It would stay hidden otherwise.
         try
         {
+            QSharedPointer<Network> network = this->GetConnection()->WaitForCacheObject<Network>(
+                "network", this->m_networkRef);
+            if (!network)
+                throw std::runtime_error("Network not found in cache after creation");
+            network->Lock();
+            this->m_lockedNetworkRef = this->m_networkRef;
+
+            // Remove the flag set above
+            XenAPI::Network::remove_from_other_config(this->GetSession(), this->m_networkRef, Network::CREATE_IN_PROGRESS);
+
             int inc = poolHosts.count() > 0 ? 90 / (poolHosts.count() * 2) : 90;
             int progress = 10;
 
