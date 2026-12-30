@@ -147,6 +147,9 @@ GeneralTabPage::GeneralTabPage(QWidget* parent) : BaseTabPage(parent), ui(new Ui
         if (this->m_object)
             this->refreshContent();
     });
+
+    this->refreshOnChangesOf({XenObjectType::HostMetrics, XenObjectType::VMMetrics, XenObjectType::VMGuestMetrics, XenObjectType::PBD,
+                              XenObjectType::Certificate, XenObjectType::PoolPatch, XenObjectType::PoolUpdate});
 }
 
 GeneralTabPage::~GeneralTabPage()
@@ -159,6 +162,26 @@ bool GeneralTabPage::IsApplicableForObjectType(XenObjectType objectType) const
     // General tab is applicable to all object types
     Q_UNUSED(objectType);
     return true;
+}
+
+bool GeneralTabPage::isRelated(XenObjectType type, const QString& ref) const
+{
+    const QSharedPointer<Host> host = qSharedPointerDynamicCast<Host>(this->m_object);
+    const QSharedPointer<VM> vm = qSharedPointerDynamicCast<VM>(this->m_object);
+    const QSharedPointer<SR> sr = qSharedPointerDynamicCast<SR>(this->m_object);
+    switch (type)
+    {
+        case XenObjectType::HostMetrics:
+            return host && host->GetMetricsRef() == ref;
+        case XenObjectType::VMMetrics:
+            return vm && vm->MetricsRef() == ref;
+        case XenObjectType::VMGuestMetrics:
+            return vm && vm->GetGuestMetricsRef() == ref;
+        case XenObjectType::PBD:
+            return sr && sr->GetPBDRefs().contains(ref);
+        default:
+            return host || this->m_object->GetObjectType() == XenObjectType::Pool;
+    }
 }
 
 void GeneralTabPage::refreshContent()

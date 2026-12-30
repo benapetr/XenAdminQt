@@ -614,6 +614,8 @@ are omitted.
   scroll position when they are refreshed.
 - The NICs, Physical Storage and SR Storage tabs follow changes of the interfaces, storage
   connections and disks that they show.
+- The General tab is refreshed when the metrics, guest tools, storage connections,
+  certificates or updates that it shows change.
 
 ## [v0.2.0-beta] - 2026-11-26
 
