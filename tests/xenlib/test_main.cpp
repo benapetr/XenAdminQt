@@ -4799,8 +4799,18 @@ private slots:
         QCOMPARE(int(!connections[1].isNull()) + int(!connections[2].isNull()), connectionsLeft);
     }
 
+    void hostIsAddedToPool_data()
+    {
+        QTest::addColumn<QString>("address");
+        QTest::addColumn<QString>("expected");
+        QTest::newRow("known") << "10.0.0.5" << "10.0.0.5";
+        QTest::newRow("unknown") << QString() << "127.0.0.1";
+    }
+
     void hostIsAddedToPool()
     {
+        QFETCH(QString, address);
+        QFETCH(QString, expected);
         TransportTestServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"),
                                    QFINDTESTDATA("transport-testdata/server-key.pem"), {TransportTestServer::Login, TransportTestServer::Login});
         server.setKeepAlive();
@@ -4834,6 +4844,7 @@ private slots:
         const auto noSession = qScopeGuard([&]() { pool.SetSession(nullptr); host.SetSession(nullptr); });
         pool.GetCache()->Update(XenObjectType::Pool, "OpaqueRef:pool", QVariantMap{{"master", "OpaqueRef:h"}, {"default_SR", "OpaqueRef:local"}});
         pool.GetCache()->Update(XenObjectType::SR, "OpaqueRef:local", QVariantMap{{"shared", false}});
+        pool.GetCache()->Update(XenObjectType::Host, "OpaqueRef:h", QVariantMap{{"address", address}});
         pool.SetPassword("changed");
 
         AddHostToPoolAction action(&pool, &host, QSharedPointer<Host>(), false);
@@ -4845,11 +4856,11 @@ private slots:
             const QJsonArray params = request.value("params").toArray();
             const QString method = request.value("method").toString();
             if (method == "Async.pool.join")
-                calls << params.at(2).toString() + "/" + params.at(3).toString();
+                calls << params.at(1).toString() + "/" + params.at(2).toString() + "/" + params.at(3).toString();
             else if (method.startsWith("pool.set_"))
                 calls << method + " " + params.at(1).toString() + " " + params.at(2).toString();
         }
-        QCOMPARE(calls, QStringList({"root/changed", "pool.set_default_SR OpaqueRef:pool OpaqueRef:NULL",
+        QCOMPARE(calls, QStringList({expected + "/root/changed", "pool.set_default_SR OpaqueRef:pool OpaqueRef:NULL",
                                      "pool.set_crash_dump_SR OpaqueRef:pool OpaqueRef:NULL",
                                      "pool.set_suspend_image_SR OpaqueRef:pool OpaqueRef:NULL"}));
     }

@@ -75,8 +75,14 @@ void AddHostToPoolAction::run()
         this->SetPercentComplete(0);
         this->SetDescription("Preparing to join pool...");
 
+        // The other server has to reach the coordinator, which may not be possible at the address that is used here
+        const QSharedPointer<Pool> pool = this->m_poolConnection->GetCache()->GetPoolOfOne();
+        const QSharedPointer<Host> coordinator = pool ? pool->GetMasterHost() : QSharedPointer<Host>();
+        QString coordinatorAddress = coordinator ? coordinator->GetAddress() : QString();
+        if (coordinatorAddress.isEmpty())
+            coordinatorAddress = this->m_poolConnection->GetHostname();
+
         // As in C#, not from the pool's session: that has the password of the login, which may have been changed since
-        const QString coordinatorAddress = this->m_poolConnection->GetHostname();
         const QString username = this->m_poolConnection->GetUsername();
         const QString password = this->m_poolConnection->GetPassword();
 
