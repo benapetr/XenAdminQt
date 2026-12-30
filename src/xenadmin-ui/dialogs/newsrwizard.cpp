@@ -416,7 +416,13 @@ bool NewSRWizard::validateTypePage() const
 
 bool NewSRWizard::validateNamePage() const
 {
-    return !this->ui->nameLineEdit->text().trimmed().isEmpty();
+    return !this->ui->nameLineEdit->text().trimmed().isEmpty() || this->warnIncomplete(tr("Enter a name for the storage repository."));
+}
+
+bool NewSRWizard::warnIncomplete(const QString& message) const
+{
+    QMessageBox::warning(const_cast<NewSRWizard*>(this), this->windowTitle(), message);
+    return false;
 }
 
 bool NewSRWizard::validateConfigurationPage() const
@@ -770,7 +776,7 @@ bool NewSRWizard::validateNetworkConfig() const
         return false;
 
     if (this->ui->serverLineEdit->text().trimmed().isEmpty() || this->ui->serverPathLineEdit->text().trimmed().isEmpty())
-        return false;
+        return this->warnIncomplete(tr("Enter the server and the path of the storage."));
 
     return true;
 }
@@ -780,12 +786,15 @@ bool NewSRWizard::validateISCSIConfig() const
     if (!this->ui->iscsiConfigGroup->isVisible())
         return false;
 
-    return this->selectedIscsiIqn() && this->selectedIscsiLun();
+    return (this->selectedIscsiIqn() && this->selectedIscsiLun()) || this->warnIncomplete(tr("Scan the target, then select an IQN and a LUN."));
 }
 
 bool NewSRWizard::validateLocalConfig() const
 {
-    return this->ui->localConfigGroup->isVisible() && !this->ui->localPathLineEdit->text().trimmed().isEmpty();
+    if (!this->ui->localConfigGroup->isVisible())
+        return false;
+
+    return !this->ui->localPathLineEdit->text().trimmed().isEmpty() || this->warnIncomplete(tr("Enter the device or path of the storage."));
 }
 
 bool NewSRWizard::validateFibreConfig() const
@@ -799,7 +808,7 @@ bool NewSRWizard::validateFibreConfig() const
         if (item && item->checkState() == Qt::Checked)
             return true;
     }
-    return false;
+    return this->warnIncomplete(tr("Select at least one device."));
 }
 
 void NewSRWizard::resetISCSIState()
@@ -2389,9 +2398,9 @@ void NewSRWizard::updateSummary()
     QStringList names;
     for (const FibreChannelDevice& device : this->m_plannedFibreDevices)
         names.append(device.srName);
-    stream << QString("<b>Name:</b> %1<br>").arg(names.size() > 1 ? names.join(", ") : this->m_srName);
+    stream << QString("<b>Name:</b> %1<br>").arg((names.size() > 1 ? names.join(", ") : this->m_srName).toHtmlEscaped());
     if (!this->m_srDescription.isEmpty())
-        stream << QString("<b>Description:</b> %1<br>").arg(this->m_srDescription);
+        stream << QString("<b>Description:</b> %1<br>").arg(this->m_srDescription.toHtmlEscaped());
 
     stream << "<br>";
 
@@ -2401,14 +2410,14 @@ void NewSRWizard::updateSummary()
         case SRType::NFS_ISO:
         case SRType::CIFS:
         case SRType::CIFS_ISO:
-            stream << QString("<b>Server:</b> %1<br>").arg(this->m_server);
-            stream << QString("<b>Server Path:</b> %1<br>").arg(this->m_serverPath);
+            stream << QString("<b>Server:</b> %1<br>").arg(this->m_server.toHtmlEscaped());
+            stream << QString("<b>Server Path:</b> %1<br>").arg(this->m_serverPath.toHtmlEscaped());
             stream << QString("<b>Port:</b> %1<br>").arg(this->m_port);
             if (this->m_selectedSRType == SRType::NFS || this->m_selectedSRType == SRType::NFS_ISO)
                 stream << QString("<b>NFS Version:</b> %1<br>").arg(this->m_nfsVersion);
             if (this->m_selectedSRType == SRType::CIFS || this->m_selectedSRType == SRType::CIFS_ISO)
             {
-                stream << QString("<b>Username:</b> %1<br>").arg(this->m_username);
+                stream << QString("<b>Username:</b> %1<br>").arg(this->m_username.toHtmlEscaped());
                 if (!this->m_password.isEmpty())
                     stream << QString("<b>Password:</b> %1<br>").arg(QString("*").repeated(this->m_password.length()));
             }
@@ -2416,7 +2425,7 @@ void NewSRWizard::updateSummary()
         case SRType::LocalStorage:
             if (!this->m_forceReattach)
                 stream << QString("<b>Server:</b> %1<br>").arg(this->ui->localHostComboBox->currentText().toHtmlEscaped());
-            stream << QString("<b>Device/Path:</b> %1<br>").arg(this->m_localPath);
+            stream << QString("<b>Device/Path:</b> %1<br>").arg(this->m_localPath.toHtmlEscaped());
             stream << QString("<b>Filesystem:</b> %1<br>").arg(this->m_localFilesystem);
             break;
         case SRType::iSCSI:
@@ -2429,7 +2438,7 @@ void NewSRWizard::updateSummary()
             stream << QString("<b>Target IQN:</b> %1<br>").arg(this->m_iscsiTargetIQN.toHtmlEscaped());
             stream << QString("<b>LUN:</b> %1<br>").arg(this->m_iscsiLUN.toHtmlEscaped());
             if (this->m_iscsiUseChap)
-                stream << QString("<b>CHAP User:</b> %1<br>").arg(this->m_iscsiChapUsername);
+                stream << QString("<b>CHAP User:</b> %1<br>").arg(this->m_iscsiChapUsername.toHtmlEscaped());
             break;
         case SRType::HBA:
         case SRType::FCoE:

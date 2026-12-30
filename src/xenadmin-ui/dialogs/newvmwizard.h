@@ -209,6 +209,9 @@ class NewVMWizard : public QWizard
         QCheckBox* m_advancedOptionsCheckBox = nullptr;
         QComboBox* m_memoryUnitCombo = nullptr;
         int m_memoryUnitMultiplier = 1;
+        int m_memoryMinMiB = 128;     //!< What the template allows
+        int m_memoryMaxMiB = 1048576;
+        void applyMemoryLimits();
         bool m_updatingMemoryControls = false;
 
         // Storage configuration: list of (VDI ref, SR ref, size, device)
@@ -234,6 +237,7 @@ class NewVMWizard : public QWizard
             qint64 minSizeBytes = 0;
         };
         QList<DiskConfig> m_disks;
+        QString m_diskNamePrefix; //!< What the names of the template's disks start with
 
         // Network configuration: list of (network ref, device, MAC)
         struct NetworkConfig

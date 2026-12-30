@@ -473,6 +473,10 @@ void NewVMWizard::handleTemplateSelectionChanged()
         this->ui->vcpusStartupSpin->setMaximum(int(vcpusMax));
         this->ui->vcpusStartupSpin->setValue(int(vcpusStartup));
 
+        const QSharedPointer<VM> templateVm = cache->ResolveObject<VM>(XenObjectType::VM, ref);
+        this->m_memoryMinMiB = qMax(1, int(templateVm->GetMemoryStaticMin() / (1024 * 1024)));
+        this->m_memoryMaxMiB = int(qMax(templateVm->GetMemoryStaticMax(), templateVm->MaxMemAllowed()) / (1024 * 1024));
+        this->applyMemoryLimits();
         this->setMemorySpinValueMiB(this->ui->memoryStaticMaxSpin, int(memStaticMax));
         this->setMemorySpinMaximumMiB(this->ui->memoryDynamicMaxSpin, int(memStaticMax));
         this->setMemorySpinValueMiB(this->ui->memoryDynamicMaxSpin, int(memDynMax));
@@ -575,6 +579,7 @@ void NewVMWizard::loadTemplateDevices()
         QString namePrefix = this->ui->vmNameEdit->text().trimmed();
         if (namePrefix.isEmpty())
             namePrefix = templateRecord.value("name_label").toString();
+        this->m_diskNamePrefix = namePrefix;
 
         for (int i = 0; i < disks.count(); ++i)
         {
@@ -1292,6 +1297,14 @@ void NewVMWizard::initializePage(int id)
         this->updateGpuPageState();
     } else if (id == Page_Storage)
     {
+        // The VM had another name when the disks were created
+        const QString vmName = this->ui->vmNameEdit->text().trimmed();
+        for (DiskConfig& disk : this->m_disks)
+        {
+            if (disk.name == QString("%1 Disk %2").arg(this->m_diskNamePrefix, disk.device))
+                disk.name = QString("%1 Disk %2").arg(vmName, disk.device);
+        }
+        this->m_diskNamePrefix = vmName;
         this->loadStorageRepositories(); // Depends on the home server and the disks
         this->updateDiskTable();
     }
@@ -1664,6 +1677,16 @@ void NewVMWizard::onAdvancedOptionsToggled(bool checked)
     this->updateAdvancedOptions();
 }
 
+void NewVMWizard::applyMemoryLimits()
+{
+    const int multiplier = this->memoryUnitMultiplier();
+    const int minimumDisplay = qMax(1, (this->m_memoryMinMiB + multiplier - 1) / multiplier);
+    this->ui->memoryStaticMaxSpin->setMinimum(minimumDisplay);
+    this->ui->memoryDynamicMaxSpin->setMinimum(minimumDisplay);
+    this->ui->memoryDynamicMinSpin->setMinimum(minimumDisplay);
+    this->setMemorySpinMaximumMiB(this->ui->memoryStaticMaxSpin, this->m_memoryMaxMiB);
+}
+
 void NewVMWizard::onMemoryUnitChanged(int index)
 {
     Q_UNUSED(index);
@@ -1680,11 +1703,7 @@ void NewVMWizard::onMemoryUnitChanged(int index)
     QSignalBlocker dynamicMinBlocker(this->ui->memoryDynamicMinSpin);
 
     this->m_updatingMemoryControls = true;
-    const int minimumDisplay = qMax(1, (128 + this->m_memoryUnitMultiplier - 1) / this->m_memoryUnitMultiplier);
-    this->ui->memoryStaticMaxSpin->setMinimum(minimumDisplay);
-    this->ui->memoryDynamicMaxSpin->setMinimum(minimumDisplay);
-    this->ui->memoryDynamicMinSpin->setMinimum(minimumDisplay);
-    this->setMemorySpinMaximumMiB(this->ui->memoryStaticMaxSpin, 1048576);
+    this->applyMemoryLimits();
     this->setMemorySpinValueMiB(this->ui->memoryStaticMaxSpin, staticMaxMiB);
     const int actualStaticMaxMiB = this->ui->memoryStaticMaxSpin->value() * this->m_memoryUnitMultiplier;
     this->setMemorySpinMaximumMiB(this->ui->memoryDynamicMaxSpin, actualStaticMaxMiB);

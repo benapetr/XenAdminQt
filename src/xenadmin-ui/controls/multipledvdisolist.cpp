@@ -360,9 +360,8 @@ void MultipleDvdIsoList::onNewCdLabelClicked()
     
     if (this->m_vm->IsHVM())
     {
-        QString message = tr("Your VM has more than one DVD drive. All drives must be created before you can start it. "
-                           "Attempting to start it now will create a drive.\n\n"
-                           "Do you want to create the drive now?");
+        const QString message = tr("Are you sure you want to create a new DVD drive on VM '%1'?\n\n"
+                                   "This action will create a new Virtual Block Device (VBD) that cannot be hot-unplugged.").arg(vmName);
         
         QMessageBox::StandardButton result = QMessageBox::question(
             this,

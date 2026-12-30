@@ -272,6 +272,9 @@ class XENLIB_EXPORT VM : public XenObject
         //! Get maximum allowed VCPUs
         int MaxVCPUsAllowed() const;
 
+        //! Get maximum allowed memory in bytes
+        qint64 MaxMemAllowed() const;
+
         //! Get maximum allowed VBDs (virtual block devices)
         int GetMaxVBDsAllowed() const;
 

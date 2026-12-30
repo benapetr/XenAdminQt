@@ -292,7 +292,7 @@ bool AffinityPicker::hasFullyConnectedSharedStorage() const
     {
         if (!sr || !sr->IsValid())
             continue;
-        if (!sr->IsShared())
+        if (!sr->IsShared() || !sr->AllowedOperations().contains("vdi_create")) // Not libraries of ISO files
             continue;
 
         QSet<QString> attachedHosts;

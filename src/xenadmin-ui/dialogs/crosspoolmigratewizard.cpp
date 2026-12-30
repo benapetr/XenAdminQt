@@ -710,11 +710,13 @@ void CrossPoolMigrateWizard::accept()
             {
                 XenCache* cache = this->m_sourceConnection->GetCache();
                 QSharedPointer<SR> sr = cache ? cache->ResolveObject<SR>(this->copyTargetSrRef()) : QSharedPointer<SR>();
-                if (sr && sr->IsValid())
+                if (!sr || !sr->IsValid())
                 {
-                    VMCopyAction* action = new VMCopyAction(vmItem, QSharedPointer<Host>(), sr, this->copyName(), this->copyDescription(), nullptr);
-                    action->RunAsync(true);
+                    QMessageBox::warning(this, this->windowTitle(), tr("The selected storage repository is no longer available. Select another one."));
+                    return;
                 }
+                VMCopyAction* action = new VMCopyAction(vmItem, QSharedPointer<Host>(), sr, this->copyName(), this->copyDescription(), nullptr);
+                action->RunAsync(true);
             }
         }
 

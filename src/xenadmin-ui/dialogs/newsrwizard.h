@@ -217,6 +217,7 @@ class NewSRWizard : public QWizard
         void updateSummary();
         bool validateTypePage() const;
         bool validateNamePage() const;
+        bool warnIncomplete(const QString& message) const; //!< Says what is missing and returns false
         bool validateConfigurationPage() const;
         bool validateNetworkConfig() const;
         bool validateLocalConfig() const;

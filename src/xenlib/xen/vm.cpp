@@ -716,6 +716,7 @@ bool VM::SupportsVCPUHotplug() const
 namespace
 {
     static const int DEFAULT_NUM_VCPUS_ALLOWED = 16;
+    static const qint64 DEFAULT_MEM_ALLOWED = 1024LL * 1024 * 1024 * 1024;
     static const int DEFAULT_NUM_VBDS_ALLOWED = 255;
     static const int DEFAULT_NUM_VIFS_ALLOWED = 7;
 
@@ -864,6 +865,19 @@ int VM::MaxVCPUsAllowed() const
     QList<qint64> values = getRestrictionValuesAcrossTemplates(cache, "vcpus-max", "max");
     values.append(DEFAULT_NUM_VCPUS_ALLOWED);
     return static_cast<int>(*std::max_element(values.begin(), values.end()));
+}
+
+qint64 VM::MaxMemAllowed() const
+{
+    XenCache* cache = this->GetConnection() ? this->GetConnection()->GetCache() : nullptr;
+
+    qint64 value = 0;
+    if (tryGetMatchingTemplateRestriction(cache, this->GetData(), "memory-static-max", "max", value))
+        return value;
+
+    QList<qint64> values = getRestrictionValuesAcrossTemplates(cache, "memory-static-max", "max");
+    values.append(DEFAULT_MEM_ALLOWED);
+    return *std::max_element(values.begin(), values.end());
 }
 
 int VM::GetMaxVBDsAllowed() const

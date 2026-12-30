@@ -716,6 +716,8 @@ are omitted.
 - The window doesn't freeze while servers are checked for starting, resuming or migrating
   VMs.
 - Commands for VMs, disks and storage are disabled while another action is using them.
+- The storage and VM wizards say what is missing, name new disks after the VM and keep to
+  the memory limits of the template.
 
 ## [v0.2.0-beta] - 2026-11-26
 
