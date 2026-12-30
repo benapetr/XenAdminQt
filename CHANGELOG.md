@@ -637,6 +637,8 @@ are omitted.
   once and are sorted across all servers.
 - Performance graphs continue after a server stopped answering a request.
 - With too many consoles open, the one that wasn't used for the longest time is closed.
+- Changing to "Not in a folder" and back in the Change Folder dialog no longer removes the
+  object from its folder.
 
 ## [v0.2.0-beta] - 2026-11-26
 

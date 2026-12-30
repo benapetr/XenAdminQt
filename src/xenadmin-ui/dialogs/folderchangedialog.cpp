@@ -47,7 +47,7 @@
 #include "xenlib/xen/actions/folders/folderaction.h"
 
 FolderChangeDialog::FolderChangeDialog(XenConnection* connection, const QString& originalFolderPath, QWidget* parent) : QDialog(parent),
-      m_connection(connection), m_originalFolderPath(originalFolderPath.trimmed()), m_selectedFolderPath(originalFolderPath.trimmed())
+      m_connection(connection), m_originalFolderPath(originalFolderPath.trimmed())
 {
     this->setWindowTitle(tr("Change Folder"));
     this->resize(520, 420);
@@ -99,7 +99,13 @@ FolderChangeDialog::FolderChangeDialog(XenConnection* connection, const QString&
 
 QString FolderChangeDialog::SelectedFolderPath() const
 {
-    return this->m_noneRadio->isChecked() ? QString() : this->m_selectedFolderPath;
+    const QTreeWidgetItem* item = this->selectedItem();
+    return this->m_noneRadio->isChecked() || !item ? QString() : item->data(0, Qt::UserRole).toString().trimmed();
+}
+
+QTreeWidgetItem* FolderChangeDialog::selectedItem() const
+{
+    return this->m_tree->selectedItems().value(0);
 }
 
 bool FolderChangeDialog::FolderChanged() const
@@ -112,26 +118,14 @@ void FolderChangeDialog::onRadioChanged()
     const bool choose = this->m_chooseRadio->isChecked();
     this->m_tree->setEnabled(choose);
 
-    if (!choose)
-        this->m_selectedFolderPath.clear();
-
-    const bool valid = this->m_noneRadio->isChecked() || (choose && this->m_tree->currentItem() != nullptr);
+    const bool valid = this->m_noneRadio->isChecked() || (choose && this->selectedItem() != nullptr);
     this->m_okButton->setEnabled(valid);
     this->updateActionButtons();
 }
 
 void FolderChangeDialog::onSelectionChanged()
 {
-    QTreeWidgetItem* item = this->m_tree->currentItem();
-    if (!item)
-    {
-        this->onRadioChanged();
-        return;
-    }
-
-    const QString path = item->data(0, Qt::UserRole).toString().trimmed();
-    this->m_selectedFolderPath = path;
-    if (!this->m_chooseRadio->isChecked())
+    if (this->selectedItem() && !this->m_chooseRadio->isChecked())
         this->m_chooseRadio->setChecked(true);
     this->onRadioChanged();
 }
@@ -141,8 +135,8 @@ void FolderChangeDialog::onNewFolder()
     if (!this->m_connection)
         return;
 
-    const QString parentPath = (this->m_chooseRadio->isChecked() && this->m_tree->currentItem())
-        ? this->m_tree->currentItem()->data(0, Qt::UserRole).toString().trimmed()
+    const QString parentPath = (this->m_chooseRadio->isChecked() && this->selectedItem())
+        ? this->selectedItem()->data(0, Qt::UserRole).toString().trimmed()
         : FoldersManager::PATH_SEPARATOR;
 
     bool ok = false;
@@ -169,7 +163,7 @@ void FolderChangeDialog::onNewFolder()
 
 void FolderChangeDialog::onRenameFolder()
 {
-    QTreeWidgetItem* item = this->m_tree->currentItem();
+    QTreeWidgetItem* item = this->selectedItem();
     if (!item || !this->m_connection || !this->m_connection->GetCache())
         return;
 
@@ -203,7 +197,7 @@ void FolderChangeDialog::onRenameFolder()
 
 void FolderChangeDialog::onDeleteFolder()
 {
-    QTreeWidgetItem* item = this->m_tree->currentItem();
+    QTreeWidgetItem* item = this->selectedItem();
     if (!item || !this->m_connection || !this->m_connection->GetCache())
         return;
 
@@ -262,6 +256,9 @@ void FolderChangeDialog::populateTree()
 
     for (const QString& folderPath : folders)
         this->ensurePathNode(folderPath);
+
+    // Nothing is selected now
+    this->onRadioChanged();
 }
 
 void FolderChangeDialog::selectPath(const QString& path)
@@ -332,7 +329,7 @@ QTreeWidgetItem* FolderChangeDialog::ensurePathNode(const QString& path)
 
 void FolderChangeDialog::updateActionButtons()
 {
-    const bool canMutate = this->m_tree->currentItem() != nullptr;
+    const bool canMutate = this->selectedItem() != nullptr;
     this->m_renameButton->setEnabled(canMutate);
     this->m_deleteButton->setEnabled(canMutate);
 }

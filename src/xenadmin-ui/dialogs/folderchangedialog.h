@@ -58,13 +58,13 @@ class FolderChangeDialog : public QDialog
         //! Runs them one after another; false if one failed or was cancelled
         bool runActions(const QList<AsyncOperation*>& actions);
         void populateTree();
+        QTreeWidgetItem* selectedItem() const;
         void selectPath(const QString& path);
         QTreeWidgetItem* ensurePathNode(const QString& path);
         void updateActionButtons();
 
         XenConnection* m_connection = nullptr;
         QString m_originalFolderPath;
-        QString m_selectedFolderPath;
 
         QRadioButton* m_noneRadio = nullptr;
         QRadioButton* m_chooseRadio = nullptr;
