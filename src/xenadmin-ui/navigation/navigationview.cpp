@@ -208,7 +208,7 @@ void NavigationView::RequestRefreshTreeView()
 
     // Re-enable selection signals and emit a single change notification if we restored selection
     this->m_suppressSelectionSignals = false;
-    if (selectionRestored && this->ui->treeWidget->currentItem())
+    if (selectionRestored && (this->ui->treeWidget->currentItem() || this->m_disconnectedEntryReplaced))
     {
         emit this->treeViewSelectionChanged();
     }
@@ -776,6 +776,8 @@ void NavigationView::persistSelection()
     const bool isKept = currentItem && currentItem->isSelected() && !this->m_otherView;
     this->m_savedGroup = isKept ? currentItem->data(0, Qt::UserRole + 3) : QVariant();
     this->m_savedRoot = isKept && !currentItem->parent();
+    const QSharedPointer<XenObject> object = isKept ? currentItem->data(0, Qt::UserRole).value<QSharedPointer<XenObject>>() : QSharedPointer<XenObject>();
+    this->m_savedDisconnected = object && object->GetObjectType() == XenObjectType::Host && !object->OpaqueRef().startsWith("OpaqueRef:") ? object->GetConnection() : nullptr;
     this->m_otherView = false;
 }
 
@@ -857,7 +859,25 @@ void NavigationView::restoreSelection()
         }
     }
 
-    if (!primaryItem && !firstRestoredItem)
+    // The entry of a disconnected server is replaced by its pool or server once it is connected
+    XenCache* cache = !primaryItem && !firstRestoredItem && this->m_savedDisconnected && this->m_savedDisconnected->IsConnected()
+        ? this->m_savedDisconnected->GetCache() : nullptr;
+    const QSharedPointer<Pool> poolOfOne = cache ? cache->GetPoolOfOne() : QSharedPointer<Pool>();
+    this->m_disconnectedEntryReplaced = !poolOfOne.isNull();
+    if (poolOfOne)
+    {
+        QSharedPointer<XenObject> top = cache->GetPool();
+        if (!top)
+            top = poolOfOne->GetMasterHost();
+        for (QTreeWidgetItemIterator it(this->ui->treeWidget); top && *it && !primaryItem; ++it)
+        {
+            const QSharedPointer<XenObject> object = (*it)->data(0, Qt::UserRole).value<QSharedPointer<XenObject>>();
+            if (object && object->GetConnection() == top->GetConnection() && object->GetObjectType() == top->GetObjectType() && object->OpaqueRef() == top->OpaqueRef())
+                primaryItem = *it;
+        }
+        if (primaryItem)
+            primaryItem->setSelected(true);
+    } else if (!primaryItem && !firstRestoredItem)
     {
         if (const GroupingTag* group = GroupingTag::FromVariant(this->m_savedGroup))
         {

@@ -194,6 +194,8 @@ class NavigationView : public QWidget
         QString m_savedSelectionRef;
         QStringList m_savedSelectionKeys;
         QVariant m_savedGroup;    // The tag of the current item if it is a group
+        QPointer<XenConnection> m_savedDisconnected; //!< Of the selected entry of a disconnected server
+        bool m_disconnectedEntryReplaced = false;
         bool m_savedRoot = false; // The current item is the root
         QHash<QString, bool> m_liveHosts; // By the reference of their metrics
         bool m_otherView = false; // The tree is about to show something else

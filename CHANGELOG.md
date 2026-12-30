@@ -709,6 +709,8 @@ are omitted.
   that you are already connected to it.
 - The window closes immediately on exit, even if a server doesn't answer.
 - The Custom Fields view groups the objects by field and value.
+- The page of a disconnected server is replaced by its pool or server once it is
+  connected.
 
 ## [v0.2.0-beta] - 2026-11-26
 
