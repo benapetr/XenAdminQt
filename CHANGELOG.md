@@ -711,6 +711,7 @@ are omitted.
 - The Custom Fields view groups the objects by field and value.
 - The page of a disconnected server is replaced by its pool or server once it is
   connected.
+- Each reconnect no longer leaves a thread and a connection to the server behind.
 
 ## [v0.2.0-beta] - 2026-11-26
 

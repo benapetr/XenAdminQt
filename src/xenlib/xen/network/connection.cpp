@@ -592,7 +592,10 @@ void XenConnection::logoutSession(Session* session)
         if (!sessionPtr)
             return;
         sessionPtr->LogoutWithoutDisconnect();
-        QMetaObject::invokeMethod(sessionPtr, "deleteLater", Qt::QueuedConnection);
+        // Whoever still has the old session gets an error from it, so it isn't deleted. Its thread and socket are ended.
+        XenConnection* transport = sessionPtr->GetConnection();
+        if (transport && transport->d->worker)
+            transport->d->worker->RequestStop();
     });
     connect(logoutThread, &QThread::finished, logoutThread, &QObject::deleteLater);
     waitForAtExit(logoutThread);

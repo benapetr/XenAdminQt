@@ -2765,6 +2765,30 @@ private slots:
         QCOMPARE(byDate.getGroupName("none"), QString("none"));
     }
 
+    void theTransportEndsWithTheConnection()
+    {
+        FakePool pool(QFINDTESTDATA("transport-testdata/server-cert.pem"), QFINDTESTDATA("transport-testdata/server-key.pem"));
+        pool.api.setKeepAlive();
+        const int port = pool.api.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        connection.SetHostname("127.0.0.1");
+        connection.SetPort(port);
+        connection.SetUsername("root");
+        connection.SetPassword("test");
+        QSignalSpy results(&connection, &XenConnection::ConnectionResult);
+        connection.BeginConnect(false);
+        QTRY_COMPARE_WITH_TIMEOUT(results.count(), 1, 20000);
+
+        XenAPI::Session* session = connection.GetSession();
+        QVERIFY(session);
+        XenConnection* transport = session->GetConnection();
+        QVERIFY(transport && transport->IsTransportConnected());
+        connection.EndConnect();
+        QTRY_VERIFY_WITH_TIMEOUT(!transport->IsTransportConnected(), 5000);
+        QVERIFY(transport->SendRequest("{}", 1000).isEmpty()); // Whoever still has it gets an answer at once
+    }
+
     void onlyVmsOfVappsAreInTheVappsView()
     {
         class GroupCollector : public IAcceptGroups
