@@ -264,7 +264,8 @@ void RemoveHostFromPoolCommand::scheduleReconnect(MainWindow* mainWindow, const 
         {
             QTcpSocket socket;
             socket.connectToHost(hostname, port);
-            if (socket.waitForConnected(2000))
+            // On macOS a refused connection can be reported as made, but then nobody is at the other end
+            if (socket.waitForConnected(2000) && socket.peerPort() != 0)
             {
                 socket.disconnectFromHost();
                 QMetaObject::invokeMethod(mainWindow, [mainWindow, connection]() {

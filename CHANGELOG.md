@@ -645,6 +645,8 @@ are omitted.
   Active Directory tabs.
 - Removed three options of the New VM wizard that had no effect: full copy, thin
   provisioning and shortcut in the inventory.
+- After removing a server from a pool, the application waits on macOS too until it can be
+  reached again.
 
 ## [v0.2.0-beta] - 2026-11-26
 
