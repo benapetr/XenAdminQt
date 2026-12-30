@@ -2707,6 +2707,64 @@ private slots:
         QCOMPARE(found.Names, QStringList({"net2", "vm"}));
     }
 
+    void customFieldsAreGroupedByFieldAndValue()
+    {
+        class GroupCollector : public IAcceptGroups
+        {
+            public:
+                QStringList Names;
+                int Depth = 0;
+
+                IAcceptGroups* Add(Grouping* grouping, const QVariant& group, const QString&, const QVariantMap& data, int, XenConnection*) override
+                {
+                    ++this->Depth;
+                    if (!grouping)
+                    {
+                        this->Names.append(data.value("name_label").toString());
+                        return this;
+                    }
+                    this->Names.append(QString(this->Depth, '>') + grouping->getGroupName(group));
+                    return this;
+                }
+
+                void FinishedInThisGroup(bool) override { --this->Depth; }
+        };
+
+        FakePool pool(QFINDTESTDATA("transport-testdata/server-cert.pem"), QFINDTESTDATA("transport-testdata/server-key.pem"));
+        const int port = pool.api.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        connection.SetHostname("127.0.0.1");
+        connection.SetPort(port);
+        connection.SetUsername("root");
+        connection.SetPassword("test");
+        QSignalSpy results(&connection, &XenConnection::ConnectionResult);
+        connection.BeginConnect(false);
+        QTRY_COMPARE_WITH_TIMEOUT(results.count(), 1, 20000);
+        const auto end = qScopeGuard([&connection]() { connection.EndConnect(); });
+
+        XenCache* cache = connection.GetCache();
+        const auto vm = [cache](const QString& name, const QVariantMap& fields)
+        {
+            cache->Update(XenObjectType::VM, "OpaqueRef:" + name, QVariantMap{{"uuid", name}, {"name_label", name}, {"power_state", "Halted"}, {"other_config", fields}});
+        };
+        vm("vm1", {{"XenCenter.CustomFields.dept", "IT"}, {"XenCenter.CustomFields.owner", "alice"}});
+        vm("vm2", {{"XenCenter.CustomFields.owner", "bob"}});
+        vm("vm3", {{"XenCenter.CustomFields.owner", "alice"}});
+
+        Search search(new Query(new QueryScope(XenSearch::ObjectTypes::VM), new StringPropertyQuery(XenSearch::PropertyNames::label, "vm", StringPropertyQuery::MatchType::StartsWith)),
+                      new AllCustomFieldsGrouping(), "test");
+        GroupCollector found;
+        search.PopulateAdapters(&connection, {&found});
+        found.Names.removeAll(QString());
+        QCOMPARE(found.Names, QStringList({">dept", ">>IT", "vm1", ">owner", ">>alice", "vm1", "vm3", ">>bob", "vm2"}));
+
+        // A date is shown as on the General tab
+        const CustomFieldGrouping byDate(CustomFieldDefinition("expires", CustomFieldDefinition::Type::Date));
+        QVERIFY(byDate.getGroupName("2026-03-15 10:30:00Z") != QString("2026-03-15 10:30:00Z"));
+        QCOMPARE(byDate.getGroupName("none"), QString("none"));
+    }
+
     void onlyVmsOfVappsAreInTheVappsView()
     {
         class GroupCollector : public IAcceptGroups

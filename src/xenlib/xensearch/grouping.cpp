@@ -888,6 +888,18 @@ QueryFilter* CustomFieldGrouping::getSubquery(const QVariant& parent, const QVar
     return new CustomFieldQuery(this->m_definition.GetName(), group.toString(), StringPropertyQuery::MatchType::ExactMatch);
 }
 
+QString CustomFieldGrouping::getGroupName(const QVariant& group) const
+{
+    const QVariant value = CustomFieldsManager::ParseValue(this->m_definition.GetType(), group.toString());
+    return value.isValid() ? CustomFieldsManager::ValueToDisplayString(this->m_definition.GetType(), value) : group.toString();
+}
+
+QIcon CustomFieldGrouping::getGroupIcon(const QVariant& group) const
+{
+    Q_UNUSED(group);
+    return QIcon(":/resources/fields_16.png");
+}
+
 bool CustomFieldGrouping::equals(const Grouping* other) const
 {
     const CustomFieldGrouping* grouping = dynamic_cast<const CustomFieldGrouping*>(other);
@@ -896,6 +908,33 @@ bool CustomFieldGrouping::equals(const Grouping* other) const
 
 AllCustomFieldsGrouping::AllCustomFieldsGrouping(Grouping* subgrouping) : Grouping(subgrouping)
 {
+}
+
+AllCustomFieldsGrouping::~AllCustomFieldsGrouping()
+{
+    qDeleteAll(this->m_fields);
+}
+
+QIcon AllCustomFieldsGrouping::getGroupIcon(const QVariant& group) const
+{
+    Q_UNUSED(group);
+    return QIcon(":/resources/fields_16.png");
+}
+
+Grouping* AllCustomFieldsGrouping::getSubgrouping(const QVariant& group) const
+{
+    if (!group.isValid())
+        return Grouping::getSubgrouping(group);
+
+    const QScopedPointer<CustomFieldDefinition> known(CustomFieldsManager::instance()->getCustomFieldDefinition(group.toString()));
+    const CustomFieldDefinition definition = known ? *known : CustomFieldDefinition(group.toString(), CustomFieldDefinition::Type::String);
+    for (CustomFieldGrouping* field : std::as_const(this->m_fields))
+    {
+        if (field->definition() == definition)
+            return field;
+    }
+    this->m_fields.append(new CustomFieldGrouping(definition));
+    return this->m_fields.last();
 }
 
 QString AllCustomFieldsGrouping::getGroupingName() const
@@ -920,6 +959,9 @@ QVariant AllCustomFieldsGrouping::getGroup(const QVariantMap& objectData, const 
 
 QueryFilter* AllCustomFieldsGrouping::getSubquery(const QVariant& parent, const QVariant& group) const
 {
+    if (!group.isValid())
+        return new BoolQuery(XenSearch::PropertyNames::has_custom_fields, true); // The root of the Custom Fields view
+
     // C#: a field name alone means "has this field"; with a parent field, that field's value
     if (!parent.isValid() || parent.isNull())
         return new CustomFieldQuery(group.toString(), QString(), StringPropertyQuery::MatchType::ExactMatch);

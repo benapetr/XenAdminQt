@@ -159,8 +159,8 @@ QTreeWidgetItem* MainWindowTreeBuilder::CreateNewRootNode(Search* search, Naviga
         case NavigationMode::CustomFields:
             newRootNode = std::make_unique<QTreeWidgetItem>();
             newRootNode->setText(0, "Custom Fields");
-            if (search && search->GetGrouping())
-                newRootNode->setData(0, Qt::UserRole + 3, GroupingTag::ToVariant(new GroupingTag(search->GetGrouping(), QVariant(), QVariant("Custom Fields"))));
+            if (search && search->GetGrouping()) // A group of that name would be a field
+                newRootNode->setData(0, Qt::UserRole + 3, GroupingTag::ToVariant(new GroupingTag(search->GetGrouping(), QVariant(), QVariant())));
             groupAcceptor = this->createGroupAcceptor(newRootNode.get());
             if (search)
                 search->PopulateAdapters(conn, QList<IAcceptGroups*>() << groupAcceptor.get());

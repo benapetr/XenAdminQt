@@ -321,6 +321,9 @@ class CustomFieldGrouping : public Grouping
         QueryFilter* getSubquery(const QVariant& parent, const QVariant& group) const override;
         bool equals(const Grouping* other) const override;
 
+        QString getGroupName(const QVariant& group) const override;
+        QIcon getGroupIcon(const QVariant& group) const override;
+
         const CustomFieldDefinition& definition() const { return this->m_definition; }
 
     private:
@@ -334,11 +337,19 @@ class AllCustomFieldsGrouping : public Grouping
 {
     public:
         explicit AllCustomFieldsGrouping(Grouping* subgrouping = nullptr);
+        ~AllCustomFieldsGrouping() override;
+
+        QIcon getGroupIcon(const QVariant& group) const override;
+        //! By the values of that field
+        Grouping* getSubgrouping(const QVariant& group) const override;
 
         QString getGroupingName() const override;
         QVariant getGroup(const QVariantMap& objectData, const QString& objectType) const override;
         QueryFilter* getSubquery(const QVariant& parent, const QVariant& group) const override;
         bool equals(const Grouping* other) const override;
+
+    private:
+        mutable QList<CustomFieldGrouping*> m_fields; //!< Tree items keep pointers to them
 };
 
 #endif // GROUPING_H

@@ -651,6 +651,7 @@ void NavigationView::buildOrganizationTree()
         case NavigationPane::CustomFields:
             mode = MainWindowTreeBuilder::NavigationMode::CustomFields;
             query = new Query(new QueryScope(ObjectTypes::AllIncFolders), new BoolQuery(PropertyNames::has_custom_fields, true));
+            grouping = new AllCustomFieldsGrouping(nullptr);
             break;
         case NavigationPane::vApps:
             mode = MainWindowTreeBuilder::NavigationMode::vApps;
