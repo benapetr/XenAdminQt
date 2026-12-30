@@ -673,6 +673,7 @@ are omitted.
   add a server and reconnect as another user.
 - Ctrl+E exports the selected VM again. It was assigned to two menu entries, so it did
   nothing.
+- Alerts about snapshot schedules say which schedule they are about.
 
 ## [v0.2.0-beta] - 2026-11-26
 

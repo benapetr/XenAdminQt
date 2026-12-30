@@ -916,6 +916,23 @@ private slots:
         }
     }
 
+    void scheduleAlertsNameTheSchedule()
+    {
+        XenConnection connection;
+        connection.GetCache()->Update(XenObjectType::VMSS, "OpaqueRef:s", {{"uuid", "s"}, {"name_label", "nightly"}});
+        const auto title = [&connection](const QString& name, const QString& uuid, int priority)
+        {
+            std::unique_ptr<XenLib::Alert> alert(XenLib::MessageAlert::ParseMessage(&connection, QVariantMap{
+                {"ref", "OpaqueRef:m"}, {"name", name}, {"cls", "VMSS"}, {"obj_uuid", uuid}, {"priority", priority}}));
+            return alert->GetTitle();
+        };
+        QVERIFY(title("VMSS_SNAPSHOT_SUCCEEDED", "s", 5).contains("'nightly'"));
+        QVERIFY(title("VMSS_SNAPSHOT_MISSED_EVENT", "s", 5).contains("'nightly'"));
+        QVERIFY(title("VMSS_SNAPSHOT_FAILED", "s", 3).contains("nightly"));
+        QVERIFY(!title("VMSS_XAPI_LOGON_FAILURE", "s", 3).contains("VMSS"));
+        QVERIFY(title("VMSS_SNAPSHOT_SUCCEEDED", "deleted", 5).contains("'Snapshot Schedule'"));
+    }
+
     void alertsGoWithTheirConnection()
     {
         XenLib::AlertManager* manager = XenLib::AlertManager::instance();

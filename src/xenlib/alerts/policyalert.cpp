@@ -27,6 +27,7 @@
 
 #include "policyalert.h"
 #include "../xen/failure.h"
+#include "../xen/message.h"
 #include <QRegularExpression>
 #include <QDebug>
 
@@ -41,9 +42,9 @@ void PolicyAlert::parsePolicyMessage()
 {
     // C# Reference: PolicyAlert.cs constructor line 48
     
-    // Get policy name from message (would need XenAPI lookup of VMSS object)
-    // For now, use a placeholder
-    this->m_policyName = tr("Snapshot Schedule");
+    this->m_policyName = this->getXenObjectName();
+    if (this->m_policyName.isEmpty()) // Deleted since
+        this->m_policyName = tr("Snapshot Schedule");
     
     // Determine alert type from priority
     this->m_policyType = this->policyTypeFromPriority(this->m_messageData.value("priority").toInt());
@@ -65,7 +66,7 @@ void PolicyAlert::parsePolicyMessage()
             this->m_description = tr("The snapshot schedule '%1' missed its scheduled time.").arg(this->m_policyName);
         } else
         {
-            this->m_title = tr("Policy event: %1").arg(msgType);
+            this->m_title = Message::FriendlyBody(msgType).replace("{0}", this->m_policyName);
             this->m_description = body;
         }
         return;
