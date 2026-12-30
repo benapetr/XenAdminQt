@@ -691,6 +691,7 @@ are omitted.
 - The tooltip of the button that undocks a console says "Dock" while the console is
   undocked.
 - Closing a console right after ejecting a DVD no longer crashes.
+- The GPU placement policy can be changed in the properties of a standalone server.
 
 ## [v0.2.0-beta] - 2026-11-26
 

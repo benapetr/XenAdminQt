@@ -122,7 +122,7 @@ void PoolGpuEditPage::SetXenObject(QSharedPointer<XenObject> object,
                        : QSharedPointer<Host>();
 
     const bool isPoolObject = (!object.isNull() && object->GetObjectType() == XenObjectType::Pool);
-    const bool isStandaloneHost = this->m_host && !this->m_pool;
+    const bool isStandaloneHost = this->m_host && !cache->GetPool(); // C# Helpers.GetPool: not the implicit pool
     this->m_showPlacementPolicy = (isPoolObject || isStandaloneHost) && GpuHelpers::VGpuCapability(conn);
     this->m_showIntegratedGpu = this->m_host && this->m_host->CanEnableDisableIntegratedGpu();
 
