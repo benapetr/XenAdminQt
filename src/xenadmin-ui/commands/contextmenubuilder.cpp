@@ -54,6 +54,7 @@
 #include "pool/disconnectpoolcommand.h"
 #include "pool/poolpropertiescommand.h"
 #include "pool/addselectedhosttopoolmenu.h"
+#include "pool/addhosttoselectedpoolmenu.h"
 #include "pool/haconfigurecommand.h"
 #include "pool/hadisablecommand.h"
 #include "vm/startvmcommand.h"
@@ -83,6 +84,7 @@
 #include "vm/reverttosnapshotcommand.h"
 #include "vm/exportsnapshotastemplatecommand.h"
 #include "vm/newtemplatefromsnapshotcommand.h"
+#include "vm/newvmfromsnapshotcommand.h"
 #include "vm/vappstartcommand.h"
 #include "vm/vappshutdowncommand.h"
 #include "vm/vappexportcommand.h"
@@ -859,11 +861,15 @@ void ContextMenuBuilder::buildSnapshotContextMenu(QMenu* menu, QSharedPointer<VM
         return;
 
     // C# SingleSnapshot builder pattern:
-    // - NewVMFromSnapshotCommand (not implemented yet)
+    // - NewVMFromSnapshotCommand
     // - NewTemplateFromSnapshotCommand
     // - ExportSnapshotAsTemplateCommand
     // - DeleteSnapshotCommand
     // - PropertiesCommand
+
+    // Create VM from snapshot
+    NewVMFromSnapshotCommand* newVMCmd = new NewVMFromSnapshotCommand(this->m_mainWindow, this);
+    this->addCommand(menu, newVMCmd);
 
     // Create template from snapshot
     NewTemplateFromSnapshotCommand* newTemplateCmd = new NewTemplateFromSnapshotCommand(this->m_mainWindow, this);
@@ -1244,6 +1250,8 @@ void ContextMenuBuilder::buildPoolContextMenu(QMenu* menu, QSharedPointer<Pool> 
     // VM Creation operations
     NewVMCommand* newVMCmd = new NewVMCommand(this->m_mainWindow, this);
     this->addCommand(menu, newVMCmd);
+    NewSRCommand* newSRCmd = new NewSRCommand(this->m_mainWindow, this);
+    this->addCommand(menu, newSRCmd);
     ImportVMCommand* poolImportCmd = new ImportVMCommand(this->m_mainWindow, this);
     this->addCommand(menu, poolImportCmd);
     ImportVMCommand* poolImportVappCmd = new ImportVMCommand(this->m_mainWindow, this);
@@ -1278,8 +1286,15 @@ void ContextMenuBuilder::buildPoolContextMenu(QMenu* menu, QSharedPointer<Pool> 
 
     this->addSeparator(menu);
 
+    AddHostToSelectedPoolMenu* addHostMenu = new AddHostToSelectedPoolMenu(this->m_mainWindow, menu);
+    if (addHostMenu->CanRun())
+        menu->addMenu(addHostMenu);
+
     DisconnectPoolCommand* disconnectCmd = new DisconnectPoolCommand(this->m_mainWindow, this);
     this->addCommand(menu, disconnectCmd);
+
+    HostReconnectAsCommand* reconnectAsCmd = new HostReconnectAsCommand(this->m_mainWindow, this);
+    this->addCommand(menu, reconnectAsCmd);
 
     this->addSeparator(menu);
 

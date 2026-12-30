@@ -669,6 +669,8 @@ are omitted.
 - The selected group stays selected in the tree when something changes.
 - Servers that are down only show the General and Search tabs, because the others need a
   running server. The tabs change when the server goes down or comes back.
+- The context menu of snapshots can create a VM, and the one of pools can create storage,
+  add a server and reconnect as another user.
 
 ## [v0.2.0-beta] - 2026-11-26
 
