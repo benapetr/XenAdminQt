@@ -41,6 +41,7 @@
 #include "xenlib/xen/sr.h"
 #include "xenlib/xen/vdi.h"
 #include "xenlib/xen/actions/sr/srtrimaction.h"
+#include "xenlib/xensearch/common.h"
 #include "xenlib/utils/misc.h"
 #include "../iconmanager.h"
 #include "../mainwindow.h"
@@ -48,6 +49,8 @@
 #include "../commands/storage/trimsrcommand.h"
 #include "../commands/storage/detachsrcommand.h"
 #include "../commands/storage/storagepropertiescommand.h"
+#include "../settingsmanager.h"
+#include "../widgets/sizetableitem.h"
 #include "../widgets/tableclipboardutils.h"
 #include "xenlib/operations/parallelaction.h"
 
@@ -115,13 +118,7 @@ void PhysicalStorageTabPage::refreshContent()
         return;
     }
 
-    if (this->m_object->GetObjectType() == XenObjectType::Host)
-    {
-        this->populateHostStorage();
-    } else if (this->m_object->GetObjectType() == XenObjectType::Pool)
-    {
-        this->populatePoolStorage();
-    }
+    this->populateStorage();
 
     TableClipboardUtils::RestoreSortState(this->ui->storageTable, sortState, 1, Qt::AscendingOrder);
 
@@ -129,182 +126,44 @@ void PhysicalStorageTabPage::refreshContent()
     this->updateButtonStates();
 }
 
-void PhysicalStorageTabPage::populateHostStorage()
+QList<QSharedPointer<SR>> PhysicalStorageTabPage::shownSRs() const
 {
     // C# Reference: PhysicalStoragePage.BuildList() lines 218-279
-    // Shows storage repositories attached to this host
-    this->ui->titleLabel->setText("Storage Repositories");
-
-    if (!this->m_object)
-        return;
-
-    QSharedPointer<Host> host = qSharedPointerDynamicCast<Host>(this->m_object);
-    if (!host || !host->IsValid())
-        return;
-
-    // Build list of SRs from PBDs
-    // C# uses host.PBDs to find connected SRs (lines 230-250)
-    QList<QString> srRefsList;
-    QHash<QString, bool> srPluggedStatus;
-
-    const QList<QSharedPointer<PBD>> pbds = host->GetPBDs();
-    for (const QSharedPointer<PBD>& pbd : pbds)
+    QList<QSharedPointer<SR>> srs;
+    if (this->m_object->GetObjectType() == XenObjectType::Pool)
     {
-        if (!pbd || !pbd->IsValid())
-            continue;
-
-        QSharedPointer<SR> sr = pbd->GetSR();
-        if (!sr || !sr->IsValid())
-            continue;
-
-        // Filter out Tools SR and hidden SRs
-        // C# checks: sr.IsToolsSR() || !sr.Show(Settings.ShowHiddenVMs) (line 242)
-        if (sr->IsToolsSR() || sr->IsHidden())
-            continue;
-
-        // Don't add duplicates (C# line 246: if (index >= 0) continue;)
-        QString srRef = sr->OpaqueRef();
-        if (srRefsList.contains(srRef))
-            continue;
-
-        srRefsList.append(srRef);
-
-        // Track if this PBD is plugged (currently_attached)
-        bool isPlugged = pbd->IsCurrentlyAttached();
-        srPluggedStatus[srRef] = isPlugged;
-    }
-
-    // Sort SR list (C# inserts in sorted order using BinarySearch)
-    std::sort(srRefsList.begin(), srRefsList.end());
-
-    // Now add rows for each SR
-    for (const QString& srRef : srRefsList)
+        srs = this->m_object->GetCache()->GetAll<SR>();
+    } else if (QSharedPointer<Host> host = qSharedPointerDynamicCast<Host>(this->m_object))
     {
-        QSharedPointer<SR> sr = this->m_connection->GetCache()->ResolveObject<SR>(srRef);
-        if (!sr || !sr->IsValid())
-            continue;
-
-        QString name = sr->GetName();
-        QString description = sr->GetDescription();
-        QString type = sr->GetType();
-
-        // Shared: check if SR is shared across multiple hosts
-        // C# checks sr.shared (line in SRRow.UpdateDetails)
-        bool shared = sr->IsShared();
-        QString sharedText = shared ? "Yes" : "No";
-
-        // Calculate usage, size, and virtual allocation
-        // C# uses sr.PhysicalSize, sr.PhysicalUtilisation, sr.VirtualAllocation
-        qint64 physicalSize = sr->PhysicalSize();
-        qint64 physicalUtilisation = sr->PhysicalUtilisation();
-
-        // Calculate virtual allocation (sum of all VDI virtual_size in this SR)
-        qint64 virtualAllocation = 0;
-        const QList<QSharedPointer<VDI>> vdis = sr->GetVDIs();
-        for (const QSharedPointer<VDI>& vdi : vdis)
+        QSet<QString> refs;
+        for (const QSharedPointer<PBD>& pbd : host->GetPBDs())
         {
-            if (vdi && vdi->IsValid())
-                virtualAllocation += vdi->VirtualSize();
+            const QSharedPointer<SR> sr = pbd ? pbd->GetSR() : QSharedPointer<SR>();
+            if (!sr || refs.contains(sr->OpaqueRef()))
+                continue;
+            refs.insert(sr->OpaqueRef());
+            srs.append(sr);
         }
-
-        QString sizeText = Misc::FormatSize(physicalSize);
-        QString usageText = "N/A";
-        if (physicalSize > 0)
-        {
-            double percent = (double)physicalUtilisation / (double)physicalSize * 100.0;
-            usageText = Misc::FormatSize(physicalUtilisation) + " (" + QString::number(percent, 'f', 1) + "%)";
-        }
-        QString virtAllocText = Misc::FormatSize(virtualAllocation);
-
-        // Add row to table
-        int row = this->ui->storageTable->rowCount();
-        this->ui->storageTable->insertRow(row);
-
-        // Column 0: Icon (C# uses SR icon based on type/state)
-        QTableWidgetItem* iconItem = new QTableWidgetItem();
-        iconItem->setIcon(IconManager::instance().GetIconForSR(sr.data()));
-        iconItem->setData(Qt::UserRole, srRef); // Store SR ref for context menu
-        this->ui->storageTable->setItem(row, 0, iconItem);
-
-        // Column 1: Name
-        QTableWidgetItem* nameItem = new QTableWidgetItem(name);
-        this->ui->storageTable->setItem(row, 1, nameItem);
-
-        // Column 2: Description
-        this->ui->storageTable->setItem(row, 2, new QTableWidgetItem(description));
-
-        // Column 3: Type
-        this->ui->storageTable->setItem(row, 3, new QTableWidgetItem(type));
-
-        // Column 4: Shared
-        this->ui->storageTable->setItem(row, 4, new QTableWidgetItem(sharedText));
-
-        // Column 5: Usage
-        this->ui->storageTable->setItem(row, 5, new QTableWidgetItem(usageText));
-
-        // Column 6: Size
-        this->ui->storageTable->setItem(row, 6, new QTableWidgetItem(sizeText));
-
-        // Column 7: Virtual Allocation
-        this->ui->storageTable->setItem(row, 7, new QTableWidgetItem(virtAllocText));
     }
 
-    // Resize columns to content
-    for (int i = 0; i < this->ui->storageTable->columnCount(); ++i)
+    const bool showHidden = SettingsManager::instance().GetShowHiddenObjects();
+    srs.erase(std::remove_if(srs.begin(), srs.end(), [showHidden](const QSharedPointer<SR>& sr)
     {
-        this->ui->storageTable->resizeColumnToContents(i);
-    }
+        return !sr || !sr->IsValid() || sr->IsToolsSR() || !sr->Show(showHidden);
+    }), srs.end());
+    std::sort(srs.begin(), srs.end(), [](const QSharedPointer<SR>& a, const QSharedPointer<SR>& b) { return a->OpaqueRef() < b->OpaqueRef(); });
+    return srs;
 }
 
-void PhysicalStorageTabPage::populatePoolStorage()
+void PhysicalStorageTabPage::populateStorage()
 {
-    // C# Reference: PhysicalStoragePage.BuildList() for Pool (lines 218-279)
-    // Shows all storage repositories in the pool (when host == null, shows all PBDs in pool)
     this->ui->titleLabel->setText("Storage Repositories");
 
-    if (!this->m_object)
-        return;
-
-    // For pools, show all SRs in the pool
-    // C#: List<PBD> pbds = host != null ? connection.ResolveAll(host.PBDs) : connection.Cache.PBDs (line 230)
-    QList<QSharedPointer<SR>> allSRs = this->m_object->GetCache()->GetAll<SR>();
-
-    QList<QString> srRefsList;
-
-    for (const QSharedPointer<SR>& sr : allSRs)
+    QTableWidget* table = this->ui->storageTable;
+    for (const QSharedPointer<SR>& sr : this->shownSRs())
     {
-        if (!sr || !sr->IsValid())
-            continue;
-
-        // Filter out Tools SR and hidden SRs
-        // C# checks: sr.IsToolsSR() || !sr.Show(Settings.ShowHiddenVMs) (line 242)
-        if (sr->IsToolsSR() || sr->IsHidden())
-            continue;
-
-        srRefsList.append(sr->OpaqueRef());
-    }
-
-    // Sort SR list (C# inserts in sorted order using BinarySearch)
-    std::sort(srRefsList.begin(), srRefsList.end());
-
-    // Now add rows for each SR
-    for (const QString& srRef : srRefsList)
-    {
-        QSharedPointer<SR> sr = this->m_connection->GetCache()->ResolveObject<SR>(srRef);
-        if (!sr || !sr->IsValid())
-            continue;
-
-        QString name = sr->GetName();
-        QString description = sr->GetDescription();
-        QString type = sr->GetType();
-
-        // Shared: check if SR is shared across multiple hosts
-        bool shared = sr->IsShared();
-        QString sharedText = shared ? "Yes" : "No";
-
-        // Calculate usage, size, and virtual allocation
-        qint64 physicalSize = sr->PhysicalSize();
-        qint64 physicalUtilisation = sr->PhysicalUtilisation();
+        const qint64 physicalSize = sr->PhysicalSize();
+        const qint64 physicalUtilisation = sr->PhysicalUtilisation();
 
         // Calculate virtual allocation (sum of all VDI virtual_size in this SR)
         qint64 virtualAllocation = 0;
@@ -315,53 +174,33 @@ void PhysicalStorageTabPage::populatePoolStorage()
                 virtualAllocation += vdi->VirtualSize();
         }
 
-        QString sizeText = Misc::FormatSize(physicalSize);
         QString usageText = "N/A";
+        double percent = 0;
         if (physicalSize > 0)
         {
-            double percent = (double)physicalUtilisation / (double)physicalSize * 100.0;
+            percent = (double)physicalUtilisation / (double)physicalSize * 100.0;
             usageText = Misc::FormatSize(physicalUtilisation) + " (" + QString::number(percent, 'f', 1) + "%)";
         }
-        QString virtAllocText = Misc::FormatSize(virtualAllocation);
 
-        // Add row to table
-        int row = this->ui->storageTable->rowCount();
-        this->ui->storageTable->insertRow(row);
+        const int row = table->rowCount();
+        table->insertRow(row);
 
-        // Column 0: Icon (C# uses SR icon based on type/state)
         QTableWidgetItem* iconItem = new QTableWidgetItem();
         iconItem->setIcon(IconManager::instance().GetIconForSR(sr.data()));
-        iconItem->setData(Qt::UserRole, srRef); // Store SR ref for context menu
-        this->ui->storageTable->setItem(row, 0, iconItem);
-
-        // Column 1: Name
-        QTableWidgetItem* nameItem = new QTableWidgetItem(name);
-        this->ui->storageTable->setItem(row, 1, nameItem);
-
-        // Column 2: Description
-        this->ui->storageTable->setItem(row, 2, new QTableWidgetItem(description));
-
-        // Column 3: Type
-        this->ui->storageTable->setItem(row, 3, new QTableWidgetItem(type));
-
-        // Column 4: Shared
-        this->ui->storageTable->setItem(row, 4, new QTableWidgetItem(sharedText));
-
-        // Column 5: Usage
-        this->ui->storageTable->setItem(row, 5, new QTableWidgetItem(usageText));
-
-        // Column 6: Size
-        this->ui->storageTable->setItem(row, 6, new QTableWidgetItem(sizeText));
-
-        // Column 7: Virtual Allocation
-        this->ui->storageTable->setItem(row, 7, new QTableWidgetItem(virtAllocText));
+        iconItem->setData(Qt::UserRole, sr->OpaqueRef()); // Store SR ref for context menu
+        table->setItem(row, 0, iconItem);
+        table->setItem(row, 1, new QTableWidgetItem(sr->GetName()));
+        table->setItem(row, 2, new QTableWidgetItem(sr->GetDescription()));
+        table->setItem(row, 3, new QTableWidgetItem(XenSearch::PropertyAccessors::EnumDisplayName(XenSearch::PropertyNames::sr_type, sr->GetType())));
+        table->setItem(row, 4, new QTableWidgetItem(sr->IsShared() ? "Yes" : "No"));
+        table->setItem(row, 5, new SizeTableItem(usageText, qRound64(percent * 10))); // Sorted by the percentage, as in C#
+        table->setItem(row, 6, new SizeTableItem(Misc::FormatSize(physicalSize), physicalSize));
+        table->setItem(row, 7, new SizeTableItem(Misc::FormatSize(virtualAllocation), virtualAllocation));
     }
 
     // Resize columns to content
-    for (int i = 0; i < this->ui->storageTable->columnCount(); ++i)
-    {
-        this->ui->storageTable->resizeColumnToContents(i);
-    }
+    for (int i = 0; i < table->columnCount(); ++i)
+        table->resizeColumnToContents(i);
 }
 
 void PhysicalStorageTabPage::updateButtonStates()

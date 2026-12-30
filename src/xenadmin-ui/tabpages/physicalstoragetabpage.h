@@ -31,6 +31,7 @@
 #include "basetabpage.h"
 
 class MainWindow;
+class SR;
 
 QT_BEGIN_NAMESPACE
 namespace Ui
@@ -91,8 +92,8 @@ class PhysicalStorageTabPage : public BaseTabPage
     private:
         Ui::PhysicalStorageTabPage* ui;
 
-        void populateHostStorage();
-        void populatePoolStorage();
+        QList<QSharedPointer<SR>> shownSRs() const;
+        void populateStorage();
         void updateButtonStates();
         QString getSelectedSRRef() const;
         QStringList getSelectedSRRefs() const;
