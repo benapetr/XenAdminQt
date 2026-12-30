@@ -594,6 +594,33 @@ private slots:
         QCOMPARE(inFolder, QStringList({"b", "empty", "in a"}));
     }
 
+    void linuxGuestsAreNotTakenForWindows_data()
+    {
+        QTest::addColumn<bool>("windows");
+        for (const char* distro : {"rhel", "sles", "oracle", "rocky", "scientific", "freebsd", "almalinux", "ubuntu", "centos"})
+            QTest::newRow(distro) << false;
+        QTest::newRow("windows") << true;
+        QTest::newRow("") << true; // Nothing reported: created as a Windows VM
+    }
+
+    void linuxGuestsAreNotTakenForWindows()
+    {
+        QFETCH(bool, windows);
+        XenConnection connection;
+        XenCache* cache = connection.GetCache();
+        cache->Update(XenObjectType::VMGuestMetrics, "OpaqueRef:guest", QVariantMap{{"os_version", QVariantMap{{"distro", QTest::currentDataTag()}}}});
+        const QVariantMap record{{"HVM_boot_policy", "BIOS order"}, {"platform", QVariantMap{{"viridian", "true"}}}};
+        QVariantMap running = record;
+        running["guest_metrics"] = "OpaqueRef:guest";
+        cache->Update(XenObjectType::VM, "OpaqueRef:running", running);
+        QCOMPARE(cache->ResolveObject<VM>("OpaqueRef:running")->IsWindows(), windows);
+        QVariantMap halted = record;
+        halted["guest_metrics"] = XENOBJECT_NULL;
+        halted["last_booted_record"] = "('struct' ('uuid' 'x') ('guest_metrics' 'OpaqueRef:guest') ('platform' ''))";
+        cache->Update(XenObjectType::VM, "OpaqueRef:halted", halted);
+        QCOMPARE(cache->ResolveObject<VM>("OpaqueRef:halted")->IsWindows(), windows);
+    }
+
     void alertsGoWithTheirConnection()
     {
         XenLib::AlertManager* manager = XenLib::AlertManager::instance();

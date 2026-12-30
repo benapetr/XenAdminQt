@@ -627,6 +627,8 @@ are omitted.
   are no longer those of the template.
 - Imported OVF packages keep the CD drives, the start order and the delays of their VMs,
   and all VMs are started if there is no vApp.
+- Linux VMs that were created from a Windows template are no longer taken for Windows
+  because of their distribution.
 
 ## [v0.2.0-beta] - 2026-11-26
 

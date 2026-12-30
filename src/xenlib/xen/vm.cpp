@@ -44,6 +44,7 @@
 #include "pci.h"
 #include "../utils/misc.h"
 #include <QDomDocument>
+#include <QRegularExpression>
 #include <algorithm>
 
 VM::VM(XenConnection* connection, const QString& opaqueRef, QObject* parent) : XenObject(connection, opaqueRef, parent)
@@ -682,50 +683,32 @@ bool VM::IsEnlightened() const
 
 bool VM::IsWindows() const
 {
-    QString guestMetricsRef = stringProperty("guest_metrics");
-    if (!guestMetricsRef.isEmpty() && guestMetricsRef != XENOBJECT_NULL)
+    XenCache* cache = this->GetCache();
+    QStringList metricsRefs{this->GetGuestMetricsRef()};
+    // What the guest reported before it was shut down
+    static const QRegularExpression lastMetrics("'guest_metrics' +'(OpaqueRef:[^']+)'");
+    const QRegularExpressionMatch last = lastMetrics.match(this->LastBootedRecord());
+    if (last.hasMatch())
+        metricsRefs.append(last.captured(1));
+
+    for (const QString& ref : metricsRefs)
     {
-        XenCache* cache = GetConnection() ? GetConnection()->GetCache() : nullptr;
-        if (cache)
-        {
-            QVariantMap metricsData = cache->ResolveObjectData(XenObjectType::VMGuestMetrics, guestMetricsRef);
-            if (!metricsData.isEmpty())
-            {
-                QVariantMap osVersion = metricsData.value("os_version").toMap();
-                QString distro = osVersion.value("distro").toString().toLower();
-                if (!distro.isEmpty() &&
-                    (distro.contains("ubuntu") || distro.contains("debian") ||
-                     distro.contains("centos") || distro.contains("redhat") ||
-                     distro.contains("suse") || distro.contains("fedora") ||
-                     distro.contains("linux")))
-                {
-                    return false;
-                }
+        if (!cache || ref.isEmpty() || ref == XENOBJECT_NULL)
+            continue;
 
-                QString uname = osVersion.value("uname").toString().toLower();
-                if (!uname.isEmpty() && uname.contains("netscaler"))
-                {
-                    return false;
-                }
-
-                QString osName = osVersion.value("name").toString();
-                if (osName.contains("Microsoft", Qt::CaseInsensitive))
-                {
-                    return true;
-                }
-            }
-        }
-    }
-
-    if (this->IsHVM())
-    {
-        QVariantMap platformMap = this->GetPlatform();
-        QString viridian = platformMap.value("viridian").toString();
-        if (viridian == "true" || viridian == "1")
+        const QVariantMap osVersion = cache->ResolveObjectData(XenObjectType::VMGuestMetrics, ref).value("os_version").toMap();
+        // C# has a list of Linux distributions here, but there are others too. Windows guests report "windows".
+        const QString distro = osVersion.value("distro").toString();
+        if (!distro.isEmpty() && !distro.contains("windows", Qt::CaseInsensitive))
+            return false;
+        if (osVersion.value("uname").toString().contains("netscaler", Qt::CaseInsensitive))
+            return false;
+        if (osVersion.value("name").toString().contains("Microsoft", Qt::CaseInsensitive))
             return true;
     }
 
-    return false;
+    const QString viridian = this->GetPlatform().value("viridian").toString();
+    return this->IsHVM() && (viridian == "true" || viridian == "1");
 }
 
 bool VM::SupportsVCPUHotplug() const
