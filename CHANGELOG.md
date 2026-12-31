@@ -723,6 +723,8 @@ are omitted.
 - Removed two options that had no effect: confirming the dismissal of updates, and the
   authentication method of the proxy, which is chosen automatically.
 - Properties dialogs no longer sometimes stay open after the changes were saved.
+- Activating, deactivating or detaching disks can no longer crash at the end of the
+  operation.
 
 ## [v0.2.0-beta] - 2026-11-26
 

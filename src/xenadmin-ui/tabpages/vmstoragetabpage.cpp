@@ -988,7 +988,7 @@ void VMStorageTabPage::runVbdPlugOperations(const QStringList& vbdRefs, bool plu
 
     this->refreshContent();
 
-    delete multi;
+    multi->deleteLater(); // Its thread may still be reporting the end
 }
 
 void VMStorageTabPage::runDetachOperations(const QStringList& vdiRefs)
@@ -1048,7 +1048,7 @@ void VMStorageTabPage::runDetachOperations(const QStringList& vdiRefs)
 
     this->refreshContent();
 
-    delete multi;
+    multi->deleteLater(); // Its thread may still be reporting the end
 }
 
 bool VMStorageTabPage::prepareDeleteCommand(DeleteVirtualDiskCommand& command) const
