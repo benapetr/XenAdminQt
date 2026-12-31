@@ -306,29 +306,9 @@ bool VerticallyTabbedDialog::performSave(bool closeOnSuccess)
     // Re-parent the operation to the progress dialog for proper cleanup
     multiOp->setParent(progressDialog);
 
-    // Connect completion handler
-    bool saveSucceeded = false;
-    connect(multiOp, &MultipleAction::completed, this, [multiOp, progressDialog, &saveSucceeded]()
-    {
-        if (multiOp->IsCompleted() && !multiOp->HasError())
-        {
-            progressDialog->accept();
-            saveSucceeded = true;
-        }
-        else
-        {
-            // Error is shown by OperationProgressDialog
-            progressDialog->reject();
-            // Don't close properties dialog on error - let user retry
-        }
-    });
-
-    // Show progress dialog modally. ActionProgressDialog starts the operation
-    // in showEvent(), so we must not call RunAsync() here.
-    progressDialog->exec(); // Blocks until operation completes
-    
-    // Dialog and operation are automatically cleaned up when dialog closes
-    return saveSucceeded;
+    // ActionProgressDialog starts the operation in showEvent(). It accepts only if everything was saved; after an
+    // error it stays open until the user has read it. Another slot for completed() could run after exec() has returned.
+    return progressDialog->exec() == QDialog::Accepted;
 }
 
 void VerticallyTabbedDialog::onCacheObjectChanged(QSharedPointer<XenObject> object)
