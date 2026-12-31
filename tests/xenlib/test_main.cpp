@@ -39,6 +39,7 @@
 #include <QBuffer>
 #include "test_helpers.h"
 #include "test_ovfdata.h"
+#include "test_drserver.h"
 #include "test_transportserver.h"
 #include "xenlib/xen/network/connectionworker.h"
 #include "xenlib/xen/jsonrpcclient.h"
@@ -64,6 +65,8 @@
 #include "xenlib/xen/actions/pool/rotatepoolsecretaction.h"
 #include "xenlib/xen/vgputype.h"
 #include "xenlib/xen/actions/pool/setpoolpropertyaction.h"
+#include "xenlib/xen/actions/dr/dractions.h"
+#include "xenlib/xen/actions/dr/drprecheckaction.h"
 #include "xenlib/xen/actions/sr/iscsipopulateactions.h"
 #include "xenlib/xen/actions/sr/srcreateaction.h"
 #include "xenlib/xen/actions/sr/srintroduceaction.h"
@@ -9460,6 +9463,156 @@ private slots:
             QVERIFY(file.open(QIODevice::ReadOnly));
             QVERIFY(file.readAll() == content);
         }
+    }
+
+    void disasterRecovery()
+    {
+        if (!QSslSocket::supportsSsl())
+            QSKIP("TLS backend unavailable");
+        DrServer server(QFINDTESTDATA("transport-testdata/server-cert.pem"), QFINDTESTDATA("transport-testdata/server-key.pem"));
+        const int port = server.api.startListening();
+        QVERIFY(port > 0);
+        XenConnection connection;
+        QVERIFY(connection.ConnectToHost("127.0.0.1", port, "test", "test"));
+        QTRY_VERIFY_WITH_TIMEOUT(connection.IsTransportConnected() && connection.IsConnected(), 5000);
+        XenAPI::Session session(&connection);
+        QVERIFY(session.Login("test", "test"));
+        session.SetOwnsSessionToken(false);
+        connection.SetSession(&session);
+        const auto noSession = qScopeGuard([&connection]() { connection.SetSession(nullptr); });
+        server.fillCache(connection.GetCache());
+
+        // Find the mirrored storage. One device has something else on it, and one is listed twice
+        DrFindSrsAction find(&connection, "lvmohba");
+        find.RunSync(&session);
+        QVERIFY2(find.IsCompleted(), qPrintable(find.GetErrorMessage()));
+        QCOMPARE(find.GetDevices().size(), 2);
+        const DrDevice data = find.GetDevices().first();
+        QCOMPARE(data.deviceConfig.value("SCSIid").toString(), QString("scsi-data"));
+        QCOMPARE(data.srs.first().uuid, QString("u-data"));
+        QVERIFY(data.srs.first().hasMetadata);
+        QVERIFY(!find.GetDevices().last().srs.first().hasMetadata);
+
+        // Attach the one with the configuration, and read that
+        DrTaskCreateAction attach(&connection, data);
+        attach.RunSync(&session);
+        QVERIFY2(attach.IsCompleted(), qPrintable(attach.GetErrorMessage()));
+        QVERIFY(attach.GetTaskRef().startsWith("OpaqueRef:dr"));
+        QCOMPARE(attach.GetIntroducedSrRefs(), QStringList{"OpaqueRef:sr-data"});
+        DrLoadMetadataAction load(&connection, {"u-data"});
+        load.RunSync(&session);
+        QVERIFY2(load.IsCompleted(), qPrintable(load.GetErrorMessage()));
+        QCOMPARE(load.GetPools().size(), 1);
+        const DrPoolMetadata primary = load.GetPools().first();
+        QCOMPARE(primary.poolName, QString("Primary"));
+        QStringList titles;
+        for (const DrObject& object : primary.GetRecoverables())
+            titles << object.GetTitle();
+        QCOMPARE(titles.join(", "), QString("vApp 'shop', VM 'mail'")); // Not the template, the snapshot and dom0
+        QCOMPARE(primary.GetApplianceVMs(primary.appliances.first()).size(), 2);
+
+        const auto problems = [&](DrWizardType type)
+        {
+            server.fillCache(connection.GetCache());
+            DrPrecheckAction check(&connection, type, {primary});
+            check.RunSync(&session);
+            QStringList result{check.IsCompleted() ? "" : check.GetErrorMessage()};
+            for (const DrCheckResult& row : check.GetResults())
+            {
+                if (row.problem != DrCheckResult::None)
+                    result << QString("%1: %2%3").arg(row.title, row.text, row.IsFixable() ? "" : row.IsProblem() ? " (unfixable)" : " (warning)");
+            }
+            return result.join('\n').mid(1);
+        };
+        QCOMPARE(problems(DrWizardType::Failover), QString("VM 'mail': Missing SR 'mails'"));
+
+        // The pool knows the SR, but it is not attached. The server names it by its own reference then
+        server.attach("mails");
+        for (const QString& host : {"h1", "h2"})
+            server.set("pbd", "OpaqueRef:pbd-mails-" + host, {{"currently_attached", false}});
+        QCOMPARE(problems(DrWizardType::Failover), QString("VM 'mail': Not attached: 'mails'"));
+        for (const QString& host : {"h1", "h2"})
+            server.set("pbd", "OpaqueRef:pbd-mails-" + host, {{"currently_attached", true}});
+        QCOMPARE(problems(DrWizardType::Failover), QString());
+
+        // What is there already
+        const auto existing = [&](const QString& name, int version, const QString& powerState)
+        {
+            server.set("vm", "OpaqueRef:old-" + name, {{"uuid", "u-" + name}, {"name_label", name}, {"version", version}, {"power_state", powerState}, {"snapshots", QJsonArray()}});
+        };
+        server.set("pool", "OpaqueRef:pool", {{"ha_enabled", true}});
+        existing("mail", 4, "Halted");
+        existing("web", 4, "Running");
+        QCOMPARE(problems(DrWizardType::DryRun), QString("HA on pool Secondary: Enabled\nvApp 'shop': Is running on pool 'Secondary'\n"
+                                                         "VM 'mail': Already exists on pool Secondary. It will be replaced, and then deleted at the end of the test. (warning)"));
+        server.set("pool", "OpaqueRef:pool", {{"ha_enabled", false}});
+        existing("mail", 5, "Running");
+        existing("web", 6, "Running");
+        QCOMPARE(problems(DrWizardType::Failover), QString("vApp 'shop': Newer versions of its VMs already exist on pool Secondary\n"
+                                                           "VM 'mail': Newer version already exists on pool Secondary"));
+        server.takeCalls();
+        DrDestroyVmsAction clear(&connection, {"u-mail", "u-web", "u-nobody"}, {});
+        clear.RunSync(&session);
+        QVERIFY2(clear.IsCompleted(), qPrintable(clear.GetErrorMessage()));
+        QCOMPARE(server.takeCalls().join(", "), QString("VM.hard_shutdown OpaqueRef:old-mail, VM.destroy OpaqueRef:old-mail, VM.hard_shutdown OpaqueRef:old-web, VM.destroy OpaqueRef:old-web"));
+        QCOMPARE(problems(DrWizardType::Failover), QString());
+
+        // One that can't be recovered doesn't stop the others
+        const auto recover = [&]()
+        {
+            DrRecoverAction action(&connection, primary);
+            QStringList events;
+            QObject::connect(&action, &DrRecoverAction::ObjectStarted, &action, [&](const QString& ref) { events << "start " + ref; }, Qt::DirectConnection);
+            QObject::connect(&action, &DrRecoverAction::ObjectFinished, &action, [&](const QString& ref, const QString& error) { events << (error.isEmpty() ? "done " : "failed ") + ref; }, Qt::DirectConnection);
+            action.RunSync(&session);
+            events << (action.IsCompleted() ? "completed" : "failed");
+            return events.join(", ");
+        };
+        server.failures["recover OpaqueRef:Pshop"] = QJsonArray{"INTERNAL_ERROR", "no"};
+        QCOMPARE(recover(), QString("start OpaqueRef:Pshop, failed OpaqueRef:Pshop, start OpaqueRef:Pmail, done OpaqueRef:Pmail, failed"));
+        server.failures.clear();
+        QCOMPARE(recover(), QString("start OpaqueRef:Pshop, done OpaqueRef:Pshop, start OpaqueRef:Pmail, done OpaqueRef:Pmail, completed"));
+        QCOMPARE(server.state(), QString("sr data, sr mails, vm_appliance shop, vm snap Suspended, vm db Suspended, vm mail Halted, vm web Halted"));
+
+        // Start it as in a test, and clean up. The disks and the images of the suspended VMs are left alone
+        server.fillCache(connection.GetCache());
+        DrStartAction start(&connection, {"u-mail"}, {"u-shop"}, true, nullptr, nullptr);
+        start.RunSync(&session);
+        QVERIFY2(start.IsCompleted(), qPrintable(start.GetErrorMessage()));
+        QCOMPARE(server.takeCalls().filter("start").size(), 2);
+        DrTaskDestroyAction detach(&connection, attach.GetTaskRef(), "data");
+        detach.RunSync(&session);
+        QVERIFY(detach.IsCompleted());
+        QVERIFY(server.state().contains("sr data")); // Because a VM uses it
+        DrDestroyVmsAction destroy(&connection, {"u-mail"}, {"u-shop"});
+        destroy.RunSync(&session);
+        QVERIFY2(destroy.IsCompleted(), qPrintable(destroy.GetErrorMessage()));
+        const QStringList destroyed = server.takeCalls();
+        QCOMPARE(destroyed.filter("VM.hard_shutdown").size(), 3); // Paused ones
+        QVERIFY(destroyed.contains("VM.power_state_reset OpaqueRef:snap"));
+        DrForgetSrsAction forget(&connection, {"OpaqueRef:sr-data", "OpaqueRef:sr-gone"});
+        forget.RunSync(&session);
+        QVERIFY2(forget.IsCompleted(), qPrintable(forget.GetErrorMessage()));
+        QCOMPARE(server.takeCalls().join(", "), QString("PBD.unplug OpaqueRef:pbd-data-h2, PBD.unplug OpaqueRef:pbd-data-h1, SR.forget OpaqueRef:sr-data"));
+        QCOMPARE(server.state(), QString("sr mails"));
+
+        // A configuration that can't be read is reported, and one that the pool writes to is left out
+        server.attach("data");
+        server.failures["VDI.open_database"] = QJsonArray{"COULD_NOT_IMPORT_DATABASE", "too old"};
+        DrLoadMetadataAction broken(&connection, {"u-data"});
+        broken.RunSync(&session);
+        QVERIFY(broken.IsCompleted());
+        QCOMPARE(broken.GetPools().size(), 0);
+        QCOMPARE(broken.GetErrors().size(), 1);
+        QVERIFY(problems(DrWizardType::Failover).endsWith("(unfixable)"));
+        server.set("vbd", "OpaqueRef:vbd", {{"currently_attached", true}});
+        server.set("vdi", "OpaqueRef:vdi-meta", {{"VBDs", QJsonArray{"OpaqueRef:vbd"}}});
+        DrLoadMetadataAction own(&connection, {"u-data"});
+        own.RunSync(&session);
+        QCOMPARE(own.GetErrors().size() + own.GetPools().size(), 0);
+
+        QCOMPARE(server.openDatabases, 0);
+        QCOMPARE(server.complaints.join(", "), QString());
     }
 
     void workbookContainsTextAndNumbers()

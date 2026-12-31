@@ -12,6 +12,7 @@ SOURCES += \
 HEADERS += \
     test_helpers.h \
     test_ovfdata.h \
+    test_drserver.h \
     test_transportserver.h
 
 RESOURCES += \

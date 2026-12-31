@@ -83,6 +83,11 @@ namespace XenAPI
             static QVariantMap get_record(Session* session, const QString& vdi);
             static QVariantList get_all(Session* session);
             static QVariantMap get_all_records(Session* session);
+            //! The records that match an expression, for example: field "type" = "metadata"
+            static QVariantMap get_all_records_where(Session* session, const QString& expression);
+
+            //! Loads the pool configuration stored on a metadata VDI. Returns a session for reading it, see DrDatabase
+            static QString open_database(Session* session, const QString& vdi);
     };
 
 } // namespace XenAPI

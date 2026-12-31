@@ -188,6 +188,8 @@ namespace XenAPI
              * @param applianceRef OpaqueRef of VM_appliance to destroy
              */
             static void destroy(Session* session, const QString& applianceRef);
+
+            static QString get_by_uuid(Session* session, const QString& uuid);
     };
 
 } // namespace XenAPI

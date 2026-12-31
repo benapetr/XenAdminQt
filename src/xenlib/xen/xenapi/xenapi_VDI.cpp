@@ -410,4 +410,32 @@ namespace XenAPI
         return api.ParseJsonRpcResponse(response).toMap();
     }
 
+    QVariantMap VDI::get_all_records_where(Session* session, const QString& expression)
+    {
+        if (!session || !session->IsLoggedIn())
+            throw std::runtime_error("Not connected to XenServer");
+
+        QVariantList params;
+        params << session->GetSessionID() << expression;
+
+        XenRpcAPI api(session);
+        QByteArray request = api.BuildJsonRpcCall("VDI.get_all_records_where", params);
+        QByteArray response = session->SendApiRequest(request);
+        return api.ParseJsonRpcResponse(response).toMap();
+    }
+
+    QString VDI::open_database(Session* session, const QString& vdi)
+    {
+        if (!session || !session->IsLoggedIn())
+            throw std::runtime_error("Not connected to XenServer");
+
+        QVariantList params;
+        params << session->GetSessionID() << vdi;
+
+        XenRpcAPI api(session);
+        QByteArray request = api.BuildJsonRpcCall("VDI.open_database", params);
+        QByteArray response = session->SendApiRequest(request);
+        return api.ParseJsonRpcResponse(response).toString();
+    }
+
 } // namespace XenAPI

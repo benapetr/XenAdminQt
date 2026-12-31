@@ -404,4 +404,46 @@ namespace XenAPI
         return api.ParseJsonRpcResponse(response).toString();
     }
 
+    void SR::assert_supports_database_replication(Session* session, const QString& sr)
+    {
+        if (!session || !session->IsLoggedIn())
+            throw std::runtime_error("Not connected to XenServer");
+
+        QVariantList params;
+        params << session->GetSessionID() << sr;
+
+        XenRpcAPI api(session);
+        QByteArray request = api.BuildJsonRpcCall("SR.assert_supports_database_replication", params);
+        QByteArray response = session->SendApiRequest(request);
+        api.ParseJsonRpcResponse(response); // Throws on failure
+    }
+
+    void SR::enable_database_replication(Session* session, const QString& sr)
+    {
+        if (!session || !session->IsLoggedIn())
+            throw std::runtime_error("Not connected to XenServer");
+
+        QVariantList params;
+        params << session->GetSessionID() << sr;
+
+        XenRpcAPI api(session);
+        QByteArray request = api.BuildJsonRpcCall("SR.enable_database_replication", params);
+        QByteArray response = session->SendApiRequest(request);
+        api.ParseJsonRpcResponse(response); // Throws on failure
+    }
+
+    void SR::disable_database_replication(Session* session, const QString& sr)
+    {
+        if (!session || !session->IsLoggedIn())
+            throw std::runtime_error("Not connected to XenServer");
+
+        QVariantList params;
+        params << session->GetSessionID() << sr;
+
+        XenRpcAPI api(session);
+        QByteArray request = api.BuildJsonRpcCall("SR.disable_database_replication", params);
+        QByteArray response = session->SendApiRequest(request);
+        api.ParseJsonRpcResponse(response); // Throws on failure
+    }
+
 } // namespace XenAPI
