@@ -47,6 +47,7 @@
 #include "newsrwizard.h"
 #include "../globals.h"
 #include "ui_newsrwizard.h"
+#include "iscsideviceconfigdialog.h"
 
 #include "../mainwindow.h"
 #include "../widgets/wizardnavigationpane.h"
@@ -1360,14 +1361,7 @@ void NewSRWizard::scanIscsiLuns()
         for (int i = 0; i < this->m_discoveredLuns.size(); ++i)
         {
             const IscsiLunInfo& lun = this->m_discoveredLuns.at(i);
-            QString text = lun.lunId >= 0 ? tr("LUN %1").arg(lun.lunId) : tr("LUN");
-            if (!lun.serial.isEmpty())
-                text += QString(": %1").arg(lun.serial);
-            if (lun.size >= 0)
-                text += QString(": %1").arg(Misc::FormatSize(lun.size));
-            if (!lun.vendor.isEmpty())
-                text += QString(" (%1)").arg(lun.vendor);
-            this->ui->iscsiLunComboBox->addItem(text, i);
+            this->ui->iscsiLunComboBox->addItem(IscsiDeviceConfigDialog::DescribeLun(lun), i);
         }
         this->ui->iscsiLunComboBox->setEnabled(true);
     }

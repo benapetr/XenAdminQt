@@ -206,6 +206,8 @@ set(XENADMIN_SOURCES
     dialogs/adpasswordprompt.ui
     dialogs/newvmappliancewizard.cpp
     dialogs/drconfiguredialog.cpp
+    dialogs/drfailoverwizard.cpp
+    dialogs/iscsideviceconfigdialog.cpp
     dialogs/vmappliancesdialog.cpp
     dialogs/newpolicywizard.cpp
     dialogs/scheduledsnapshotsdialog.cpp
@@ -214,6 +216,8 @@ set(XENADMIN_SOURCES
     dialogs/vmappliancesdialog.ui
     dialogs/newvmappliancewizard.ui
     dialogs/drconfiguredialog.ui
+    dialogs/drfailoverwizard.ui
+    dialogs/iscsideviceconfigdialog.ui
     dialogs/attachusbdialog.ui
     dialogs/attachvirtualdiskdialog.ui
     dialogs/ballooningdialog.cpp

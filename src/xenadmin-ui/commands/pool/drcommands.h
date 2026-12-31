@@ -59,4 +59,16 @@ class DRConfigureCommand : public DRCommand
         QString MenuText() const override;
 };
 
+//! Recovers the VMs of another pool from its mirrored storage
+class DisasterRecoveryCommand : public DRCommand
+{
+    Q_OBJECT
+
+    public:
+        explicit DisasterRecoveryCommand(MainWindow* mainWindow, QObject* parent = nullptr);
+
+        void Run() override;
+        QString MenuText() const override;
+};
+
 #endif // DRCOMMANDS_H

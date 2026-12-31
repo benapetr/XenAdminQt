@@ -1290,6 +1290,7 @@ void ContextMenuBuilder::buildPoolContextMenu(QMenu* menu, QSharedPointer<Pool> 
     {
         QMenu* drMenu = menu->addMenu(QIcon(":/icons/empty_icon.png"), tr("Disaster Recovery"));
         this->addCommand(drMenu, drConfigureCmd);
+        this->addCommand(drMenu, new DisasterRecoveryCommand(this->m_mainWindow, this));
     }
 
     this->addSeparator(menu);

@@ -28,6 +28,7 @@
 #include "drcommands.h"
 #include "../../mainwindow.h"
 #include "../../dialogs/drconfiguredialog.h"
+#include "../../dialogs/drfailoverwizard.h"
 #include "xenlib/xen/actions/delegatedasyncoperation.h"
 #include "xenlib/xen/network/connection.h"
 #include "xenlib/xen/pool.h"
@@ -101,4 +102,18 @@ void DRConfigureCommand::Run()
     add(dialog.GetSrsToEnable(), true);
     if (!actions.isEmpty())
         this->RunMultipleActions(actions, tr("Configuring DR"), QString(), QString(), true);
+}
+
+DisasterRecoveryCommand::DisasterRecoveryCommand(MainWindow* mainWindow, QObject* parent) : DRCommand(mainWindow, parent)
+{
+}
+
+QString DisasterRecoveryCommand::MenuText() const
+{
+    return tr("&Disaster Recovery Wizard...");
+}
+
+void DisasterRecoveryCommand::Run()
+{
+    DrFailoverWizard::ShowFor(this->getTargetPool(), MainWindow::instance());
 }

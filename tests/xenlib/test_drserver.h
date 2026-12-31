@@ -57,6 +57,7 @@ class DrServer
         QStringList calls; //!< Those that change something, with their main argument
         QMap<QString, QJsonArray> failures; //!< Method, or "method ref" -> error
         int openDatabases = 0;
+        int recoverDelay = 0; //!< How long the call takes that recovers something, in ms
         QStringList complaints; //!< Calls that a real server would not have understood
         QMutex mutex;
 
@@ -67,6 +68,8 @@ class DrServer
             {
                 if (method == "event.from")
                     return this->events(params.at(2).toString(), answer);
+                if (method.endsWith(".recover"))
+                    QThread::msleep(this->recoverDelay);
                 QMutexLocker locker(&this->mutex);
                 QJsonArray error = this->failures.value(method + " " + params.at(1).toString(), this->failures.value(method));
                 if (error.isEmpty())
@@ -329,6 +332,9 @@ class DrServer
                 for (auto it = database[type].constBegin(); it != database[type].constEnd(); ++it)
                     all[it.key()] = it.value();
                 answer = all;
+            } else if (name == "get_all")
+            {
+                answer = QJsonArray::fromStringList(database[type].keys());
             } else if (method == "VDI.get_all_records_where")
             {
                 if (ref != "field \"type\" = \"metadata\"")
@@ -391,6 +397,16 @@ class DrServer
                         this->forget(sr);
                 }
                 this->pool["dr_task"].remove(ref);
+            } else if (method.endsWith("SR.probe") && params.at(3).toString() == "lvmoiscsi" && !params.at(2).toObject().contains("SCSIid"))
+            {
+                // The storage driver lists what there is if a parameter is missing
+                QJsonArray error{"SR_BACKEND_FAILURE_107", "", "missing", "<?xml version=\"1.0\" ?><iscsi-target><LUN><LUNid>0</LUNid><SCSIid>scsi-data</SCSIid></LUN>"
+                                                                          "<LUN><LUNid>1</LUNid><size>1024</size><SCSIid>scsi-mails</SCSIid></LUN></iscsi-target>"};
+                if (!params.at(2).toObject().contains("targetIQN"))
+                    error = {"SR_BACKEND_FAILURE_96", "", "missing", "<?xml version=\"1.0\" ?><iscsi-target-iqns><TGT><Index>0</Index><IPAddress>10.0.0.1</IPAddress><TargetIQN>iqn.a</TargetIQN></TGT></iscsi-target-iqns>"};
+                if (!method.startsWith("Async."))
+                    return error;
+                answer = this->task(error);
             } else if (method == "Async.SR.probe")
             {
                 const QString device = params.at(2).toObject()["SCSIid"].toString().mid(5);
@@ -427,6 +443,12 @@ class DrServer
                 this->set("vm", ref, {{"power_state", "Halted"}});
                 if (method.startsWith("Async."))
                     answer = this->task({});
+            } else if (method == "Async.VM_appliance.shutdown" || method == "Async.VM_appliance.hard_shutdown")
+            {
+                this->calls << method + " " + ref;
+                for (const QJsonValue& vm : this->pool["vm_appliance"][ref]["VMs"].toArray())
+                    this->set("vm", vm.toString(), {{"power_state", "Halted"}});
+                answer = this->task({});
             } else if (method == "VM.destroy")
             {
                 this->calls << method + " " + ref;

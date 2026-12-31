@@ -4078,6 +4078,7 @@ void MainWindow::initializeCommands()
     this->m_commands["AssignToVMSS"] = new AssignToGroupCommand(VMGroup::Kind::VMSS, this, this);
     this->m_commands["HADisable"] = new HADisableCommand(this, this);
     this->m_commands["DRConfigure"] = new DRConfigureCommand(this, this);
+    this->m_commands["DisasterRecovery"] = new DisasterRecoveryCommand(this, this);
     this->m_commands["DisconnectPool"] = new DisconnectPoolCommand(this, this);
     this->m_commands["RotatePoolSecret"] = new RotatePoolSecretCommand(this, this);
     this->m_commands["EnableTlsVerification"] = new EnableTlsVerificationCommand(this, this);
@@ -4232,6 +4233,7 @@ void MainWindow::connectMenuActions()
     });
     connect(this->ui->toolStripMenuItemHaDisable, &QAction::triggered, this, &MainWindow::onHADisable);
     connect(this->ui->drConfigureToolStripMenuItem, &QAction::triggered, this, [this]() { this->m_commands["DRConfigure"]->Run(); });
+    connect(this->ui->drWizardToolStripMenuItem, &QAction::triggered, this, [this]() { this->m_commands["DisasterRecovery"]->Run(); });
     connect(this->ui->changePoolPasswordToolStripMenuItem, &QAction::triggered, this, &MainWindow::onChangeServerPassword);
     connect(this->ui->rotatePoolSecretToolStripMenuItem, &QAction::triggered, this, &MainWindow::onRotatePoolSecret);
     connect(this->ui->exportResourceDataToolStripMenuItem, &QAction::triggered, this, [this]() { this->m_commands["ExportResourceReport"]->Run(); });
