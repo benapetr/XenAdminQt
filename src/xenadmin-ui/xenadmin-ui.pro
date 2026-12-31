@@ -76,6 +76,7 @@ SOURCES += \
     dialogs/roleselectiondialog.cpp \
     dialogs/resolvingsubjectsdialog.cpp \
     dialogs/newvmappliancewizard.cpp \
+    dialogs/drconfiguredialog.cpp \
     dialogs/vmappliancesdialog.cpp \
     dialogs/newpolicywizard.cpp \
     dialogs/scheduledsnapshotsdialog.cpp \
@@ -292,6 +293,7 @@ SOURCES += \
     commands/pool/disconnectpoolcommand.cpp \
     commands/pool/hacommand.cpp \
     commands/pool/haconfigurecommand.cpp \
+    commands/pool/drcommands.cpp \
     commands/pool/hadisablecommand.cpp \
     commands/network/newnetworkcommand.cpp \
     commands/network/networkpropertiescommand.cpp \
@@ -427,6 +429,7 @@ HEADERS += \
     dialogs/roleselectiondialog.h \
     dialogs/resolvingsubjectsdialog.h \
     dialogs/newvmappliancewizard.h \
+    dialogs/drconfiguredialog.h \
     dialogs/vmappliancesdialog.h \
     dialogs/newpolicywizard.h \
     dialogs/scheduledsnapshotsdialog.h \
@@ -652,6 +655,7 @@ HEADERS += \
     commands/pool/disconnectpoolcommand.h \
     commands/pool/hacommand.h \
     commands/pool/haconfigurecommand.h \
+    commands/pool/drcommands.h \
     commands/pool/hadisablecommand.h \
     commands/network/newnetworkcommand.h \
     commands/network/networkpropertiescommand.h \
@@ -757,6 +761,7 @@ FORMS += \
     dialogs/roleselectiondialog.ui \
     dialogs/resolvingsubjectsdialog.ui \
     dialogs/newvmappliancewizard.ui \
+    dialogs/drconfiguredialog.ui \
     dialogs/vmappliancesdialog.ui \
     dialogs/newpolicywizard.ui \
     dialogs/scheduledsnapshotsdialog.ui \

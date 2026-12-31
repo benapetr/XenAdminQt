@@ -56,6 +56,7 @@
 #include "pool/addselectedhosttopoolmenu.h"
 #include "pool/addhosttoselectedpoolmenu.h"
 #include "pool/haconfigurecommand.h"
+#include "pool/drcommands.h"
 #include "pool/hadisablecommand.h"
 #include "vm/startvmcommand.h"
 #include "vm/stopvmcommand.h"
@@ -1283,6 +1284,13 @@ void ContextMenuBuilder::buildPoolContextMenu(QMenu* menu, QSharedPointer<Pool> 
     // C# items.AddIfEnabled(new VMGroupCommand<VMSS>(...)) and <VM_appliance>
     this->addCommand(menu, new ManageVMGroupsCommand(VMGroup::Kind::VMSS, this->m_mainWindow, this));
     this->addCommand(menu, new ManageVMGroupsCommand(VMGroup::Kind::VMAppliance, this->m_mainWindow, this));
+
+    auto* drConfigureCmd = new DRConfigureCommand(this->m_mainWindow, this);
+    if (drConfigureCmd->CanRun())
+    {
+        QMenu* drMenu = menu->addMenu(QIcon(":/icons/empty_icon.png"), tr("Disaster Recovery"));
+        this->addCommand(drMenu, drConfigureCmd);
+    }
 
     this->addSeparator(menu);
 

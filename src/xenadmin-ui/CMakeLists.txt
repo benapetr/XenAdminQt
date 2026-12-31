@@ -43,6 +43,7 @@ set(XENADMIN_SOURCES
     commands/pool/disconnectpoolcommand.cpp
     commands/pool/hacommand.cpp
     commands/pool/haconfigurecommand.cpp
+    commands/pool/drcommands.cpp
     commands/pool/hadisablecommand.cpp
     commands/pool/newpoolcommand.cpp
     commands/pool/poolcommand.cpp
@@ -204,6 +205,7 @@ set(XENADMIN_SOURCES
     dialogs/roleselectiondialog.ui
     dialogs/adpasswordprompt.ui
     dialogs/newvmappliancewizard.cpp
+    dialogs/drconfiguredialog.cpp
     dialogs/vmappliancesdialog.cpp
     dialogs/newpolicywizard.cpp
     dialogs/scheduledsnapshotsdialog.cpp
@@ -211,6 +213,7 @@ set(XENADMIN_SOURCES
     dialogs/newpolicywizard.ui
     dialogs/vmappliancesdialog.ui
     dialogs/newvmappliancewizard.ui
+    dialogs/drconfiguredialog.ui
     dialogs/attachusbdialog.ui
     dialogs/attachvirtualdiskdialog.ui
     dialogs/ballooningdialog.cpp
