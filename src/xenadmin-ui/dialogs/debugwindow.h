@@ -38,7 +38,6 @@ namespace Ui
 {
     class DebugWindow;
 }
-class QTextEdit;
 QT_END_NAMESPACE
 
 class DebugWindow : public QDialog

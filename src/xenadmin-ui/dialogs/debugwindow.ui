@@ -190,7 +190,7 @@
     </widget>
    </item>
    <item>
-    <widget class="QTextEdit" name="logTextEdit">
+    <widget class="QPlainTextEdit" name="logTextEdit">
      <property name="font">
       <font>
        <family>Consolas</family>
@@ -198,7 +198,7 @@
       </font>
      </property>
      <property name="lineWrapMode">
-      <enum>QTextEdit::LineWrapMode::NoWrap</enum>
+      <enum>QPlainTextEdit::LineWrapMode::NoWrap</enum>
      </property>
      <property name="readOnly">
       <bool>true</bool>

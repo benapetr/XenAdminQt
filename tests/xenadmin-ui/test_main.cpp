@@ -9,7 +9,7 @@
 #include "dialogs/savesearchdialog.h"
 #include "dialogs/debugwindow.h"
 #include "dialogs/closewithconnection.h"
-#include <QTextEdit>
+#include <QPlainTextEdit>
 #include <QTextDocument>
 #include "settingspanels/perfmonalertoptionspage.h"
 #include "settingspanels/customfieldsdisplaypage.h"
@@ -180,7 +180,7 @@ private slots:
         settings.SetDebugConsoleMaxLines(10000);
         DebugWindow window;
         window.toggleAutoScroll(false);
-        QTextEdit* log = window.findChild<QTextEdit*>("logTextEdit");
+        QPlainTextEdit* log = window.findChild<QPlainTextEdit*>("logTextEdit");
         QLabel* counter = window.findChild<QLabel*>("messageCountLabel");
         QVERIFY(log);
         QVERIFY(counter);

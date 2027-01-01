@@ -16,6 +16,9 @@ are omitted.
 
 - The panel for editing a search was white on white in dark mode.
 - Dismissing many alerts froze the application until the server had removed all of them.
+- The application became slower after running for a while: once the debug window had
+  collected its maximum number of lines, each new line took 60 times as long, even
+  while the window was closed.
 - Consoles could stay black after opening until a key was pressed or the mouse was clicked.
 - The Choose Columns button of the Search tab was hardly visible and did nothing.
   It is now next to Export... and shows and hides columns. All buttons with a

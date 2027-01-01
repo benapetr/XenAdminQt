@@ -36,8 +36,7 @@
 #include <QStandardPaths>
 #include <QDir>
 #include <QFileInfo>
-#include <QTextEdit>
-#include <QTextDocument>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QShortcut>
 #include <QKeySequence>
@@ -222,14 +221,14 @@ void DebugWindow::applyLogFontSize(int pointSize)
 
 void DebugWindow::updateHistoryLimit()
 {
-    this->ui->logTextEdit->document()->setMaximumBlockCount(SettingsManager::instance().GetDebugConsoleMaxLines());
+    this->ui->logTextEdit->setMaximumBlockCount(SettingsManager::instance().GetDebugConsoleMaxLines());
     this->updateMessageCount();
 }
 
 void DebugWindow::updateMessageCount()
 {
-    const int limit = this->ui->logTextEdit->document()->maximumBlockCount();
-    const QString countText = limit > 0 && this->m_messageCount > 0 && this->ui->logTextEdit->document()->blockCount() >= limit
+    const int limit = this->ui->logTextEdit->maximumBlockCount();
+    const QString countText = limit > 0 && this->m_messageCount > 0 && this->ui->logTextEdit->blockCount() >= limit
         ? tr("Messages: %1 (last %2 lines)").arg(this->m_messageCount).arg(limit)
         : tr("Messages: %1").arg(this->m_messageCount);
     this->ui->messageCountLabel->setText(countText);
@@ -239,7 +238,11 @@ void DebugWindow::appendMessage(const QString& message)
 {
     if (this->ui->logTextEdit)
     {
-        this->ui->logTextEdit->append(message);
+        // Not a QTextEdit: with a full history, that lays out the whole log again for each new line
+        if (Qt::mightBeRichText(message))
+            this->ui->logTextEdit->appendHtml(message);
+        else
+            this->ui->logTextEdit->appendPlainText(message);
         this->m_messageCount++;
         this->updateMessageCount();
 
