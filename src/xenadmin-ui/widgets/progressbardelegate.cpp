@@ -79,7 +79,7 @@ void ProgressBarDelegate::paint(QPainter* painter, const QStyleOptionViewItem& o
     QRect barRect(barX, barY, BAR_WIDTH, BAR_HEIGHT);
 
     // Draw progress bar
-    drawProgressBar(painter, barRect, percent);
+    DrawBar(painter, barRect, percent);
 
     // Draw text below the bar (centered)
     QRect textRect(option.rect.x(), barY + BAR_HEIGHT + 2,
@@ -128,8 +128,7 @@ QString ProgressBarDelegate::getText(const QModelIndex& index) const
     return index.data(Qt::DisplayRole).toString();
 }
 
-void ProgressBarDelegate::drawProgressBar(QPainter* painter, const QRect& barRect,
-                                          int percent) const
+void ProgressBarDelegate::DrawBar(QPainter* painter, const QRect& barRect, int percent)
 {
     // C# usagebar image analysis:
     // - Background: RGB(224, 224, 224) = #E0E0E0

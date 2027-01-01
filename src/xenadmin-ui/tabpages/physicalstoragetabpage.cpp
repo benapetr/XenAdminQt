@@ -52,6 +52,7 @@
 #include "../settingsmanager.h"
 #include "../widgets/sizetableitem.h"
 #include "../widgets/tableclipboardutils.h"
+#include "../widgets/usagebardelegate.h"
 #include "xenlib/operations/parallelaction.h"
 
 PhysicalStorageTabPage::PhysicalStorageTabPage(QWidget* parent) : BaseTabPage(parent), ui(new Ui::PhysicalStorageTabPage)
@@ -62,6 +63,7 @@ PhysicalStorageTabPage::PhysicalStorageTabPage(QWidget* parent) : BaseTabPage(pa
     this->ui->storageTable->setSortingEnabled(true);
     this->ui->storageTable->setIconSize(QSize(16, 16));
     this->ui->storageTable->setColumnWidth(0, 24);
+    this->ui->storageTable->setItemDelegateForColumn(5, new UsageBarDelegate(this->ui->storageTable));
 
     // Make table read-only (C# PhysicalStoragePage has ReadOnly = true)
     this->ui->storageTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -193,7 +195,9 @@ void PhysicalStorageTabPage::populateStorage()
         table->setItem(row, 2, new QTableWidgetItem(sr->GetDescription()));
         table->setItem(row, 3, new QTableWidgetItem(XenSearch::PropertyAccessors::EnumDisplayName(XenSearch::PropertyNames::sr_type, sr->GetType())));
         table->setItem(row, 4, new QTableWidgetItem(sr->IsShared() ? "Yes" : "No"));
-        table->setItem(row, 5, new SizeTableItem(usageText, qRound64(percent * 10))); // Sorted by the percentage, as in C#
+        auto* usageItem = new SizeTableItem(usageText, qRound64(percent * 10)); // Sorted by the percentage, as in C#
+        usageItem->setData(UsageBarDelegate::PercentRole, UsageBarDelegate::Percent(physicalUtilisation, physicalSize));
+        table->setItem(row, 5, usageItem);
         table->setItem(row, 6, new SizeTableItem(Misc::FormatSize(physicalSize), physicalSize));
         table->setItem(row, 7, new SizeTableItem(Misc::FormatSize(virtualAllocation), virtualAllocation));
     }

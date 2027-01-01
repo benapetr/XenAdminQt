@@ -36,6 +36,7 @@
 #include "xen/sr.h"
 #include "xen/vdi.h"
 #include "../widgets/tableclipboardutils.h"
+#include "../widgets/usagebardelegate.h"
 #include <QHeaderView>
 #include <QTableWidgetItem>
 
@@ -68,6 +69,7 @@ SrPicker::SrPicker(QWidget* parent) : QWidget(parent), ui(new Ui::SrPicker), m_c
 
     // Configure table
     this->ui->srTable->horizontalHeader()->setStretchLastSection(true);
+    this->ui->srTable->setItemDelegateForColumn(1, new UsageBarDelegate(this->ui->srTable));
     this->ui->srTable->setSelectionMode(QAbstractItemView::SingleSelection);
     this->ui->srTable->setSelectionBehavior(QAbstractItemView::SelectRows);
     this->ui->srTable->horizontalHeader()->setSortIndicatorShown(true);
@@ -207,6 +209,7 @@ void SrPicker::addSR(const QSharedPointer<SR>& sr)
 
     QTableWidgetItem* statusItem = new SrPickerTableItem(statusText);
     statusItem->setData(kRoleSrEnabled, rowEnabled);
+    statusItem->setData(UsageBarDelegate::PercentRole, UsageBarDelegate::Percent(item.physicalSize - item.freeSpace, item.physicalSize));
     if (!rowEnabled)
     {
         statusItem->setFlags(statusItem->flags() & ~Qt::ItemIsEnabled);
@@ -264,6 +267,7 @@ void SrPicker::updateSRItem(const QString& srRef)
             {
                 statusItem->setText(statusText);
                 statusItem->setData(kRoleSrEnabled, rowEnabled);
+                statusItem->setData(UsageBarDelegate::PercentRole, UsageBarDelegate::Percent(item.physicalSize - item.freeSpace, item.physicalSize));
                 if (!rowEnabled)
                     statusItem->setFlags(statusItem->flags() & ~Qt::ItemIsEnabled);
                 else

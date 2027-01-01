@@ -67,6 +67,13 @@ class ProgressBarDelegate : public QStyledItemDelegate
 
         QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override;
 
+        //! Draws the bar alone: background, border and the filled part
+        static void DrawBar(QPainter* painter, const QRect& barRect, int percent);
+
+        // Visual constants matching C# usagebar images (70x8 pixels)
+        static constexpr int BAR_HEIGHT = 8;
+        static constexpr int BAR_WIDTH = 70;
+
     private:
         // Helper: Get percentage value from model (stored in Qt::UserRole)
         int getPercentage(const QModelIndex& index) const;
@@ -74,15 +81,9 @@ class ProgressBarDelegate : public QStyledItemDelegate
         // Helper: Get display text from model (e.g., "22% of 8 CPUs")
         QString getText(const QModelIndex& index) const;
 
-        // Helper: Draw the progress bar background and fill
-        void drawProgressBar(QPainter* painter, const QRect& barRect, int percent) const;
-
         // Helper: Draw the text overlay centered on the bar
         void drawText(QPainter* painter, const QRect& textRect, const QString& text, const QColor& textColor) const;
 
-        // Visual constants matching C# usagebar images (70x8 pixels)
-        static constexpr int BAR_HEIGHT = 8;
-        static constexpr int BAR_WIDTH = 70;
         static constexpr int VERTICAL_MARGIN = 2; // Space above/below bar
 };
 

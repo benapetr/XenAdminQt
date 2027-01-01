@@ -333,6 +333,7 @@ SOURCES += \
     widgets/vmmemoryrow.cpp \
     controls/hostmemoryrow.cpp \
     widgets/progressbardelegate.cpp \
+    widgets/usagebardelegate.cpp \
     widgets/verticaltabwidget.cpp \
     navigation/navigationpane.cpp \
     navigation/navigationview.cpp \
@@ -692,6 +693,7 @@ HEADERS += \
     widgets/vmmemoryrow.h \
     controls/hostmemoryrow.h \
     widgets/progressbardelegate.h \
+    widgets/usagebardelegate.h \
     widgets/verticaltabwidget.h \
     navigation/navigationpane.h \
     navigation/navigationview.h \

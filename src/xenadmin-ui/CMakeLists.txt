@@ -465,6 +465,7 @@ set(XENADMIN_SOURCES
     widgets/notificationsview.cpp
     widgets/notificationsview.ui
     widgets/progressbardelegate.cpp
+    widgets/usagebardelegate.cpp
     widgets/tableclipboardutils.cpp
     widgets/verticaltabwidget.cpp
     widgets/vmmemorycontrols.cpp

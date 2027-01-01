@@ -7,6 +7,11 @@ are omitted.
 
 ## [Unreleased]
 
+### Added
+
+- The Storage tab of servers and pools and the storage lists in dialogs show a bar
+  with how full each storage repository is, in front of the numbers.
+
 ### Fixed
 
 - Fixed steadily increasing memory use during background tree refreshes by
