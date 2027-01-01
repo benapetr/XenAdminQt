@@ -1,3 +1,12 @@
+xenadmin-qt (0.3.0) unstable; urgency=medium
+
+  * Third beta release.
+  * Improve long-running session stability, memory use, and UI responsiveness.
+  * Expand host memory management, server backup and restore, and reporting.
+  * Fix storage, console, task lifecycle, and role-based permission handling.
+
+ -- Petr Bena <petr@bena.rocks>  Fri, 01 Jan 2027 18:53:01 +0100
+
 xenadmin-qt (0.2.0) unstable; urgency=medium
 
   * Second beta release.

@@ -5,7 +5,7 @@ still beta software; entries focus on features, behavior changes, bug fixes,
 and supported build or packaging targets. Pure refactoring and routine cleanup
 are omitted.
 
-## [Unreleased]
+## [v0.3.0-beta] - 2027-01-01
 
 ### Added
 
