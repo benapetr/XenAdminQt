@@ -74,6 +74,9 @@ HEADERS += \
     utils/downloadfileaction.h \
     utils/tcpkeepalive.h \
     xen/actions/vm/vmstartaction.h \
+    xen/actions/dr/drdatabase.h \
+    xen/actions/dr/dractions.h \
+    xen/actions/dr/drprecheckaction.h \
     xen/xenapi/xenapi_Blob.h \
     xen/xenapi/xenapi_Bond.h \
     xen/xenapi/xenapi_Certificate.h \
@@ -85,6 +88,7 @@ HEADERS += \
     xen/xenapi/xenapi_Network.h \
     xen/xenapi/xenapi_VLAN.h \
     xen/xenapi/xenapi_Tunnel.h \
+    xen/xenapi/xenapi_DR_task.h \
     xen/xenapi/xenapi_Network_sriov.h \
     xen/xenapi/xenapi_PBD.h \
     xen/xenapi/xenapi_PGPU.h \
@@ -395,6 +399,7 @@ SOURCES += \
     xen/xenapi/xenapi_Network.cpp \
     xen/xenapi/xenapi_VLAN.cpp \
     xen/xenapi/xenapi_Tunnel.cpp \
+    xen/xenapi/xenapi_DR_task.cpp \
     xen/xenapi/xenapi_Network_sriov.cpp \
     xen/xenapi/xenapi_PBD.cpp \
     xen/xenapi/xenapi_PGPU.cpp \
@@ -501,6 +506,9 @@ SOURCES += \
     xen/actions/sr/srtrimaction.cpp \
     xen/actions/sr/iscsipopulateactions.cpp \
     xen/actions/sr/srprobeaction.cpp \
+    xen/actions/dr/drdatabase.cpp \
+    xen/actions/dr/dractions.cpp \
+    xen/actions/dr/drprecheckaction.cpp \
     xen/actions/sr/srscanaction.cpp \
     xen/actions/sr/srrefreshaction.cpp \
     xen/actions/sr/detachsraction.cpp \

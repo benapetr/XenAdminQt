@@ -810,6 +810,11 @@ namespace XenAPI
             //! VM.get_possible_hosts: hosts the VM could run on
             static QStringList get_possible_hosts(Session* session, const QString& vm);
 
+            static QString get_by_uuid(Session* session, const QString& uuid);
+
+            //! Marks the VM as halted without touching anything else, so the image of a suspended VM is kept
+            static void power_state_reset(Session* session, const QString& vm);
+
         private:
             VM() = delete; // Static class, no instances
             ~VM() = delete;

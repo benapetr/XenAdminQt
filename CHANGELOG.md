@@ -11,6 +11,14 @@ are omitted.
 
 - The Storage tab of servers and pools and the storage lists in dialogs show a bar
   with how full each storage repository is, in front of the numbers.
+- Disaster recovery can be configured: Pool > Disaster Recovery > Configure...
+  selects the storage repositories on which a pool keeps a copy of its VM
+  configuration, so that its VMs can be recovered in another pool.
+- Added the Disaster Recovery wizard, which recovers the vApps and VMs of another
+  pool from its mirrored storage: failover, failback, and a test failover that
+  removes what it recovered at the end. It finds storage repositories on
+  iSCSI targets and Fibre Channel adapters, and checks before it starts what
+  would prevent the recovery. This has not been tried on real servers yet.
 
 ### Fixed
 

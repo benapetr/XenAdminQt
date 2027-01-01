@@ -107,6 +107,9 @@ set(XENLIB_SOURCES
     xen/actions/sr/srintroduceaction.cpp
     xen/actions/sr/iscsipopulateactions.cpp
     xen/actions/sr/srprobeaction.cpp
+    xen/actions/dr/drdatabase.cpp
+    xen/actions/dr/dractions.cpp
+    xen/actions/dr/drprecheckaction.cpp
     xen/actions/sr/srreattachaction.cpp
     xen/actions/sr/srrefreshaction.cpp
     xen/actions/sr/srrepairaction.cpp
@@ -284,6 +287,7 @@ set(XENLIB_SOURCES
     xen/xenapi/xenapi_SR.cpp
     xen/xenapi/xenapi_Task.cpp
     xen/xenapi/xenapi_Tunnel.cpp
+    xen/xenapi/xenapi_DR_task.cpp
     xen/xenapi/xenapi_UserDetails.cpp
     xen/xenapi/xenapi_VBD.cpp
     xen/xenapi/xenapi_VDI.cpp

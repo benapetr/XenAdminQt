@@ -1,0 +1,494 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>DrFailoverWizard</class>
+ <widget class="QWizard" name="DrFailoverWizard">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>860</width>
+    <height>600</height>
+   </rect>
+  </property>
+  <property name="windowTitle">
+   <string>Disaster Recovery</string>
+  </property>
+  <widget class="RbacWarningPage" name="pageRbac"/>
+  <widget class="DrWizardPage" name="pageWelcome">
+   <property name="title">
+    <string>What do you want to do?</string>
+   </property>
+   <layout class="QVBoxLayout" name="pageWelcomeLayout">
+    <item>
+     <widget class="QLabel" name="labelWelcome">
+      <property name="text">
+       <string>Welcome to the Disaster Recovery wizard. What do you want to do?</string>
+      </property>
+      <property name="wordWrap">
+       <bool>true</bool>
+      </property>
+     </widget>
+    </item>
+    <item>
+     <widget class="QRadioButton" name="radioFailover">
+      <property name="text">
+       <string>&amp;Failover</string>
+      </property>
+     </widget>
+    </item>
+    <item>
+     <widget class="QLabel" name="labelFailover">
+      <property name="text">
+       <string></string>
+      </property>
+      <property name="wordWrap">
+       <bool>true</bool>
+      </property>
+      <property name="indent">
+       <number>24</number>
+      </property>
+     </widget>
+    </item>
+    <item>
+     <widget class="QRadioButton" name="radioFailback">
+      <property name="text">
+       <string>F&amp;ailback</string>
+      </property>
+     </widget>
+    </item>
+    <item>
+     <widget class="QLabel" name="labelFailback">
+      <property name="text">
+       <string>Fail back vApps and virtual machines to your primary data site.</string>
+      </property>
+      <property name="wordWrap">
+       <bool>true</bool>
+      </property>
+      <property name="indent">
+       <number>24</number>
+      </property>
+     </widget>
+    </item>
+    <item>
+     <widget class="QRadioButton" name="radioDryRun">
+      <property name="text">
+       <string>&amp;Test Failover</string>
+      </property>
+     </widget>
+    </item>
+    <item>
+     <widget class="QLabel" name="labelDryRun">
+      <property name="text">
+       <string></string>
+      </property>
+      <property name="wordWrap">
+       <bool>true</bool>
+      </property>
+      <property name="indent">
+       <number>24</number>
+      </property>
+     </widget>
+    </item>
+    <item>
+     <spacer name="welcomeSpacer">
+      <property name="orientation">
+       <enum>Qt::Vertical</enum>
+      </property>
+      <property name="sizeHint" stdset="0">
+       <size>
+        <width>20</width>
+        <height>40</height>
+       </size>
+      </property>
+     </spacer>
+    </item>
+   </layout>
+  </widget>
+  <widget class="DrWizardPage" name="pageFirst">
+   <layout class="QVBoxLayout" name="pageFirstLayout">
+    <item>
+     <widget class="QLabel" name="labelFirst1">
+      <property name="text">
+       <string></string>
+      </property>
+      <property name="wordWrap">
+       <bool>true</bool>
+      </property>
+     </widget>
+    </item>
+    <item>
+     <widget class="QLabel" name="labelFirst2">
+      <property name="text">
+       <string></string>
+      </property>
+      <property name="wordWrap">
+       <bool>true</bool>
+      </property>
+     </widget>
+    </item>
+    <item>
+     <widget class="QLabel" name="labelFirst3">
+      <property name="text">
+       <string></string>
+      </property>
+      <property name="wordWrap">
+       <bool>true</bool>
+      </property>
+     </widget>
+    </item>
+    <item>
+     <widget class="QLabel" name="labelFirst4">
+      <property name="text">
+       <string></string>
+      </property>
+      <property name="wordWrap">
+       <bool>true</bool>
+      </property>
+     </widget>
+    </item>
+    <item>
+     <spacer name="firstSpacer">
+      <property name="orientation">
+       <enum>Qt::Vertical</enum>
+      </property>
+      <property name="sizeHint" stdset="0">
+       <size>
+        <width>20</width>
+        <height>40</height>
+       </size>
+      </property>
+     </spacer>
+    </item>
+   </layout>
+  </widget>
+  <widget class="DrWizardPage" name="pageStorage">
+   <property name="title">
+    <string>Locate the storage repositories where your recovery data is stored</string>
+   </property>
+   <layout class="QVBoxLayout" name="pageStorageLayout">
+    <item>
+     <widget class="QLabel" name="labelStorage">
+      <property name="text">
+       <string></string>
+      </property>
+      <property name="wordWrap">
+       <bool>true</bool>
+      </property>
+     </widget>
+    </item>
+    <item>
+     <widget class="QTableWidget" name="srTable">
+      <property name="editTriggers">
+       <set>QAbstractItemView::NoEditTriggers</set>
+      </property>
+      <property name="selectionMode">
+       <enum>QAbstractItemView::SingleSelection</enum>
+      </property>
+      <property name="selectionBehavior">
+       <enum>QAbstractItemView::SelectRows</enum>
+      </property>
+     </widget>
+    </item>
+    <item>
+     <widget class="QProgressBar" name="storageProgress">
+      <property name="maximum">
+       <number>0</number>
+      </property>
+      <property name="textVisible">
+       <bool>false</bool>
+      </property>
+     </widget>
+    </item>
+    <item>
+     <layout class="QHBoxLayout" name="storageButtons">
+      <item>
+       <widget class="QPushButton" name="findSrsButton">
+        <property name="text">
+         <string>Find Storage &amp;Repositories</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <spacer name="storageSpacer">
+        <property name="orientation">
+         <enum>Qt::Horizontal</enum>
+        </property>
+        <property name="sizeHint" stdset="0">
+         <size>
+          <width>40</width>
+          <height>20</height>
+         </size>
+        </property>
+       </spacer>
+      </item>
+      <item>
+       <widget class="QPushButton" name="selectAllSrsButton">
+        <property name="text">
+         <string>&amp;Select All</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QPushButton" name="clearAllSrsButton">
+        <property name="text">
+         <string>&amp;Clear All</string>
+        </property>
+       </widget>
+      </item>
+     </layout>
+    </item>
+   </layout>
+  </widget>
+  <widget class="DrWizardPage" name="pageAppliances">
+   <layout class="QVBoxLayout" name="pageAppliancesLayout">
+    <item>
+     <widget class="QLabel" name="labelAppliances">
+      <property name="text">
+       <string></string>
+      </property>
+      <property name="wordWrap">
+       <bool>true</bool>
+      </property>
+     </widget>
+    </item>
+    <item>
+     <widget class="QLabel" name="labelFound">
+      <property name="text">
+       <string>vApps and VMs found on the mirrored SRs:</string>
+      </property>
+     </widget>
+    </item>
+    <item>
+     <widget class="QTreeWidget" name="applianceTree">
+      <property name="editTriggers">
+       <set>QAbstractItemView::NoEditTriggers</set>
+      </property>
+      <property name="headerHidden">
+       <bool>true</bool>
+      </property>
+     </widget>
+    </item>
+    <item>
+     <layout class="QHBoxLayout" name="applianceButtons">
+      <item>
+       <spacer name="applianceSpacer">
+        <property name="orientation">
+         <enum>Qt::Horizontal</enum>
+        </property>
+        <property name="sizeHint" stdset="0">
+         <size>
+          <width>40</width>
+          <height>20</height>
+         </size>
+        </property>
+       </spacer>
+      </item>
+      <item>
+       <widget class="QPushButton" name="selectAllVmsButton">
+        <property name="text">
+         <string>&amp;Select All</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QPushButton" name="clearAllVmsButton">
+        <property name="text">
+         <string>&amp;Clear All</string>
+        </property>
+       </widget>
+      </item>
+     </layout>
+    </item>
+    <item>
+     <widget class="QGroupBox" name="groupPowerState">
+      <property name="title">
+       <string>Power state after recovery</string>
+      </property>
+      <layout class="QVBoxLayout" name="powerStateLayout">
+       <item>
+        <widget class="QRadioButton" name="radioStart"/>
+       </item>
+       <item>
+        <widget class="QRadioButton" name="radioPaused"/>
+       </item>
+       <item>
+        <widget class="QRadioButton" name="radioDoNotStart"/>
+       </item>
+      </layout>
+     </widget>
+    </item>
+   </layout>
+  </widget>
+  <widget class="DrWizardPage" name="pagePrecheck">
+   <layout class="QVBoxLayout" name="pagePrecheckLayout">
+    <item>
+     <widget class="QLabel" name="labelPrecheck">
+      <property name="text">
+       <string></string>
+      </property>
+      <property name="wordWrap">
+       <bool>true</bool>
+      </property>
+     </widget>
+    </item>
+    <item>
+     <widget class="QProgressBar" name="precheckProgress"/>
+    </item>
+    <item>
+     <widget class="QLabel" name="labelPrecheckStatus"/>
+    </item>
+    <item>
+     <widget class="QTreeWidget" name="precheckTree">
+      <property name="editTriggers">
+       <set>QAbstractItemView::NoEditTriggers</set>
+      </property>
+      <property name="headerHidden">
+       <bool>true</bool>
+      </property>
+      <property name="rootIsDecorated">
+       <bool>false</bool>
+      </property>
+      <property name="columnCount">
+       <number>2</number>
+      </property>
+     </widget>
+    </item>
+    <item>
+     <widget class="QLabel" name="labelPrecheckResult">
+      <property name="text">
+       <string></string>
+      </property>
+      <property name="wordWrap">
+       <bool>true</bool>
+      </property>
+     </widget>
+    </item>
+    <item>
+     <layout class="QHBoxLayout" name="precheckButtons">
+      <item>
+       <widget class="QCheckBox" name="hideSuccessfulCheckBox">
+        <property name="text">
+         <string>&amp;Hide successful pre-checks</string>
+        </property>
+        <property name="checked">
+         <bool>true</bool>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <spacer name="precheckSpacer">
+        <property name="orientation">
+         <enum>Qt::Horizontal</enum>
+        </property>
+        <property name="sizeHint" stdset="0">
+         <size>
+          <width>40</width>
+          <height>20</height>
+         </size>
+        </property>
+       </spacer>
+      </item>
+      <item>
+       <widget class="QPushButton" name="resolveAllButton">
+        <property name="text">
+         <string>&amp;Resolve All</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QPushButton" name="checkAgainButton">
+        <property name="text">
+         <string>&amp;Check Again</string>
+        </property>
+       </widget>
+      </item>
+     </layout>
+    </item>
+   </layout>
+  </widget>
+  <widget class="DrWizardPage" name="pageRecover">
+   <layout class="QVBoxLayout" name="pageRecoverLayout">
+    <item>
+     <widget class="QLabel" name="labelRecover">
+      <property name="text">
+       <string></string>
+      </property>
+      <property name="wordWrap">
+       <bool>true</bool>
+      </property>
+     </widget>
+    </item>
+    <item>
+     <widget class="QTableWidget" name="recoverTable">
+      <property name="editTriggers">
+       <set>QAbstractItemView::NoEditTriggers</set>
+      </property>
+      <property name="selectionMode">
+       <enum>QAbstractItemView::SingleSelection</enum>
+      </property>
+      <property name="selectionBehavior">
+       <enum>QAbstractItemView::SelectRows</enum>
+      </property>
+     </widget>
+    </item>
+    <item>
+     <widget class="QLabel" name="labelOverall"/>
+    </item>
+    <item>
+     <widget class="QProgressBar" name="recoverProgress"/>
+    </item>
+    <item>
+     <layout class="QHBoxLayout" name="recoverButtons">
+      <item>
+       <spacer name="recoverSpacer">
+        <property name="orientation">
+         <enum>Qt::Horizontal</enum>
+        </property>
+        <property name="sizeHint" stdset="0">
+         <size>
+          <width>40</width>
+          <height>20</height>
+         </size>
+        </property>
+       </spacer>
+      </item>
+      <item>
+       <widget class="QPushButton" name="openLogButton">
+        <property name="text">
+         <string>Open &amp;Log</string>
+        </property>
+       </widget>
+      </item>
+     </layout>
+    </item>
+   </layout>
+  </widget>
+  <widget class="DrWizardPage" name="pageReport">
+   <layout class="QVBoxLayout" name="pageReportLayout">
+    <item>
+     <widget class="QPlainTextEdit" name="reportEdit">
+      <property name="readOnly">
+       <bool>true</bool>
+      </property>
+     </widget>
+    </item>
+   </layout>
+  </widget>
+ </widget>
+ <customwidgets>
+  <customwidget>
+   <class>RbacWarningPage</class>
+   <extends>QWizardPage</extends>
+   <header>dialogs/rbacwarningpage.h</header>
+   <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>DrWizardPage</class>
+   <extends>QWizardPage</extends>
+   <header>dialogs/drwizardpage.h</header>
+   <container>1</container>
+  </customwidget>
+ </customwidgets>
+ <resources/>
+ <connections/>
+</ui>

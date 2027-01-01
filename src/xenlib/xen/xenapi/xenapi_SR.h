@@ -291,6 +291,15 @@ namespace XenAPI
              * @return Task reference
              */
             static QString async_assert_can_host_ha_statefile(Session* session, const QString& sr);
+
+            //! Throws if the pool can't keep its configuration on this SR for disaster recovery
+            static void assert_supports_database_replication(Session* session, const QString& sr);
+
+            //! From now on the pool keeps a copy of its configuration on this SR
+            static void enable_database_replication(Session* session, const QString& sr);
+
+            //! Removes the pool's configuration from this SR
+            static void disable_database_replication(Session* session, const QString& sr);
     };
 
 } // namespace XenAPI

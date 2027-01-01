@@ -346,4 +346,18 @@ namespace XenAPI
         api.ParseJsonRpcResponse(response); // Throws on error
     }
 
+    QString VM_appliance::get_by_uuid(Session* session, const QString& uuid)
+    {
+        if (!session || !session->IsLoggedIn())
+            throw std::runtime_error("Not connected to XenServer");
+
+        QVariantList params;
+        params << session->GetSessionID() << uuid;
+
+        XenRpcAPI api(session);
+        QByteArray request = api.BuildJsonRpcCall("VM_appliance.get_by_uuid", params);
+        QByteArray response = session->SendApiRequest(request);
+        return api.ParseJsonRpcResponse(response).toString();
+    }
+
 } // namespace XenAPI
