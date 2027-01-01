@@ -94,6 +94,9 @@ class DropDownButton : public QPushButton
          */
         QMenu* GetMenu() const { return this->m_menu; }
 
+        QSize sizeHint() const override;
+        QSize minimumSizeHint() const override;
+
     protected:
         /*!
          * \brief Handle button click to show menu
@@ -105,10 +108,8 @@ class DropDownButton : public QPushButton
         void mouseReleaseEvent(QMouseEvent* event) override;
 
         /*!
-         * \brief Paint the button with dropdown triangle
+         * \brief Paint the button with the arrow that the system's style has for menus
          * \param event Paint event
-         *
-         * Draws the down-arrow triangle on the right side of the button.
          */
         void paintEvent(QPaintEvent* event) override;
 

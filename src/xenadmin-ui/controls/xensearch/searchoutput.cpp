@@ -62,7 +62,7 @@ void SearchOutput::setupUi()
     // 
     // C# layout structure:
     // - TableLayoutPanel (3 rows)
-    //   - Row 0: buttonColumns (DropDownButton with "Choose Columns" text)
+    //   - Row 0: buttonColumns (DropDownButton)
     //   - Row 1: folderNavigator (optional breadcrumb)
     //   - Row 2: queryPanel (main grid)
     
@@ -70,10 +70,10 @@ void SearchOutput::setupUi()
     this->layout_->setContentsMargins(0, 0, 0, 0);
     this->layout_->setSpacing(0);
     
-    // Column chooser button at top
-    // C# equivalent: buttonColumns (DropDownButton)
-    this->columnsButton_ = new DropDownButton(tr("Choose Columns"), this);
-    this->layout_->addWidget(this->columnsButton_);
+    // C# equivalent: buttonColumns (DropDownButton). The page puts it in the row with its other buttons.
+    this->columnsButton_ = new DropDownButton(tr("Choose &Columns"), this);
+    this->columnsButton_->SetMenu(new QMenu(this->columnsButton_));
+    connect(this->columnsButton_->GetMenu(), &QMenu::aboutToShow, this, &SearchOutput::populateColumnsMenu);
     
     // Folder breadcrumb navigator (optional)
     this->folderNavigator_ = new FolderNavigator(this);
@@ -140,32 +140,14 @@ void SearchOutput::BuildList()
     }
 }
 
-void SearchOutput::onColumnsButtonClicked()
+void SearchOutput::populateColumnsMenu()
 {
     // C# equivalent: contextMenuStripColumns_Opening event handler
-    // (SearchOutput.cs lines 81-85)
-    // C# code:
-    //   private void contextMenuStripColumns_Opening(object sender, CancelEventArgs e)
-    //   {
-    //       contextMenuStripColumns.Items.Clear();
-    //       contextMenuStripColumns.Items.AddRange(QueryPanel.GetChooseColumnsMenu().ToArray());
-    //   }
-    
-    if (!this->queryPanel_)
-        return;
-    
-    // Get column chooser actions from QueryPanel
-    QList<QAction*> columnActions = this->queryPanel_->GetChooseColumnsMenu();
-    if (columnActions.isEmpty())
-        return;
-    
-    // Create menu and set it on the button
-    QMenu* columnsMenu = new QMenu(this);
-    for (QAction* action : columnActions)
+    QMenu* menu = this->columnsButton_->GetMenu();
+    menu->clear();
+    for (QAction* action : this->queryPanel_->GetChooseColumnsMenu())
     {
-        columnsMenu->addAction(action);
+        action->setParent(menu); // So that clear() deletes it
+        menu->addAction(action);
     }
-    
-    // Button will show the menu when clicked
-    this->columnsButton_->SetMenu(columnsMenu);
 }

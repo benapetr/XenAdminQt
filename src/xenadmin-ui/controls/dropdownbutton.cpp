@@ -26,8 +26,8 @@
  */
 
 #include "dropdownbutton.h"
-#include <QPainter>
 #include <QStyleOption>
+#include <QStylePainter>
 #include <QMouseEvent>
 
 DropDownButton::DropDownButton(const QString& text, QWidget* parent) : QPushButton(text, parent), m_menu(nullptr), m_ignoreNextClick(false)
@@ -48,9 +48,6 @@ DropDownButton::DropDownButton(const QString& text, QWidget* parent) : QPushButt
         if (!this->m_releasingMouse)
             this->showMenu();
     });
-
-    // Add padding on the right for the dropdown triangle
-    this->setStyleSheet(this->styleSheet() + " padding-right: 20px;");
 }
 
 DropDownButton::DropDownButton(QWidget* parent) : DropDownButton(QString(), parent)
@@ -147,30 +144,30 @@ void DropDownButton::onMenuAboutToHide()
     this->m_ignoreNextClick = this->rect().contains(cursorPos);
 }
 
+QSize DropDownButton::sizeHint() const
+{
+    this->ensurePolished();
+    QStyleOptionButton option;
+    this->initStyleOption(&option);
+    option.features |= QStyleOptionButton::HasMenu;
+    QSize size = option.fontMetrics.size(Qt::TextShowMnemonic, this->text().isEmpty() ? QString("XXXX") : this->text());
+    size.rwidth() += this->style()->pixelMetric(QStyle::PM_MenuButtonIndicator, &option, this);
+    return this->style()->sizeFromContents(QStyle::CT_PushButton, &option, size, this);
+}
+
+QSize DropDownButton::minimumSizeHint() const
+{
+    return this->sizeHint();
+}
+
 void DropDownButton::paintEvent(QPaintEvent* event)
 {
-    // First draw the button normally
-    QPushButton::paintEvent(event);
-    
-    // C# equivalent: Image property (shows expanded_triangle)
-    // We draw the dropdown triangle manually
-    
-    QPainter painter(this);
-    painter.setRenderHint(QPainter::Antialiasing);
-    
-    // Calculate triangle position (right side of button)
-    int triangleSize = 8;
-    int rightMargin = 6;
-    int x = this->width() - rightMargin - triangleSize;
-    int y = (this->height() - triangleSize) / 2;
-    
-    // Draw down-pointing triangle
-    QPolygon triangle;
-    triangle << QPoint(x, y)                                    // Top left
-             << QPoint(x + triangleSize, y)                     // Top right
-             << QPoint(x + triangleSize / 2, y + triangleSize); // Bottom center
-    
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(this->palette().color(QPalette::ButtonText));
-    painter.drawPolygon(triangle);
+    Q_UNUSED(event);
+
+    // As a QPushButton with a menu, including the arrow. A style sheet would take away the look of the system.
+    QStylePainter painter(this);
+    QStyleOptionButton option;
+    this->initStyleOption(&option);
+    option.features |= QStyleOptionButton::HasMenu;
+    painter.drawControl(QStyle::CE_PushButton, option);
 }

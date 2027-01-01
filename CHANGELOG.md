@@ -14,6 +14,9 @@ are omitted.
 
 ### Fixed
 
+- The Choose Columns button of the Search tab was hardly visible and did nothing.
+  It is now next to Export... and shows and hides columns. All buttons with a
+  menu have their normal size on macOS.
 - Fixed steadily increasing memory use during background tree refreshes by
   releasing temporary navigation and search-tree helpers. The debug window now
   has a configurable history limit in Logging options, defaulting to the latest

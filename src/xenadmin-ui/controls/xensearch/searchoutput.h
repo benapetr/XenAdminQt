@@ -87,6 +87,9 @@ class SearchOutput : public QWidget
          */
         QueryPanel* GetQueryPanel() const { return this->queryPanel_; }
 
+        //! The button that shows and hides columns, to be placed by the page
+        DropDownButton* GetColumnsButton() const { return this->columnsButton_; }
+
         /*!
          * \brief Set the search to display
          * \param search Search instance (ownership not transferred)
@@ -108,15 +111,8 @@ class SearchOutput : public QWidget
         void BuildList();
 
     private slots:
-        /*!
-         * \brief Handle column chooser button click
-         *
-         * C# equivalent: contextMenuStripColumns_Opening event handler
-         * (SearchOutput.cs lines 81-85)
-         *
-         * Shows a context menu with column visibility toggles.
-         */
-        void onColumnsButtonClicked();
+        //! Fills the menu of the "Choose Columns" button before it is shown
+        void populateColumnsMenu();
 
     private:
         /*!

@@ -79,6 +79,7 @@ SearchTabPage::SearchTabPage(QWidget* parent) : BaseTabPage(parent), m_ignoreSea
     buttons->addWidget(this->m_editSearchButton);
     buttons->addWidget(this->m_savedSearchesButton);
     buttons->addStretch();
+    buttons->addWidget(this->m_output->GetColumnsButton());
     buttons->addWidget(this->m_exportButton);
     buttons->addWidget(this->m_importButton);
     layout->addLayout(buttons);
