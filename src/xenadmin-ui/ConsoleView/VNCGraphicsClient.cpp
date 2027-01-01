@@ -720,28 +720,9 @@ bool VNCGraphicsClient::handleServerInit()
         this->m_backBufferInteresting = false;
     }
 
-    // Decide whether to force RGB32 to match XenCenter behaviour.
-    const bool serverTrueColor = this->m_pixelFormat.trueColor != 0;
-    const bool serverIsRgb32 =
-        serverTrueColor &&
-        this->m_pixelFormat.bitsPerPixel == 32 &&
-        this->m_pixelFormat.depth >= 24 &&
-        this->m_pixelFormat.redMax == 255 &&
-        this->m_pixelFormat.greenMax == 255 &&
-        this->m_pixelFormat.blueMax == 255 &&
-        this->m_pixelFormat.redShift == 16 &&
-        this->m_pixelFormat.greenShift == 8 &&
-        this->m_pixelFormat.blueShift == 0 &&
-        this->m_pixelFormat.bigEndian == 0;
-
-    if (!serverIsRgb32)
-    {
-        qDebug() << "VNCGraphicsClient: Requesting RGB32 pixel format";
-        sendSetPixelFormat();
-    } else
-    {
-        qDebug() << "VNCGraphicsClient: Server pixel format already RGB32";
-    }
+    // C# InitializateServer: sent even if the server already uses this format, as it also makes QEMU
+    // draw the whole screen of the guest again
+    sendSetPixelFormat();
 
     // Send SetEncodings
     qDebug() << "VNCGraphicsClient: Sending SetEncodings";
