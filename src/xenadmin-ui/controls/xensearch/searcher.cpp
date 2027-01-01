@@ -358,10 +358,9 @@ Searcher::~Searcher()
 
 void Searcher::setupUi()
 {
+    // As the lists, but in dark mode, too
     this->setAutoFillBackground(true);
-    QPalette pal = this->palette();
-    pal.setColor(QPalette::Window, Qt::white);
-    this->setPalette(pal);
+    this->setBackgroundRole(QPalette::Base);
 
     QVBoxLayout* mainLayout = new QVBoxLayout(this);
     mainLayout->setContentsMargins(6, 6, 6, 6);

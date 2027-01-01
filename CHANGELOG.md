@@ -14,6 +14,7 @@ are omitted.
 
 ### Fixed
 
+- The panel for editing a search was white on white in dark mode.
 - The Choose Columns button of the Search tab was hardly visible and did nothing.
   It is now next to Export... and shows and hides columns. All buttons with a
   menu have their normal size on macOS.
