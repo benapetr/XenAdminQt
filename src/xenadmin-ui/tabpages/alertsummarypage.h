@@ -34,6 +34,7 @@
 #include <QSet>
 #include <QStringList>
 #include <QList>
+#include <QTimer>
 
 class QAction;
 class QMenu;
@@ -83,6 +84,8 @@ class AlertSummaryPage : public NotificationsBasePage
 
         // Expanded state tracking (C# Reference: AlertSummaryPage.cs expandedState)
         QSet<QString> m_expandedAlerts;  // Set of alert UUIDs that are expanded
+
+        QTimer* const m_rebuildTimer = new QTimer(this);
 
         QMenu* addFilterMenu(QAction* action);
         void setupSeverityFilter();

@@ -340,7 +340,15 @@ AlertSummaryPage::AlertSummaryPage(QWidget* parent) : NotificationsBasePage(pare
     connect(this->ui->actionDismissSelected, &QAction::triggered, this, &AlertSummaryPage::onDismissSelected);
 
     // Connect to AlertManager signals
-    connect(AlertManager::instance(), &AlertManager::collectionChanged, this, &AlertSummaryPage::buildAlertList);
+    // Each change builds the whole list again, and many can come at once
+    this->m_rebuildTimer->setSingleShot(true);
+    this->m_rebuildTimer->setInterval(250);
+    connect(this->m_rebuildTimer, &QTimer::timeout, this, &AlertSummaryPage::buildAlertList);
+    connect(AlertManager::instance(), &AlertManager::collectionChanged, this, [this]()
+    {
+        if (!this->m_rebuildTimer->isActive())
+            this->m_rebuildTimer->start();
+    });
 }
 
 AlertSummaryPage::~AlertSummaryPage()
@@ -372,6 +380,7 @@ void AlertSummaryPage::deregisterEventHandlers()
 
 void AlertSummaryPage::buildAlertList()
 {
+    this->m_rebuildTimer->stop();
     if (!this->isVisible())
         return;
 
@@ -394,11 +403,11 @@ void AlertSummaryPage::buildAlertList()
             filteredAlerts.append(alert);
     }
     
-    for (Alert* alert : filteredAlerts)
+    this->ui->alertsTable->setRowCount(filteredAlerts.size());
+    for (int row = 0; row < filteredAlerts.size(); ++row)
     {
-        int row = this->ui->alertsTable->rowCount();
-        this->ui->alertsTable->insertRow(row);
-        
+        Alert* alert = filteredAlerts.at(row);
+
         // Column 0: Expand/collapse icon (C# Reference: GridViewAlerts_CellClick)
         QTableWidgetItem* expandItem = new QTableWidgetItem();
         expandItem->setIcon(this->getExpanderIcon(alert->GetUUID()));
@@ -1039,8 +1048,8 @@ void AlertSummaryPage::dismissAlerts(const QStringList& uuids, bool confirm, con
     }
 
     // Alerts marked as dismissing drop out of the list and the unread count
-    if (!messageRefsByConnection.isEmpty())
-        AlertManager::instance()->NotifyCollectionChanged();
+    AlertManager::instance()->NotifyCollectionChanged();
+    this->buildAlertList();
 }
 
 int AlertSummaryPage::rowForAlert(const QString& alertUuid) const

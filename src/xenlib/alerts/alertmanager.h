@@ -90,6 +90,7 @@ class XENLIB_EXPORT AlertManager : public QObject
         void alertAdded(XenLib::Alert* alert);
         void alertRemoved(XenLib::Alert* alert);
         void alertChanged(XenLib::Alert* alert);
+        //! The alerts that are not being dismissed changed
         void collectionChanged();
 
     private:

@@ -28,6 +28,7 @@
 #include "alertmanager.h"
 #include <QMutexLocker>
 #include <QDebug>
+#include <algorithm>
 
 using namespace XenLib;
 
@@ -97,8 +98,11 @@ void AlertManager::RemoveAlert(Alert* alert)
     // Only the caller that took it out of the list deletes it
     if (removed)
     {
+        // Nobody shows an alert that is being dismissed any more. Dismissing many of them removes them one by one.
+        const bool wasShown = !alert->IsDismissing();
         emit this->alertRemoved(alert);
-        emit this->collectionChanged();
+        if (wasShown)
+            emit this->collectionChanged();
         delete alert;
     }
 }
@@ -123,13 +127,14 @@ void AlertManager::RemoveAlerts(const std::function<bool(Alert*)>& predicate)
         }
     }
 
+    const bool wereShown = std::any_of(removed.cbegin(), removed.cend(), [](const Alert* alert) { return !alert->IsDismissing(); });
     for (Alert* alert : removed)
     {
         emit this->alertRemoved(alert);
         delete alert;
     }
 
-    if (!removed.isEmpty())
+    if (wereShown)
         emit this->collectionChanged();
 }
 
