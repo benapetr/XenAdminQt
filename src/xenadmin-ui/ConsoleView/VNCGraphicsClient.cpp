@@ -720,8 +720,9 @@ bool VNCGraphicsClient::handleServerInit()
         this->m_backBufferInteresting = false;
     }
 
-    // C# InitializateServer: sent even if the server already uses this format, as it also makes QEMU
-    // draw the whole screen of the guest again
+    // Don't skip this when the server already uses this format, even though it looks redundant: it also makes
+    // QEMU draw the whole screen of the guest again. Without it consoles stayed black after connecting until a
+    // key or click made the guest draw something. C# InitializateServer always sends it, too.
     sendSetPixelFormat();
 
     // Send SetEncodings
